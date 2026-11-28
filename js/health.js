@@ -3,6 +3,7 @@
 // "Log Health Sample" action to save it to Health as Active Energy.
 // A web page can't tell whether that Shortcut exists, so the setup steps show the first time you
 // send, with a "Don't show again" box, and are always available from Settings.
+import { APP_NAME } from './brand.js';
 import { icon } from './icons.js';
 import { workoutBurn } from './energy.js';
 
@@ -30,7 +31,7 @@ export function createHealth(ctx) {
     </ol>
     <p class="muted small">Why the last step: when two sources (say your iPhone and Shortcuts) both record calories for the same minutes, Health counts only the one highest in that list. Your iPhone keeps logging calories from your steps, so without this the workout's calories can show up at first and then drop out of your total once the iPhone's own numbers sync. They're never deleted: Active Energy → <b>Show All Data</b> still lists them.</p>
     <p class="muted small">Wearing an Apple Watch that tracked the workout? Skip sending: the Watch already counted it, and sending adds it twice.</p>
-    <p class="muted small">After that, tapping "Send to Apple Health" opens Shortcuts for a second, saves the calories, and you can swipe back to ProFitz (working title). If nothing is saved, check the shortcut's name matches exactly.</p>`;
+    <p class="muted small">After that, tapping "Send to Apple Health" opens Shortcuts for a second, saves the calories, and you can swipe back to ${APP_NAME}. If nothing is saved, check the shortcut's name matches exactly.</p>`;
   }
 
   // The first time: setup steps, with the option to send now and to stop showing them.
@@ -42,7 +43,7 @@ export function createHealth(ctx) {
       <h3 class="sheet-h">Set up the shortcut</h3>
       ${steps()}
       ${sessionId ? `<label class="toggle"><input type="checkbox" id="hs-hide"><span>Don't show this again</span></label>
-      <button class="btn primary block big" data-a="health-send-now" data-id="${esc(sessionId)}">I've set it up — send ${kcal} kcal</button>` : ''}
+      <button class="btn primary block big" data-a="health-send-now" data-id="${esc(sessionId)}">Set up. Send ${kcal} kcal</button>` : ''}
       ${!sessionId ? '<h3 class="sheet-h">Check it works</h3><p class="small">Sends 1 kcal. Then open Health → Browse → Activity → Active Energy → Show All Data: a 1 kcal entry from Shortcuts means it works (swipe left on it to delete it).</p><button class="btn block" data-a="health-test">Send a test (1 kcal)</button>' : ''}
       ${!sessionId && ctx.db.settings.healthSetupHidden ? '<button class="btn block" data-a="health-reset">Show these steps again when I send</button>' : ''}
       <button class="btn plain block" data-a="close-sheet">${sessionId ? 'Not now' : 'Done'}</button>`);
@@ -63,7 +64,7 @@ export function createHealth(ctx) {
   // The button on a workout summary.
   function button(s) {
     if (!isApple()) return '';
-    return `<button class="btn block health-btn ${s.healthSent ? 'sent' : ''}" data-a="health-send" data-id="${esc(s.id)}">${icon(s.healthSent ? 'check' : 'up')} ${s.healthSent ? 'Sent to Apple Health · send again' : 'Send to Apple Health'}</button>`;
+    return `<button class="btn block health-btn ${s.healthSent ? 'sent' : ''}" data-a="health-send" data-id="${esc(s.id)}">${icon(s.healthSent ? 'check' : 'up')} ${s.healthSent ? 'Sent to Apple Health. Send again' : 'Send to Apple Health'}</button>`;
   }
 
   const actions = {

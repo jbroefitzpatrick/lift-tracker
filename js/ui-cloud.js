@@ -87,7 +87,7 @@ export function createCloud(ctx) {
 
   function recoveryKit(code, first) {
     ctx.openSheet(`<h2>${first ? 'Save your recovery code' : 'Recovery code'}</h2>
-      <p class="muted small">This code unlocks your cloud backups. You need it to restore on a new or reset phone. Nobody else has it — not even the server — so if it's lost, the cloud copies can't be opened.</p>
+      <p class="muted small">This code unlocks your cloud backups. You need it to restore on a new or reset phone. Nobody else has it, not even the server. If it's lost, the cloud copies can't be opened.</p>
       <p class="code-box" aria-label="Recovery code">${esc(code)}</p>
       <button class="btn block" data-a="cloud-copy" data-v="${esc(code)}">Copy code</button>
       <p class="muted small">Keep it in your password manager or Notes, or take a screenshot.</p>

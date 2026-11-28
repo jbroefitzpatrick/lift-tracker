@@ -83,7 +83,7 @@ export function createEvent(ctx) {
     if (ev.type === 'meet') {
       if (ev.fit !== 'adapt') return ['Your lifting plan is set aside for a meet plan, and comes back when the meet is over or you remove it.'];
       const { changes } = fitMeetIntoPlan(db, ev, basePlan());
-      return [`Your lifting days stay: ${dayList(own.liftDays)}.`, ...changes.map((c) => `${c}.`), 'Accessories stay as they are, a set lighter in easier weeks; the meet week keeps only light singles.'];
+      return [`Your lifting days stay: ${dayList(own.liftDays)}.`, ...changes.map((c) => `${c}.`), 'Accessories stay as they are, a set lighter in easier weeks. The meet week keeps only light singles.'];
     }
     if (ev.lifting === 'hybrid') return [
       `Your lifting days stay: ${dayList(own.liftDays)}.`,
@@ -113,9 +113,9 @@ export function createEvent(ctx) {
     const first = DAY_KEYS.filter((d) => wp.byDay[d].length || wp.liftDays.includes(d)).map((d) => `<div class="ev-day"><b>${SHORT[d]}</b><span>${[...wp.byDay[d].map((s) => sessionName(s)), ...(wp.liftDays.includes(d) ? ['Strength'] : [])].join(' + ')}</span></div>`).join('');
     return `<h3 class="sheet-h">Your plan · ${n} weeks</h3>${bar(weeks, 'phase')}
       <p class="muted small">Weekly training time, building to the peak, with an easier week every fourth week, then the taper.</p>${vol}
-      ${n < rec ? `<p class="flag warn">${rec} weeks is typical for this race; the plan shortens the base phase to fit.</p>` : ''}
+      ${n < rec ? `<p class="flag warn">${rec} weeks is typical for this race. The plan shortens the base phase to fit.</p>` : ''}
       ${pred}${chk ? `<p class="flag ${chk.level === 'high' ? 'warn' : chk.level === 'stretch' ? 'warn' : ''}">Goal ${fmtDur(ev.goalSec)}: ${esc(chk.text)}</p>` : ''}
-      ${ev.vdotNow && ev.sport !== 'bike' ? `<p class="small muted">Paces now: easy ${fmtPace(runPaces(ev.vdotNow).easy[0], metric())} or slower, threshold ${fmtPace(runPaces(ev.vdotNow).threshold, metric())}, intervals ${fmtPace(runPaces(ev.vdotNow).interval, metric())}.</p>` : ev.sport !== 'bike' ? '<p class="small muted">Add a recent race time for exact paces; until then, sessions are set by effort.</p>' : ''}
+      ${ev.vdotNow && ev.sport !== 'bike' ? `<p class="small muted">Paces now: easy ${fmtPace(runPaces(ev.vdotNow).easy[0], metric())} or slower, threshold ${fmtPace(runPaces(ev.vdotNow).threshold, metric())}, intervals ${fmtPace(runPaces(ev.vdotNow).interval, metric())}.</p>` : ev.sport !== 'bike' ? '<p class="small muted">Add a recent race time for exact paces. Until then, sessions are set by effort.</p>' : ''}
       ${ev.sport !== 'run' && !ev.ftp ? '<p class="small muted">No FTP: rides are set by effort (RPE). Add it later for watt targets.</p>' : ''}
       <h3 class="sheet-h">Week 1</h3><div class="ev-week">${first}</div>${changesHtml(ev)}`;
   }
@@ -134,8 +134,8 @@ export function createEvent(ctx) {
         <span class="small ${chk.level === 'high' ? 'warn-t' : 'muted'}">${esc(chk.text)}</span></div>`;
     }).join('');
     return `<h3 class="sheet-h">Your plan · ${n} weeks</h3>${bar(weeks, 'block')}
-      <p class="muted small">Volume (sets of 6–8) builds work capacity, strength (sets of 3–5) turns it into force, the peak practises heavy singles, then a taper week and the meet. Squat and bench twice a week, deadlift once plus a variation.</p>
-      ${n < 10 ? '<p class="flag warn">10–16 weeks is typical; the plan shortens the volume block to fit.</p>' : ''}
+      <p class="muted small">Volume (sets of 6–8) builds work capacity, strength (sets of 3–5) turns it into force, the peak practices heavy singles, then a taper week and the meet. Squat and bench twice a week, deadlift once plus a variation.</p>
+      ${n < 10 ? '<p class="flag warn">10–16 weeks is typical. The plan shortens the volume block to fit.</p>' : ''}
       <div class="ev-lifts">${rows}</div>
       <p class="small muted">Opener: a weight you could triple on a bad day. Second: about your current best. Third: your goal.</p>${changesHtml(ev)}`;
   }

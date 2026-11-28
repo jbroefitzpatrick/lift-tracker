@@ -1,0 +1,9 @@
+{
+  "name": "lift-tools",
+  "private": true,
+  "description": "Build scripts for the app. Not shipped. Run npm install here once.",
+  "devDependencies": {
+    "acorn": "^8.12.1",
+    "acorn-walk": "^8.3.3"
+  }
+}

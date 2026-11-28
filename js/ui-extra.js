@@ -180,7 +180,7 @@ export function createExtras(ctx) {
           <div class="chips wrap">${keys.map((k) => { const on = !(g.missing || []).includes(k); return `<button class="chip ${on ? 'on' : ''}" data-a="gym-gear" data-k="${k}" aria-pressed="${on}">${grp.items[k]}</button>`; }).join('')}</div>
           <div class="row gear-all"><button class="text-btn" data-a="gym-gear-all" data-g="${gk}" data-v="1">Select all</button><button class="text-btn" data-a="gym-gear-all" data-g="${gk}" data-v="0">Select none</button></div></details>`; }).join('')}</div></div>
       <div class="field"><span>Barbell weight (${wUnit()})</span>${chips('barWeight', BAR_CHOICES(), g.barWeight)}</div>
-      <div class="field"><span>Smith machine bar (${wUnit()})</span>${chips('smithBar', SMITH_CHOICES(), smithBar(g))}<p class="small muted">Most weigh 15–25 lb. A counterbalanced bar feels lighter; the label on the machine has the number.</p></div>
+      <div class="field"><span>Smith machine bar (${wUnit()})</span>${chips('smithBar', SMITH_CHOICES(), smithBar(g))}<p class="small muted">Most weigh 15–25 lb. A counterbalanced bar feels lighter. The label on the machine has the number.</p></div>
       <div class="field"><span>Plates available (${wUnit()})</span>${chips('plates', PLATE_CHOICES(), g.plates, true)}</div>
       <div class="grid2">
         <div class="field"><span>Dumbbell jumps (${wUnit()})</span>${chips('dbStep', DB_STEP_CHOICES(), g.dbStep)}</div>
@@ -225,7 +225,7 @@ export function createExtras(ctx) {
       <button class="list-row" data-a="snapshots"><span class="grow">Restore an automatic snapshot</span>${chev}</button>
       <button class="list-row" data-a="persist-req"><span class="grow">Keep data permanently</span>${chev}</button>
     </div>
-    <p class="muted small pad">Everything stays on this device. Encrypted backups use AES-256 with your passphrase. Keep it somewhere safe; it can't be recovered. A snapshot is kept each day for a week, before every import, erase or plan change, and before each app update changes how data is stored. Saves that would erase most of your history are blocked.</p>`;
+    <p class="muted small pad">Everything stays on this device. Encrypted backups use AES-256 with your passphrase. Keep it somewhere safe. It can't be recovered. A snapshot is kept each day for a week, before every import, erase or plan change, and before each app update changes how data is stored. Saves that would erase most of your history are blocked.</p>`;
   }
 
   function backupBanner() {
@@ -236,7 +236,7 @@ export function createExtras(ctx) {
     const snooze = s.backupSnoozeUntil || 0;
     if (Date.now() - last < 7 * 86400000 || Date.now() < snooze) return '';
     const days = last ? Math.floor((Date.now() - last) / 86400000) : null;
-    return `<div class="slim-banner" role="status"><span class="grow"><b>Back up your data</b><span class="pick-sub">${days ? `Last backup ${days} days ago` : 'No backup yet'} · or turn on cloud backup in Settings</span></span>
+    return `<div class="slim-banner" role="status"><span class="grow"><b>Back up your data</b><span class="pick-sub">${days ? `Last backup ${days} days ago` : 'No backup yet'}. Or turn on cloud backup in Settings</span></span>
       <button class="btn sm primary" data-a="quick-backup">Back up</button><button class="icon-btn subtle" data-a="backup-snooze" aria-label="Remind me later">${icon('x')}</button></div>`;
   }
 
@@ -453,7 +453,7 @@ export function createExtras(ctx) {
       if (!cryptoAvailable()) return ctx.toast('Encryption needs the app served over https.');
       ui.bkPhotos = $('#bk-photos')?.checked || false;
       ctx.openSheet(`<h2>Encrypted backup</h2>
-        <p class="muted small">Choose a passphrase. Without it the backup can't be opened — not even by you — so store it somewhere safe.</p>
+        <p class="muted small">Choose a passphrase. Without it nobody can open the backup, including you, so keep it somewhere safe.</p>
         <div class="field"><span>Passphrase (8+ characters)</span><input id="enc-pass" type="password" autocomplete="new-password"></div>
         <div class="field"><span>Repeat passphrase</span><input id="enc-pass2" type="password" autocomplete="new-password"></div>
         <label class="toggle"><input type="checkbox" id="enc-remember" checked><span>Remember on this device for one-tap backups</span></label>
@@ -479,7 +479,7 @@ export function createExtras(ctx) {
       const list = await listSnapshots();
       ctx.openSheet(`<h2>Automatic snapshots</h2>
         <p class="muted small">Copies of all your data kept on this device. Restoring replaces current data (a snapshot of it is kept first).</p>
-        ${list.map((s) => `<div class="list-row"><span class="grow"><b>${esc(s.label)}</b><span class="pick-sub">${new Date(s.ts).toLocaleString()} · ${(s.size / 1024).toFixed(0)} KB</span></span><button class="mini" data-a="snap-restore" data-key="${esc(s.key)}">Restore</button></div>`).join('') || '<p class="muted small">No snapshots yet — one is taken each day you open the app.</p>'}
+        ${list.map((s) => `<div class="list-row"><span class="grow"><b>${esc(s.label)}</b><span class="pick-sub">${new Date(s.ts).toLocaleString()} · ${(s.size / 1024).toFixed(0)} KB</span></span><button class="mini" data-a="snap-restore" data-key="${esc(s.key)}">Restore</button></div>`).join('') || '<p class="muted small">No snapshots yet. One is taken each day you open the app.</p>'}
         <button class="btn block" data-a="close-sheet">Close</button>`);
     },
     'snap-restore': async (d) => {
@@ -490,7 +490,7 @@ export function createExtras(ctx) {
     },
     'persist-req': async () => {
       const ok = await requestPersistence();
-      ctx.toast(ok ? 'Done — the phone will keep this data.' : 'The browser declined. Keep it on your Home Screen and back up regularly.');
+      ctx.toast(ok ? 'Done. This phone will keep your data.' : 'The browser declined. Keep it on your Home Screen and back up regularly.');
       ctx.render();
     },
     'act-unit': (d) => { if (!actImport) return; actImport.unit = d.v; actImportSheet(); },
@@ -523,7 +523,7 @@ export function createExtras(ctx) {
     },
     'reset-all': async () => {
       const signedIn = !!account();
-      if (!(await ctx.ask(`Erase ALL data on this device? A snapshot is kept, but export a backup first.${signedIn ? ' This phone is also signed out of your account; the data in your account stays as it is.' : ''}`, 'Erase', true))) return;
+      if (!(await ctx.ask(`Erase all data on this device? A snapshot is kept, but export a backup first.${signedIn ? ' This phone is also signed out of your account. The data in your account stays as it is.' : ''}`, 'Erase', true))) return;
       if (!(await ctx.ask('Really erase everything?', 'Erase everything', true))) return;
       await safetySnapshot(ctx.db, 'Before erase');
       // Signed out first, so the erase isn't synced to the account and the other phones.
@@ -622,7 +622,7 @@ export function createExtras(ctx) {
       try {
         const rows = parseCsv(await el.files[0].text());
         const format = detectFormat(rows);
-        if (!format) throw new Error("That file isn't a Strong, Hevy or FitBod export. Export a CSV from the app's settings and try again.");
+        if (!format) throw new Error("That file isn't a Strong, Hevy or Fitbod export. Export a CSV from the app's settings and try again.");
         appImport = { rows, format, unit: null };
         appImportSheet();
       } catch (err) { ctx.toast(err.message || 'Could not read that file.'); }

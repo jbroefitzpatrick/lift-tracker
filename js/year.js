@@ -14,10 +14,10 @@ export const PHASE_TYPES = {
 // What each phase means for training and recovery.
 export const PHASE_GUIDE = {
   bulk: { text: 'Eat in a small surplus. Push weekly sets toward the top of your range and chase rep and load PRs.', refs: ['iraki2019', 'pelland2026'] },
-  cut: { text: 'Eat in a deficit with high protein. Keep loads heavy to hold strength; trimming volume by up to a third is fine if recovery suffers. Expect fewer PRs.', refs: ['helms2014', 'helms2014protein'] },
-  minicut: { text: 'A short, faster cut (2–6 weeks) to strip fat gained while bulking. Keep training heavy; resume the bulk after.', refs: ['helms2014'] },
+  cut: { text: 'Eat in a deficit with high protein. Keep loads heavy to hold strength. Trimming volume by up to a third is fine if recovery suffers. Expect fewer PRs.', refs: ['helms2014', 'helms2014protein'] },
+  minicut: { text: 'A short, faster cut (2–6 weeks) to strip fat gained while bulking. Keep training heavy. Resume the bulk after.', refs: ['helms2014'] },
   maintain: { text: 'Eat at maintenance. A good time for technique work, new exercises, or a strength block.', refs: [] },
-  dietbreak: { text: 'Eat at maintenance for 1–2 weeks during a long cut. Can help adherence and recovery; then resume the cut.', refs: ['peos2019', 'byrne2018'] },
+  dietbreak: { text: 'Eat at maintenance for 1–2 weeks during a long cut. Can help adherence and recovery. Then resume the cut.', refs: ['peos2019', 'byrne2018'] },
 };
 
 let seq = 0;

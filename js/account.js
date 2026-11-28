@@ -2,6 +2,7 @@
 // (cloud/accounts.js). Only a session token and the account's name are kept on the phone
 // (localStorage "lift.account"), plus the recovery code if this phone created the account.
 
+import { APP_NAME } from './brand.js';
 import { cloudConfig, newRecoveryCode, normalizeCode } from './cloud.js';
 
 const KEY = 'lift.account';
@@ -29,7 +30,7 @@ export async function api(path, body, { auth = false, accessKey = false } = {}) 
     // keepalive lets a sync started as the app closes finish, but browsers cap it at 64 KB.
     res = await fetch(`${c.url.replace(/\/+$/, '')}${path}`, { method: text === undefined ? 'GET' : 'POST', headers, body: text, keepalive: !!text && text.length < 60000 });
   } catch {
-    throw new Error('Could not reach the ProFitz (working title) server. Check your connection.');
+    throw new Error(`Could not reach the ${APP_NAME} server. Check your connection.`);
   }
   const out = await res.json().catch(() => ({}));
   if (res.status === 401 && auth) { saveAccount(null); throw new Error('Signed out. Sign in again to keep syncing.'); }
@@ -57,7 +58,7 @@ async function createPasskey(start) {
 
 // New account: a passkey on this phone, plus a recovery code shown once.
 export async function createAccount(name) {
-  if (!passkeysSupported()) throw new Error('This browser can\'t make passkeys. Open the app from the home screen on an up-to-date iPhone.');
+  if (!passkeysSupported()) throw new Error('This browser can\'t make passkeys. Open the app from the Home Screen on an up-to-date iPhone.');
   const code = newRecoveryCode();
   const start = await api('/v2/auth/register/start', { name }, { accessKey: true });
   const credential = await createPasskey(start);

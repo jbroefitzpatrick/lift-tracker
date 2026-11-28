@@ -234,19 +234,19 @@ export function weeklyCheckin(db, today = todayStr()) {
   const fmt = (x) => `${x >= 0 ? '+' : ''}${x.toFixed(2)}%`;
   out.status = out.suggestion ? 'adjust' : 'on-track';
   out.messages.push(`Weight trend ${fmt(pct)}/week vs target ${fmt(lo)} to ${fmt(hi)}.`);
-  if (out.suggestion > 0) out.messages.push(t.goal.goal === 'lose' ? `Losing faster than planned — eat about ${out.suggestion} kcal more per day to protect muscle.` : `Gaining slower than planned — add about ${out.suggestion} kcal per day.`);
-  if (out.suggestion < 0) out.messages.push(t.goal.goal === 'lose' ? `Losing slower than planned — trim about ${-out.suggestion} kcal per day, or add cardio.` : `Gaining faster than planned — cut about ${-out.suggestion} kcal per day to limit fat gain.`);
-  if (!out.suggestion) out.messages.push('On track — keep going.');
+  if (out.suggestion > 0) out.messages.push(t.goal.goal === 'lose' ? `Losing faster than planned. Eat about ${out.suggestion} kcal more per day to protect muscle.` : `Gaining slower than planned. Add about ${out.suggestion} kcal per day.`);
+  if (out.suggestion < 0) out.messages.push(t.goal.goal === 'lose' ? `Losing slower than planned. Trim about ${-out.suggestion} kcal per day, or add cardio.` : `Gaining faster than planned. Cut about ${-out.suggestion} kcal per day to limit fat gain.`);
+  if (!out.suggestion) out.messages.push('On track.');
   out.refs.push(t.goal.goal === 'lose' ? 'helms2014' : 'iraki2019');
   if (logged.length >= 4) {
     const avgK = logged.reduce((a, x) => a + x.kcal, 0) / logged.length;
     const avgP = logged.reduce((a, x) => a + x.p, 0) / logged.length;
-    if (Math.abs(avgK - t.kcal) / t.kcal > 0.12) out.messages.push(`You averaged ${Math.round(avgK)} kcal vs a ${t.kcal} target — the trend reflects what you ate, so try hitting the target before changing it.`);
+    if (Math.abs(avgK - t.kcal) / t.kcal > 0.12) out.messages.push(`You averaged ${Math.round(avgK)} kcal vs a ${t.kcal} target. Try hitting the target for a week before changing it.`);
     if (avgP < t.protein * 0.9) { out.messages.push(`Protein averaged ${Math.round(avgP)} g vs ${t.protein} g. Add a protein source to one or two meals.`); out.refs.push('morton2018'); }
-  } else out.messages.push(`Food logged on ${logged.length} of the last 7 days — log at least 4 for better feedback.`);
+  } else out.messages.push(`Food logged on ${logged.length} of the last 7 days. Log at least 4 for better feedback.`);
   const ph = t.goal.phase;
   if (ph && t.goal.goal === 'lose' && ph.weekInPhase >= 8) {
-    out.messages.push(`Week ${ph.weekInPhase} of this cut — a 1–2 week diet break at maintenance can help with adherence and recovery.`);
+    out.messages.push(`Week ${ph.weekInPhase} of this cut. A 1–2 week diet break at maintenance can help with adherence and recovery.`);
     out.refs.push('peos2019', 'byrne2018');
   }
   return out;

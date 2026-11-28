@@ -164,7 +164,7 @@ export function createFocus(ctx) {
     const name = (id) => esc(ctx.db.exercises[id]?.name || id);
     return `<h3 class="sheet-h">Your week</h3>
       <div class="list-group fx-week">${liftDays().map((d) => `<div class="list-row"><span class="grow"><b>${FULL[d]} · ${esc(ctx.db.plan[d].name)}</b><span class="pick-sub">${(map[d] || []).map((id) => { const e = extra.find((x) => x.id === id && x.day === d); return e ? `<span class="accent-text">${name(id)} (${e.place.replaceUid ? `in place of ${esc(e.place.replaces)}` : 'added first'})</span>` : name(id); }).join(', ') || 'No focus lift'}</span></span></div>`).join('')}</div>
-      ${extra.length ? `<p class="muted small">So every day starts with a focus lift, ${extra.length === 1 ? 'one lift is' : 'some lifts are'} practised twice a week. ${ctx.refChips(['grgic2018freq'])}</p>` : ''}`;
+      ${extra.length ? `<p class="muted small">So every day starts with a focus lift, ${extra.length === 1 ? 'one lift is' : 'some lifts are'} practiced twice a week. ${ctx.refChips(['grgic2018freq'])}</p>` : ''}`;
   }
 
   function body() {

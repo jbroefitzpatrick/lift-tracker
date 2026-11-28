@@ -121,7 +121,7 @@ export function trendChart(el, { points, name = '', fmt = (v) => String(Math.rou
   const marks = steps.map((p) => `<circle class="trend-pt" cx="${X(p.t).toFixed(1)}" cy="${Y(p.v).toFixed(1)}" r="2.6"/>`).join('');
   const r = pts.length > 150 ? 1.7 : pts.length > 60 ? 2.3 : 3.2;
   const dots = pts.map((p) => `<circle class="pt" cx="${X(p.t).toFixed(1)}" cy="${Y(p.v).toFixed(1)}" r="${r}"/>`).join('');
-  el.innerHTML = `${compact ? '' : `<div class="legend trend-legend"><span><i class="lg-pt"></i>Workouts</span><span><i class="lg-line"></i>${trend === 'best' ? 'Trend · best efforts' : 'Trend'}</span></div>`}
+  el.innerHTML = `${compact ? '' : `<div class="legend trend-legend"><span><i class="lg-pt"></i>Workouts</span><span><i class="lg-line"></i>${trend === 'best' ? 'Trend of best efforts' : 'Trend'}</span></div>`}
     <div class="chart-wrap"><svg viewBox="0 0 ${W} ${H}" class="chart trend-chart" role="img" aria-label="${esc(name)}: ${pts.length} workouts with a trend line">
       ${grid}${xLabels}${dots}${gaps ? `<path class="trend gap" d="${gaps}"/>` : ''}${d ? `<path class="trend" d="${d}"/>${marks}` : ''}
       ${compact ? '' : `<line class="crosshair" y1="${pad.t}" y2="${H - pad.b}" x1="0" x2="0" style="display:none"/><circle class="pt-on" r="5.5" style="display:none"/><rect class="hit" x="${pad.l}" y="0" width="${W - pad.l - pad.r}" height="${H}" fill="transparent"/>`}

@@ -1,6 +1,7 @@
 // Plan tab: this week, the program, a day's exercises and the exercise editor.
 // Split out of app.js. App state and the helpers this needs come from A: live getters (and
 // setters for variables), so db and the rest stay shared with app.js.
+import { APP_NAME } from './brand.js';
 import { icon } from './icons.js';
 import { eventItemsFor, eventLiftAdjust, eventWeekNote, eventActive, meetOverride } from './event-plan.js';
 import { DAY_NAMES, PROGRESSIONS, dayKeyOf, deloadDose, deloadText, dayPlan, getState, groupNum, resolveDay, weekOverride } from './engine.js';
@@ -101,7 +102,7 @@ export function createPlanScreens(A) {
       ${weekNav(ahead)}
       ${ahead ? '' : `<div class="week-tools">${adjusted ? '<button class="link-btn" data-a="wk-reset">Reset</button>' : ''}<button class="link-btn" data-a="wk-open">Adjust</button></div>`}
       ${!ahead && adjusted ? '<p class="muted small week-note">Adjusted for this week only.</p>' : ''}
-      ${Object.keys(A.db.plan || {}).length ? '' : '<div class="notice-card"><b>No plan yet</b><p class="small">Answer a few questions and ProFitz (working title) builds your week, or tap a day below to set it up yourself.</p><div class="row"><button class="btn primary" data-a="build-choose">Build my plan</button></div></div>'}
+      ${Object.keys(A.db.plan || {}).length ? '' : `<div class="notice-card"><b>No plan yet</b><p class="small">Answer a few questions and ${APP_NAME} builds your week, or tap a day below to set it up yourself.</p><div class="row"><button class="btn primary" data-a="build-choose">Build my plan</button></div></div>`}
       ${ahead ? futureWeek(ahead) : `<div class="list-group">${rows}</div>`}
       ${ahead ? '' : A.eventUi.card()}
       <h2 class="group-title">Program</h2>

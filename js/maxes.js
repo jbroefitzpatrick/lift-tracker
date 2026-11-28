@@ -20,7 +20,7 @@ import { todayStr, addDays, mondayOf, daysBetween } from './store.js';
 export const WARM = [[0.4, 5], [0.6, 3], [0.75, 2], [0.85, 1]];
 export const ATTEMPTS = [0.92, 0.98, 1.02];
 export const TEST_REST = 240;
-export const MAX_AIM = 'Max test · opener, then go up if it moved well · rest 3–5 min';
+export const MAX_AIM = 'Max test: opener, then go up if it moved well. Rest 3–5 min';
 
 // Weeks before the test week: each week's sets as [fraction of max, reps].
 const rep = (n, p, r) => Array.from({ length: n }, () => [p, r]);

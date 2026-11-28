@@ -1,6 +1,7 @@
 // Train tab and workouts: today's list, the exercise screen with its set rows, the summary, and editing a past workout.
 // Split out of app.js. App state and the helpers this needs come from A: live getters (and
 // setters for variables), so db and the rest stay shared with app.js.
+import { APP_NAME } from './brand.js';
 import { isMeetDay } from './event-plan.js';
 import { addDays, dateOfDay, mondayOf, parseDate, todayStr, weekOrder, weekPos } from './store.js';
 import { currentFatigue, dayMode, freshness, liftLoads } from './fatigue.js';
@@ -122,7 +123,7 @@ export function createWorkoutScreens(A) {
     const thisWeek = order.indexOf(next) > t;
     return `<section class="start-card">
         <h2>Your plan is ready</h2>
-        <button class="start-opt primary" data-a="plan-first-today" data-day="${next}"><b>Do ${A.esc(A.db.plan[next].name)} today</b><span>Your first workout is ${thisWeek ? '' : 'next '}${A.FULL_DAY[next]}. Start now instead; the rest of the week stays the same.</span></button>
+        <button class="start-opt primary" data-a="plan-first-today" data-day="${next}"><b>Do ${A.esc(A.db.plan[next].name)} today</b><span>Your first workout is ${thisWeek ? '' : 'next '}${A.FULL_DAY[next]}. Start now instead. The rest of the week stays the same.</span></button>
         <button class="start-opt" data-a="tab" data-tab="plan"><b>See your week</b><span>${lifts.length} lifting days. Change days, exercises or time any time.</span></button>
       </section>`;
   }
@@ -130,7 +131,7 @@ export function createWorkoutScreens(A) {
   // No plan yet (a new install): two ways to start, nothing else.
   function startScreen() {
     const first = !A.db.settings.welcomed;
-    return `<header class="top"><div class="grow"><h1>${first ? 'Welcome to ProFitz (working title)' : 'Train'}</h1><p class="subtitle">${first ? 'Plan your training and log every set' : 'No plan yet'}</p></div>
+    return `<header class="top"><div class="grow"><h1>${first ? `Welcome to ${APP_NAME}` : 'Train'}</h1><p class="subtitle">${first ? 'Plan your training and log every set' : 'No plan yet'}</p></div>
         <button class="icon-btn" data-a="open-settings" aria-label="Settings">${icon('gear')}</button></header>
       <section class="start-card">
         <h2>${first ? 'How would you like to start?' : 'Ready when you are'}</h2>
@@ -138,7 +139,7 @@ export function createWorkoutScreens(A) {
         <button class="start-opt" data-a="quick-start"><b>Pick a ready-made plan</b><span>Full body, upper and lower, push pull legs, dumbbells only or no equipment.</span></button>
         <button class="start-opt" data-a="start-empty"><b>Start an empty workout</b><span>Add exercises as you go. The app learns your weights from what you log.</span></button>
       </section>
-      ${first ? '<p class="muted small center pad">Use ProFitz (working title) on another phone? <button class="text-link" data-a="open-settings" data-page="account">Sign in to sync</button></p>' : ''}`;
+      ${first ? `<p class="muted small center pad">Use ${APP_NAME} on another phone? <button class="text-link" data-a="open-settings" data-page="account">Sign in to sync</button></p>` : ''}`;
   }
 
   function screenToday() {
@@ -465,8 +466,8 @@ export function createWorkoutScreens(A) {
     const aim = conditioning ? `${t.sets} × ${fmtTarget(metric, item.target)}${item.restSec ? `, rest ${A.fmtRest(item.restSec)}` : ''}`
       : t.weight == null ? 'Pick a working weight to set your baseline'
       : t.aim ? t.aim
-      : t.scheme === 'linear' ? `${t.sets} × ${t.reps} · complete every set to add weight next time`
-      : t.total ? `Aim for ${t.reps}+ reps · beat ${t.total - 1} total` : `Aim for ${t.reps} ${repsLabel(ex, 'reps')}`;
+      : t.scheme === 'linear' ? `${t.sets} × ${t.reps}. Complete every set to add weight next time`
+      : t.total ? `Aim for ${t.reps}+ reps, beat ${t.total - 1} total` : `Aim for ${t.reps} ${repsLabel(ex, 'reps')}`;
 
     const rows = conditioning ? condRows(item, sets, fields, metric, ended, A.train.condPlaceholder(item, ex, metric)) : liftRows(item, sets, ended, t, ex);
 
@@ -844,7 +845,7 @@ export function createWorkoutScreens(A) {
   function screenEditSession() {
     const s = A.db.sessions.find((x) => x.id === A.ui.editId);
     if (!s) { A.ui.tab = 'history'; return A.screenHistory(); }
-    return `<header class="top"><button class="back" data-a="summary" data-id="${s.id}" aria-label="Back">${icon('left')}</button><div><h1>Edit workout</h1><p class="muted small">${A.fmtDate(s.date)} · changes save when you tap Save</p></div></header>
+    return `<header class="top"><button class="back" data-a="summary" data-id="${s.id}" aria-label="Back">${icon('left')}</button><div><h1>Edit workout</h1><p class="muted small">${A.fmtDate(s.date)}. Changes save when you tap Save</p></div></header>
       <div class="card"><div class="field"><span>Duration (minutes) ${A.helpBtn()}</span><p class="help-text" hidden>Used for calories burned. Leave it to the app and it uses the workout clock, or about 2.5 minutes per set if the clock looks too short.</p>
         <input id="es-dur" type="text" inputmode="numeric" value="${s.durationMin || ''}" placeholder="${Math.round(workoutMinutes({ ...s, durationMin: 0 }))} (estimated)"></div></div>
       ${s.entries.map((e, ei) => `<div class="card">

@@ -238,7 +238,7 @@ export function composeWeek(db, avail, fromDay = todayKey(), { keepCardio = fals
   const week = { start, avail, days, off, ...(chosen ? { shape: { key: chosen.key, templates: todo.map((t) => t.day) } } : {}) };
   if (chosen) summary.unshift(`${chosen.name} this week.`);
   else if (todo.length > open.length && open.length) summary.unshift(`${todo.length} sessions in ${open.length} day${open.length > 1 ? 's' : ''}: every focus lift still gets done once.`);
-  if (!open.length) summary.unshift('No training days this week — the plan picks up again next Monday.');
+  if (!open.length) summary.unshift('No training days this week. The plan picks up again next Monday.');
   return { week, summary };
 }
 

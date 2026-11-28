@@ -159,7 +159,7 @@ export function createFood(ctx) {
       </div>
       <div class="energy-bar" aria-hidden="true">${parts.map(([, v, c]) => `<i class="${c}" style="flex:${Math.max(1, r0(v))}"></i>`).join('')}</div>
       <p class="energy-legend small">${parts.map(([n, v, c]) => `<span><i class="dot ${c}"></i>${n} ${k(v)}</span>`).join('')}</p>
-      <p class="muted small">${w.logged >= 3 ? `Last 7 days: ${sign(w.avgBalance)}${k(Math.abs(w.avgBalance))} kcal/day on average, which predicts about ${w.lbPerWeek > 0 ? "+" : w.lbPerWeek < 0 ? "−" : ""}${Math.abs(toDisp(w.lbPerWeek)).toFixed(1)} ${wUnit()}/week.` : 'Log food on a few more days to see your weekly trend.'}${w.cal.ready ? ' Tuned to your weight trend.' : ''}</p>
+      <p class="muted small">${w.logged >= 3 ? `Last 7 days: ${sign(w.avgBalance)}${k(Math.abs(w.avgBalance))} kcal a day on average, which predicts about ${w.lbPerWeek > 0 ? "+" : w.lbPerWeek < 0 ? "−" : ""}${Math.abs(toDisp(w.lbPerWeek)).toFixed(1)} ${wUnit()}/week.` : 'Log food on a few more days to see your weekly trend.'}${w.cal.ready ? ' Tuned to your weight trend.' : ''}</p>
     </section>`;
   }
 
@@ -177,9 +177,9 @@ export function createFood(ctx) {
       <div class="rx-row"><span class="muted">Workouts</span><b>3.5–5.8 METs</b></div>
       <p class="muted small">Lifting intensity comes from the workout: more compound lifts and more supersets or circuits burn more. Conditioning uses the matching activity. One MET is set to your own resting rate rather than the textbook value, which overestimates for many people. ${ctx.refChips(['herrmann2024', 'byrne2005', 'kozey2010'])}</p>
       <div class="rx-row"><span class="muted">Cardio</span><b>Heart rate, pace or activity</b></div>
-      <p class="muted small">With an average heart rate it uses Keytel's equations; with a distance for runs and walks, the ACSM pace equations; otherwise the activity's MET value. ${ctx.refChips(['keytel2005', 'acsm2021', 'ainsworth2011'])}</p>
+      <p class="muted small">With an average heart rate it uses Keytel's equations. With a distance for runs and walks, the ACSM pace equations. Otherwise the activity's MET value. ${ctx.refChips(['keytel2005', 'acsm2021', 'ainsworth2011'])}</p>
       <div class="rx-row"><span class="muted">Tuning</span><b>${c.ready ? `${c.factor >= 1 ? '+' : '−'}${Math.abs(Math.round((c.factor - 1) * 100))}% outside workouts` : 'After 2–4 weeks of logs'}</b></div>
-      <p class="muted small">${c.ready ? `Your weight trend and food log imply you burn ~${r0(c.tdee).toLocaleString()} kcal/day overall. Resting and daily-activity estimates are scaled to match, so the balance reflects what your scale shows.` : 'Once there are about two weeks of food logs and 6+ weigh-ins, the app compares predicted and actual weight change and scales the estimates to fit you.'} ${ctx.refChips(['hall2008'])}</p>
+      <p class="muted small">${c.ready ? `Your weight trend and food log imply you burn ~${r0(c.tdee).toLocaleString()} kcal a day overall. Resting and daily-activity estimates are scaled to match, so the balance reflects what your scale shows.` : 'Once there are about two weeks of food logs and 6+ weigh-ins, the app compares predicted and actual weight change and scales the estimates to fit you.'} ${ctx.refChips(['hall2008'])}</p>
       <p class="muted small">Calorie estimates for a single workout are typically within about ±20–30%. Your calorie target uses the weekly average, so a hard training day doesn't need to be "eaten back".</p>
       <button class="btn block" data-a="close-sheet">Close</button>`);
   }
@@ -192,14 +192,14 @@ export function createFood(ctx) {
     const a = t.adaptive;
     ctx.openSheet(`<h2>How your targets are set</h2>
       <div class="rx-row"><span class="muted">Maintenance</span><b>${t.maintenance} kcal</b></div>
-      <p class="muted small">${a.ready ? `From your log: you ate ~${r0(a.intake)} kcal/day while weight changed ${a.lbPerWeek >= 0 ? '+' : ''}${toDisp(a.lbPerWeek).toFixed(2)} ${wUnit()}/week (${a.loggedDays} days logged).` : `Estimated: resting energy (Mifflin-St Jeor) × daily activity + planned training. After ~2 weeks of food and weight logging this switches to your real numbers (${a.loggedDays}/10 food days, ${a.weighIns}/6 weigh-ins).`} ${ctx.refChips(['mifflin1990', 'ainsworth2011', 'hall2008'])}</p>
+      <p class="muted small">${a.ready ? `From your log: you ate ~${r0(a.intake)} kcal/day while weight changed ${a.lbPerWeek >= 0 ? '+' : ''}${toDisp(a.lbPerWeek).toFixed(2)} ${wUnit()}/week (${a.loggedDays} days logged).` : `Estimated: resting energy (Mifflin-St Jeor) × daily activity + planned training. After about 2 weeks of food and weight logging this switches to your real numbers (${a.loggedDays}/10 food days, ${a.weighIns}/6 weigh-ins).`} ${ctx.refChips(['mifflin1990', 'ainsworth2011', 'hall2008'])}</p>
       <div class="rx-row"><span class="muted">${PHASE_TYPES[t.goal.type].label} adjustment</span><b>${t.deltaKcal >= 0 ? '+' : ''}${t.deltaKcal} kcal</b></div>
       <p class="muted small">${t.goal.goal === 'gain' ? `Gain ${t.rate[0]}–${t.rate[1]}% of bodyweight per week.` : t.goal.goal === 'lose' ? `Lose ${t.rate[0]}–${t.rate[1]}% of bodyweight per week.` : 'Hold your weight steady.'} ${ctx.refChips(t.goal.goal === 'lose' ? ['helms2014'] : ['iraki2019'])}</p>
       ${t.offset ? `<div class="rx-row"><span class="muted">Check-in adjustment</span><b>${t.offset > 0 ? '+' : ''}${t.offset} kcal</b></div>` : ''}
       <div class="rx-row"><span class="muted">Protein</span><b>${t.protein} g (range ${t.proteinRange[0]}–${t.proteinRange[1]})</b></div>
       <p class="muted small">${t.goal.goal === 'lose' ? 'Higher while dieting to protect muscle.' : 'Around 1.6–2.2 g/kg, where muscle gains plateau.'} About ${t.perMealProtein} g per meal across ${t.meals} meals. ${ctx.refChips(t.goal.goal === 'lose' ? ['helms2014protein', 'morton2018'] : ['morton2018', 'jager2017', 'schoenfeld2018meal'])}</p>
       <div class="rx-row"><span class="muted">Fat</span><b>${t.fat} g</b></div>
-      <p class="muted small">About 25% of calories, never below ~0.6 g/kg. ${ctx.refChips(['helms2014'])}</p>
+      <p class="muted small">About 25% of calories, never below about 0.6 g/kg. ${ctx.refChips(['helms2014'])}</p>
       <div class="rx-row"><span class="muted">Carbs</span><b>${t.carbs} g</b></div>
       <p class="muted small">The rest of your calories, to fuel training.</p>
       <div class="rx-row"><span class="muted">Fiber</span><b>${t.fiber} g</b></div>
@@ -330,7 +330,7 @@ export function createFood(ctx) {
     const db = ctx.db;
     ctx.openSheet(`<h2>My foods and meals</h2>
       <h3 class="sect">Saved meals</h3>
-      ${db.meals.map((m) => `<div class="list-row"><span class="grow"><b>${esc(m.name)}</b><span class="pick-sub">${m.items.length} items · ${r0(m.items.reduce((a, x) => a + x.kcal, 0))} kcal</span></span><button class="mini danger" data-a="meal-del" data-id="${m.id}">${icon('x')}</button></div>`).join('') || '<p class="muted small">None yet — use "Save meal" on a meal.</p>'}
+      ${db.meals.map((m) => `<div class="list-row"><span class="grow"><b>${esc(m.name)}</b><span class="pick-sub">${m.items.length} items · ${r0(m.items.reduce((a, x) => a + x.kcal, 0))} kcal</span></span><button class="mini danger" data-a="meal-del" data-id="${m.id}">${icon('x')}</button></div>`).join('') || '<p class="muted small">None yet. Use "Save meal" on a meal.</p>'}
       <h3 class="sect">My foods</h3>
       ${db.customFoods.map((f) => `<div class="list-row"><span class="grow"><b>${esc(f.name)}</b><span class="pick-sub">${esc(f.serving)} · ${f.kcal} kcal</span></span><button class="mini" data-a="cf-edit" data-id="${f.id}">Edit</button><button class="mini danger" data-a="cf-del" data-id="${f.id}">${icon('x')}</button></div>`).join('') || '<p class="muted small">None yet.</p>'}
       <button class="btn block" data-a="food-custom">Create your own food</button>
@@ -351,7 +351,7 @@ export function createFood(ctx) {
     const kcal = Math.round(t.kcal / t.meals / 10) * 10;
     const prot = t.perMealProtein;
     ctx.openSheet(`<h2>Meal ideas</h2>
-      <p class="muted small">Portions scaled to about ${kcal} kcal and ${prot} g protein — one meal's share of your targets. ${ctx.refChips(['schoenfeld2018meal'])}</p>
+      <p class="muted small">Portions scaled to about ${kcal} kcal and ${prot} g protein, one meal's share of your targets. ${ctx.refChips(['schoenfeld2018meal'])}</p>
       ${MEAL_TEMPLATES.map((tpl) => {
         const m = solveMeal(tpl, kcal, prot);
         return `<div class="idea"><div class="row between"><b>${esc(tpl.name)}</b><span class="muted small">${r0(m.totals.kcal)} kcal · ${r0(m.totals.p)} g P</span></div>

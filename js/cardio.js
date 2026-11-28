@@ -95,7 +95,7 @@ export function scoreCardio(db, c, ctx) {
     const hard = week.filter((x) => (INTENSITY[CARDIO[x.cardioId]?.intensity]?.factor || 0) >= 1.4).reduce((a, x) => a + x.minutes, 0);
     if (total >= 40 && hard / total > 1 - (prof?.easyShare ?? 0.8) + 0.05) {
       score -= 12;
-      reasons.push('Already plenty of hard cardio this week — keep ~80% easy');
+      reasons.push('Plenty of hard cardio this week already. Keep about 80% easy');
     }
   }
   if (c.intensity === 'recovery' && !restDay) score = Math.min(score, 70); // training days: suggest real cardio first

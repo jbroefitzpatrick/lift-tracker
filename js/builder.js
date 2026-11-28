@@ -17,8 +17,8 @@ export const GOALS = {
 
 export const EXPERIENCE = {
   beginner: { label: 'Beginner', desc: 'Less than a year of steady lifting' },
-  intermediate: { label: 'Intermediate', desc: '1–3 years; progress week to week has slowed' },
-  advanced: { label: 'Advanced', desc: '3+ years; progress takes months' },
+  intermediate: { label: 'Intermediate', desc: '1–3 years. Progress week to week has slowed' },
+  advanced: { label: 'Advanced', desc: '3+ years. Progress takes months' },
 };
 
 export const EQUIPMENT = { barbell: 'Barbell', dumbbell: 'Dumbbells', machine: 'Machines', cable: 'Cables', bodyweight: 'Pull-up bar / bodyweight' };
@@ -125,7 +125,7 @@ export function prescription(p) {
     if (sp.season === 'post') rir += 1;
     const what = { off: 'Off-season: the most lifting of the year, to build strength and muscle.', pre: 'Pre-season: a little less volume as practice ramps up.', in: 'In season: short, heavy sessions keep strength while practice and competition take most of your energy.', post: 'Post-season: lighter work while you recover.' }[sp.season] || '';
     why.push({ k: 'Season', t: what, refs: ['nsca2016'] });
-    if (SPORTS[sp.cat]?.nordic) why.push({ k: 'Hamstrings', t: 'Nordic hamstring curls are in the plan. Programmes that include them cut hamstring injuries by about half in running sports.', refs: ['vandyk2019', 'alattar2017'] });
+    if (SPORTS[sp.cat]?.nordic) why.push({ k: 'Hamstrings', t: 'Nordic hamstring curls are in the plan. Programs that include them cut hamstring injuries by about half in running sports.', refs: ['vandyk2019', 'alattar2017'] });
   }
 
   const fixRange = ([lo, hi], gap) => {
@@ -170,25 +170,25 @@ export function prescription(p) {
 
   // Explanations for the core numbers.
   why.unshift(
-    { k: 'Reps', t: `Focus lifts ${main[0]}–${main[1]}, other compounds ${comp[0]}–${comp[1]}, isolation ${iso[0]}–${iso[1]}. Heavy, low-rep work builds maximal strength best; muscle grows across a wide rep range when sets end near failure, so lighter accessories use higher reps.`, refs: ['nsca2016', 'schoenfeld2017load', 'acsm2009'] },
+    { k: 'Reps', t: `Focus lifts ${main[0]}–${main[1]}, other compounds ${comp[0]}–${comp[1]}, isolation ${iso[0]}–${iso[1]}. Heavy, low-rep work builds maximal strength best. Muscle grows across a wide rep range when sets end near failure, so lighter accessories use higher reps.`, refs: ['nsca2016', 'schoenfeld2017load', 'acsm2009'] },
     { k: 'Volume', t: `${weekly[0]}–${weekly[1]} hard sets per muscle each week (a set counts ½ for muscles that only assist). More volume gives more growth, with diminishing returns.`, refs: ['schoenfeld2017vol', 'pelland2026'] },
-    { k: 'Frequency', t: 'Each muscle is trained about twice a week where the schedule allows — better for growth than once, and more frequent practice helps strength.', refs: ['schoenfeld2016freq', 'grgic2018freq', 'pelland2026'] },
-    { k: 'Rest', t: `About ${fmtSec(rx.restMain)} on focus lifts, ${fmtSec(rx.rest)} on other compounds, ${fmtSec(rx.restIso)} on isolation${rx.pairIso ? ' (paired into supersets to save time)' : ''}. Longer rests on big lifts keep performance — and results — higher.`, refs: ['schoenfeld2016rest', 'grgic2018rest', 'nsca2016'] },
+    { k: 'Frequency', t: 'Each muscle is trained about twice a week where the schedule allows. That grows more muscle than once a week, and more practice helps strength.', refs: ['schoenfeld2016freq', 'grgic2018freq', 'pelland2026'] },
+    { k: 'Rest', t: `About ${fmtSec(rx.restMain)} on focus lifts, ${fmtSec(rx.rest)} on other compounds, ${fmtSec(rx.restIso)} on isolation${rx.pairIso ? ' (paired into supersets to save time)' : ''}. Longer rests on big lifts keep performance higher.`, refs: ['schoenfeld2016rest', 'grgic2018rest', 'nsca2016'] },
     { k: 'Effort', t: `End most sets with ${rx.rir} reps in reserve. Going all the way to failure adds little and costs more recovery.`, refs: ['refalo2023'] },
   );
   const focus = goalFocus(rx);
-  if ((+p.liftDays || 3) <= 2) why.push({ k: 'Two days', t: 'Two full-body days cover every major muscle with the big lifts, and accessories are paired to fit more in. Arms, calves and delts will sit below the weekly target; a third day closes most of that gap.', refs: ['schoenfeld2016freq', 'pelland2026'] });
-  if (focus.strength) why.push({ k: 'Strength', t: 'Bench, squat and overhead press each come up twice a week: heavy on one day, a lighter variation on the other. Strength is specific to the lift, and practising it more often builds it faster.', refs: ['grgic2018freq', 'nsca2016'] });
-  if (focus.endurance) why.push({ k: 'For endurance', t: 'Lifting stays heavy and low in volume, centred on the legs, with a few jumps at the start of leg days. Heavy and explosive strength work improves running and cycling economy; extra arm work doesn\'t help and adds fatigue.', refs: ['ronnestad2014'] });
+  if ((+p.liftDays || 3) <= 2) why.push({ k: 'Two days', t: 'Two full-body days cover every major muscle with the big lifts, and accessories are paired to fit more in. Arms, calves and delts will sit below the weekly target. A third day closes most of that gap.', refs: ['schoenfeld2016freq', 'pelland2026'] });
+  if (focus.strength) why.push({ k: 'Strength', t: 'Bench, squat and overhead press each come up twice a week: heavy on one day, a lighter variation on the other. Strength is specific to the lift, and practicing it more often builds it faster.', refs: ['grgic2018freq', 'nsca2016'] });
+  if (focus.endurance) why.push({ k: 'For endurance', t: 'Lifting stays heavy and low in volume, centered on the legs, with a few jumps at the start of leg days. Heavy and explosive strength work improves running and cycling economy. Extra arm work doesn\'t help and adds fatigue.', refs: ['ronnestad2014'] });
   const cardioRefs = ['who2020', 'seiler2010', 'schumann2022'];
   let cardioText = `${cardioMin} min of cardio a week, about 80% easy (conversational) and 20% hard.`;
-  if (g.fatLoss >= 3) { cardioText += ' For fat loss, more than 250 min/week gives the clearest results.'; cardioRefs.push('donnelly2009', 'willis2012'); }
-  if (g.endurance >= 2) { cardioText += ' Keep 2–3 heavy strength days — it improves running and cycling economy.'; cardioRefs.push('ronnestad2014'); }
-  cardioText += ' Cardio done alongside lifting doesn\'t meaningfully reduce muscle or strength gains, especially in separate sessions; cycling interferes less than running.';
+  if (g.fatLoss >= 3) { cardioText += ' For fat loss, more than 250 min a week gives the clearest results.'; cardioRefs.push('donnelly2009', 'willis2012'); }
+  if (g.endurance >= 2) { cardioText += ' Keep 2–3 heavy strength days. They make running and cycling more efficient.'; cardioRefs.push('ronnestad2014'); }
+  cardioText += ' Cardio done alongside lifting doesn\'t meaningfully reduce muscle or strength gains, especially in separate sessions. Cycling interferes less than running.';
   cardioRefs.push('lundberg2022');
   why.push({ k: 'Cardio', t: cardioText, refs: cardioRefs });
-  if (preferLowImpact) why.push({ k: 'Impact', t: 'Low-impact cardio (bike, rower, incline walk, swim) is favoured to go easier on joints.', refs: ['garber2011'] });
-  why.push({ k: 'Deloads', t: `A lighter week every ${deloadEvery} weeks (half the sets, same weights). Coaches commonly deload every 4–6 weeks; this is practice-based rather than trial-proven.`, refs: ['bell2022'] });
+  if (preferLowImpact) why.push({ k: 'Impact', t: 'Low-impact cardio (bike, rower, incline walk, swim) is favored to go easier on joints.', refs: ['garber2011'] });
+  why.push({ k: 'Deloads', t: `A lighter week every ${deloadEvery} weeks (half the sets, same weights). Coaches usually deload every 4–6 weeks. This comes from practice more than from trials.`, refs: ['bell2022'] });
   const rateText = weightGoal === 'gain' ? `gain ${rate[0]}–${rate[1]}% of bodyweight per week` : weightGoal === 'lose' ? `lose ${rate[0]}–${rate[1]}% of bodyweight per week` : 'keep bodyweight within about ±0.25% per week';
   why.push({ k: 'Bodyweight', t: `Aim to ${rateText}.`, refs: weightGoal === 'gain' ? ['iraki2019'] : weightGoal === 'lose' ? ['helms2014'] : [] });
   return rx;
@@ -246,14 +246,14 @@ export const WEEK_LAYOUT = {
 };
 
 const SPLIT_DESC = {
-  fb: (n) => `Every workout trains the whole body, so each muscle gets ${n}× a week. Simple and efficient — the standard for beginners and 2–3 day schedules.`,
-  ul: (n) => (n === 2 ? 'One upper and one lower day — each muscle once a week. Workable, but 2× a week grows more muscle.'
-    : n === 3 ? 'Upper, lower, then a full-body day — each muscle about twice a week.'
-      : n === 5 ? 'Two upper/lower rotations plus a full-body day — each muscle 2–3× a week.'
-        : `Alternates upper and lower days — each muscle ${n === 6 ? 3 : 2}× a week with more volume per session.`),
+  fb: (n) => `Every workout trains the whole body, so each muscle gets ${n}× a week. The usual choice for beginners and 2–3 days a week.`,
+  ul: (n) => (n === 2 ? 'One upper and one lower day. Each muscle trains once a week. Workable, but 2× a week grows more muscle.'
+    : n === 3 ? 'Upper, lower, then a full-body day. Each muscle trains about twice a week.'
+      : n === 5 ? 'Two upper/lower rotations plus a full-body day. Each muscle trains 2–3× a week.'
+        : `Alternates upper and lower days. Each muscle trains ${n === 6 ? 3 : 2}× a week with more volume per session.`),
   ppl: (n) => (n === 3 ? 'Each muscle once a week. Fine for maintaining, but twice a week builds more muscle.'
-    : 'Push, pull and legs twice through — each muscle 2× a week with plenty of volume. Best for experienced lifters with time.'),
-  ulppl: () => 'Upper and lower, then push, pull and legs — each muscle about twice a week in 5 days.',
+    : 'Push, pull and legs twice through. Each muscle trains 2× a week with plenty of volume. Best for experienced lifters with time.'),
+  ulppl: () => 'Upper and lower, then push, pull and legs. Each muscle trains about twice a week in 5 days.',
 };
 
 export function splitOptions(liftDays) {

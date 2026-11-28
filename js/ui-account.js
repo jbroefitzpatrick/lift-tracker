@@ -1,6 +1,7 @@
 // Settings → Account and sync: create an account (passkey), sign in, recovery code, sync status.
 // Also runs sync in the background: shortly after changes, when the app opens, and when it's left.
 
+import { APP_NAME } from './brand.js';
 import { account, createAccount, signInWithPasskey, signInWithCode, addPasskey, signOut, passkeysSupported, deleteAccount } from './account.js';
 import { syncNow, syncState, resetSyncState, applyDocs, hasOwnData, peekRemote } from './sync.js';
 import { safetySnapshot, todayStr } from './store.js';
@@ -99,7 +100,7 @@ export function createAccountUi(ctx) {
   const typed = { name: '', code: '' };
   function explain(e) {
     if (e.name === 'NotAllowedError') return "The passkey wasn't saved. If you didn't cancel it, check that iCloud Keychain is on: Settings → your name → iCloud → Passwords and Keychain.";
-    if (e.name === 'InvalidStateError') return 'This phone already has a passkey for ProFitz (working title). Use Sign in with a passkey instead.';
+    if (e.name === 'InvalidStateError') return `This phone already has a passkey for ${APP_NAME}. Use Sign in with a passkey instead.`;
     if (e.name === 'SecurityError') return 'Passkeys only work in the app opened from its own address (jbroefitzpatrick.github.io).';
     return e.message || 'Something went wrong. Try again.';
   }
@@ -118,14 +119,14 @@ export function createAccountUi(ctx) {
       let invited = false;
       try { invited = !!localStorage.getItem('lift.invite'); } catch {}
       return `${invited ? '<div class="notice-card"><b>You have an invite</b><p class="small">Create an account (or sign in) and it opens right after.</p></div>' : ''}<div class="card">
-        <p class="small">An account keeps your plan, workouts, food and body data in sync across your phones, and is the first step toward sharing with a trainer or friends. You sign in with a passkey (Face ID); no password.</p>
-        <p class="muted small">Your synced data is stored on the ProFitz (working title) server so it can reach your other devices. Progress photos stay on this phone.</p>
+        <p class="small">An account keeps your plan, workouts, food and body data in sync across your phones, and is the first step toward sharing with a trainer or friends. You sign in with a passkey (Face ID), no password.</p>
+        <p class="muted small">Your synced data is stored on the ${APP_NAME} server so it can reach your other devices. Progress photos stay on this phone.</p>
       </div>
       <h2 class="group-title">New here</h2>
       <div class="card">
         <div class="field"><span>Your name</span><input id="acct-name" type="text" autocomplete="name" placeholder="Shown to people you share with later" value="${esc(typed.name)}"></div>
         <button class="btn primary block" data-a="acct-create" ${passkeysSupported() ? '' : 'disabled'}>Create account</button>
-        ${passkeysSupported() ? '' : '<p class="muted small">Passkeys need the app opened from the home screen on an up-to-date iPhone or a current browser.</p>'}
+        ${passkeysSupported() ? '' : '<p class="muted small">Passkeys need the app opened from the Home Screen on an up-to-date iPhone or a current browser.</p>'}
         ${errFor('create')}
       </div>
       <h2 class="group-title">Already have an account</h2>
@@ -167,8 +168,8 @@ export function createAccountUi(ctx) {
   function notifRow() {
     const st = pushStatus();
     if (st === 'unsupported') return '';
-    if (st === 'install') return '<div class="card"><b>Notifications</b><p class="small muted">Add ProFitz (working title) to your Home Screen first (Share → Add to Home Screen), then open it from there to turn on rest-timer alerts and coach notes.</p></div>';
-    if (st === 'denied') return '<div class="card"><b>Notifications are blocked</b><p class="small muted">Allow them in the iPhone Settings app → Notifications → ProFitz.</p></div>';
+    if (st === 'install') return `<div class="card"><b>Notifications</b><p class="small muted">Add ${APP_NAME} to your Home Screen first (Share → Add to Home Screen), then open it from there to turn on rest-timer alerts and coach notes.</p></div>`;
+    if (st === 'denied') return `<div class="card"><b>Notifications are blocked</b><p class="small muted">Allow them in the iPhone Settings app → Notifications → ${APP_NAME}.</p></div>`;
     return `<div class="list-group"><label class="list-row toggle"><span class="grow"><b>Notifications</b><span class="pick-sub">Rest timer when the phone is locked, coach notes, challenges</span></span><input type="checkbox" data-a="acct-push" ${st === 'on' ? 'checked' : ''}></label>
       ${st === 'on' ? '<button class="list-row" data-a="acct-push-test"><span class="grow">Send a test notification</span></button>' : ''}</div>`;
   }

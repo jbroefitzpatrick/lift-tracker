@@ -53,7 +53,7 @@ export function isCore(ex) {
 function dose(db, id, warm) {
   const ex = db.exercises[id];
   const perSide = ['side-plank', 'bird-dog', 'pallof-press', 'cable-woodchop', 'landmine-rotation', 'suitcase-carry', 'dead-bug'].includes(id);
-  const note = [warm ? 'Core activation · easy effort' : 'Core', perSide ? 'each side' : ''].filter(Boolean).join(' · ');
+  const note = [warm ? 'Core activation, easy effort' : 'Core', perSide ? 'each side' : ''].filter(Boolean).join(' · ');
   if (ex.metric === 'time' || ['hollow-hold', 'weighted-plank'].includes(id)) return { sets: warm ? 2 : 3, metric: 'time', target: warm ? 20 : id === 'side-plank' ? 30 : 40, repMin: 1, repMax: 1, restSec: warm ? 20 : 45, note };
   if (ex.metric === 'distance') return { sets: 3, metric: 'distance', target: 40, repMin: 1, repMax: 1, restSec: 60, note };
   if (warm) return { sets: 2, repMin: 6, repMax: 8, restSec: 20, note };

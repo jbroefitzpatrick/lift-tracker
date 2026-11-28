@@ -1,5 +1,6 @@
 // Flexible training: the week planner, adjust-today, recovery check-ins and routines, finishers,
 // conditioning targets, and sharing/installing the app.
+import { APP_NAME } from './brand.js';
 import { icon } from './icons.js';
 import { fmtDur } from './event-plan.js';
 import { DAY_KEYS, RECOVERY_GROUPS, resolveDay, weekOverride, groupOf } from './engine.js';
@@ -159,7 +160,7 @@ export function createTrain(ctx) {
     const lifts = resolveDay(db, day).filter((i) => i.ex.category !== 'conditioning');
     const est = estimateMinutes(lifts);
     ctx.openSheet(`<h2>Adjust ${day === todayKey() ? 'today' : FULL[day]}</h2>
-      <p class="muted small">Planned: about ${est} min. Pick the time you have; supersets and accessories adjust to fit, and focus lifts stay.</p>
+      <p class="muted small">Planned: about ${est} min. Pick the time you have. Supersets and accessories adjust to fit, and focus lifts stay.</p>
       <div class="field"><span>Time available</span><div class="chips">${MIN_CHOICES.map((m) => `<button class="chip ${st.adjust.minutes === m ? 'on' : ''}" data-a="adj-min" data-v="${m}">${m} min</button>`).join('')}</div></div>
       ${db.gyms.length > 1 ? `<div class="field"><span>Where you're training</span><select id="adj-gym"><option value="">Usual gym</option>${db.gyms.map((g) => `<option value="${g.id}" ${st.adjust.gymId === g.id ? 'selected' : ''}>${esc(g.name)}</option>`).join('')}</select></div>` : '<p class="muted small">Training somewhere with less equipment? Add it under Settings → Gym, then pick it here.</p>'}
       <button class="btn primary block big" data-a="adj-apply">Apply</button>
@@ -282,7 +283,7 @@ export function createTrain(ctx) {
     const t = condTarget(hist);
     if (t) {
       html += `<p class="muted small">Last time: ${esc(t.last.label)}${hist.length > 1 ? ` · best ${t.lower ? `${t.best.toFixed(1)} s` : `${Math.round(t.best)} ${t.unit}`}` : ''}</p>`;
-      if (!item.paceSec) html += `<p class="cond-target"><b>Target:</b> ${esc(t.label)}${t.held ? ' (same as last time — it felt hard)' : ''}</p>`;
+      if (!item.paceSec) html += `<p class="cond-target"><b>Target:</b> ${esc(t.label)}${t.held ? ' (same as last time, since it felt hard)' : ''}</p>`;
     }
     // Warm-ups, cool-downs and mobility aren't hard efforts, so they don't ask.
     const prep = ['warmup', 'cooldown'].includes(item.phase || entry?.phase) || ['mobility', 'prehab'].includes(ex.pattern);
@@ -433,7 +434,7 @@ export function createTrain(ctx) {
     'cond-rpe': (d) => { const e = ctx.sessionEntry(d.uid, true); if (!e) return; e.rpe = +d.v; ctx.persist(); ctx.render(); },
     'open-share': () => openShare(),
     'share-app': async () => {
-      try { if (navigator.share) await navigator.share({ title: 'ProFitz (working title)', text: 'Workout, cardio and nutrition tracker', url: APP_URL }); else { await navigator.clipboard.writeText(APP_URL); ctx.toast('Link copied.'); } } catch {}
+      try { if (navigator.share) await navigator.share({ title: `${APP_NAME}`, text: 'Workout, cardio and nutrition tracker', url: APP_URL }); else { await navigator.clipboard.writeText(APP_URL); ctx.toast('Link copied.'); } } catch {}
     },
     'install-dismiss': () => { ctx.db.settings.installHintDismissed = true; ctx.persist(); ctx.render(); },
   };

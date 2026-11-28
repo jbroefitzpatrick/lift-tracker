@@ -189,7 +189,7 @@ export function painWarning(st, date = todayStr()) {
 //   pyramid    — heaviest set first, then ~10% lighter and 2 more reps each set (reverse pyramid).
 export const PROGRESSIONS = {
   double: { name: 'Reps, then weight', short: 'Add reps, then weight', fit: 'Any goal, any level', desc: 'Add reps until every set reaches the top of the range, then add weight and start again.', refs: ['acsm2009'] },
-  linear: { name: 'Add weight', short: 'Add weight each time', fit: 'Beginners, strength', desc: 'Same reps every session; the weight goes up each time you complete every set. Fastest while you are new to a lift.', refs: ['rippetoe2011'] },
+  linear: { name: 'Add weight', short: 'Add weight each time', fit: 'Beginners, strength', desc: 'Same reps every session. The weight goes up each time you complete every set. Fastest while you are new to a lift.', refs: ['rippetoe2011'] },
   stages: { name: 'Weight, then fewer reps', short: '5×3 → 6×2 → 10×1', fit: 'Late beginners, strength', desc: 'Add weight every session at 5 × 3. When you miss, keep the weight and switch to 6 × 2, then 10 × 1. After that, drop about 15% and start again. Stretches out the add-weight phase.', refs: ['lefever2016'] },
   topset: { name: 'Top set and back-offs', short: 'One heavy set, lighter back-offs', fit: 'Intermediate, strength and size', desc: 'One heavy set at about 2 reps in reserve, then back-off sets at 90%. The weight follows how the top set felt, so good and bad days take care of themselves.', refs: ['helms2018'] },
   wave: { name: '5/3/1 waves', short: '3-week waves, max rises each wave', fit: 'Intermediate and up, strength', desc: 'Three-week waves: 5s, 3s, then 5/3/1, each ending in an as-many-reps-as-possible set. Built on a training max that rises a little every wave.', refs: ['wendler2009', 'williams2017'] },
@@ -301,8 +301,8 @@ export function targetsFor(db, item, isDeload) {
       const setReps = isDeload ? [5, 5, 5] : w.reps;
       const last = setReps.length - 1;
       const amrap = w.amrap && !isDeload;
-      const aim = isDeload ? 'Deload · light sets, leave plenty in reserve'
-        : scheme === 'wave' ? `Week ${w.idx + 1} of 3 · last set: ${setReps[last]}+ reps, as many as you can with good form`
+      const aim = isDeload ? 'Deload: light sets, leave plenty in reserve'
+        : scheme === 'wave' ? `Week ${w.idx + 1} of 3. Last set: ${setReps[last]}+ reps, as many as you can with good form`
           : `${w.label} · ${setReps.length} × ${setReps[0]} at about ${pctText(pct[0])} of your max`;
       return { ...base, weight: setWeights[last], reps: setReps[last], sets: setReps.length, rir: isDeload ? '3–4' : null, setWeights, setReps, cycle: { ...w, amrap }, wave: scheme === 'wave' ? { week: w.idx + 1, tm: w.tm, amrap } : null, aim, fixedLadder: true };
     }
@@ -310,7 +310,7 @@ export function targetsFor(db, item, isDeload) {
   if (!isDeload && st.targetWeight != null) {
     if (scheme === 'stages') {
       const g = STAGES[st.stage || 0];
-      return { ...base, weight: st.targetWeight, reps: g.reps, sets: g.sets, rir: null, aim: `${g.sets} × ${g.reps} · complete every set to add weight next time` };
+      return { ...base, weight: st.targetWeight, reps: g.reps, sets: g.sets, rir: null, aim: `${g.sets} × ${g.reps}. Complete every set to add weight next time` };
     }
     if (scheme === 'topset' || scheme === 'pyramid') {
       const reps = Math.min(Math.max(st.targetReps ?? item.repMin, item.repMin), item.repMax);
@@ -318,7 +318,7 @@ export function targetsFor(db, item, isDeload) {
       const ratios = Array.from({ length: n }, (_, i) => (scheme === 'topset' ? (i ? 0.9 : 1) : 1 - 0.1 * i));
       const setReps = ratios.map((_, i) => (scheme === 'topset' ? reps : reps + 2 * i));
       const setWeights = ratios.map((r) => roundTo(st.targetWeight * r, 5));
-      const aim = scheme === 'topset' ? `Top set: ${reps} reps, about 2 in reserve · then ${n - 1} × ${reps} at 90%` : `Top set: ${reps} reps · then 10% lighter, 2 more reps each set`;
+      const aim = scheme === 'topset' ? `Top set: ${reps} reps, about 2 in reserve, then ${n - 1} × ${reps} at 90%` : `Top set: ${reps} reps, then 10% lighter, 2 more reps each set`;
       return { ...base, weight: st.targetWeight, reps, sets: n, rir: null, setWeights, setReps, ratios, aim };
     }
   }
@@ -541,7 +541,7 @@ export function evaluate(db, entry, session) {
   if (first.reps <= repMin - 3 && !unloadedBW) {
     weight = reduceBy(topWeight, 0.1, inc);
     status = 'reduced';
-    message = `First set missed the range by 3+ reps. Down ~10% to ${wt(weight)}.`;
+    message = `First set missed the range by 3+ reps. Down about 10% to ${wt(weight)}.`;
     next.targetReps = repMin;
     next.misses = 0;
   } else if (allTop) {
@@ -570,7 +570,7 @@ export function evaluate(db, entry, session) {
     if (next.misses >= 2 && !unloadedBW) {
       weight = reduceBy(topWeight, 0.05, inc);
       status = 'reduced';
-      message = `Below range two sessions in a row. Down ~5% to ${wt(weight)}.`;
+      message = `Below range two sessions in a row. Down about 5% to ${wt(weight)}.`;
       next.misses = 0;
     } else {
       status = 'missed';

@@ -272,7 +272,7 @@ export function createProgressScreens(A) {
     return `<section class="std-panel">
       <div class="row between"><h3>How you compare</h3>${tier ? `<span class="small"><b>${tier.name}</b> · stronger than ${tier.avg}%</span>` : ''}</div>
       <div class="lv-rows">${list.map(rowFor).join('')}</div>
-      <p class="str-note">The share of lifters your sex, size and age that you out-lift.</p>
+      <p class="str-note">How many lifters of your sex, size and age you out-lift.</p>
       ${missing.length ? `<p class="muted small">Add your ${missing.join(', ').replace(/, ([^,]*)$/, ' and $1')} in <button class="text-link small-link" data-a="open-builder">Training goals</button> for a closer comparison.</p>` : ''}
     </section>`;
   }

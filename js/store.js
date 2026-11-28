@@ -11,6 +11,7 @@
 // - If an upgrade fails, nothing is saved; the app shows a recovery screen instead (LoadError).
 // - A save that would drop most of the history (workouts, cardio, food, body weight, exercises)
 //   is refused. Replacing everything on purpose (import, restore, erase) calls allowReplace() first.
+import { APP_NAME } from './brand.js';
 import { defaultExercises, seedState, DEFAULT_INCREMENTS } from './plan.js';
 import { syncBank } from './bank.js';
 import { relinkFitbod } from './import-fitbod.js';
@@ -454,14 +455,14 @@ const MAX_IMPORT_BYTES = 60 * 1024 * 1024;
 export function parseBackup(text) {
   if (text.length > MAX_IMPORT_BYTES) throw new Error('That file is too large to be a backup.');
   const data = JSON.parse(text);
-  if (!data || typeof data !== 'object' || Array.isArray(data)) throw new Error('This file is not a ProFitz (working title) backup.');
+  if (!data || typeof data !== 'object' || Array.isArray(data)) throw new Error(`This file is not a ${APP_NAME} backup.`);
   return data;
 }
 
 // Validates and upgrades a parsed backup. Returns { db, photos } where photos is [{ id, dataUrl }].
 export function importData(data) {
   if (!data.schemaVersion || typeof data.plan !== 'object' || typeof data.exercises !== 'object') {
-    throw new Error('This file is not a ProFitz (working title) backup.');
+    throw new Error(`This file is not a ${APP_NAME} backup.`);
   }
   if (data.schemaVersion > SCHEMA_VERSION) throw new Error('This backup is from a newer version of the app.');
   for (const k of ['sessions', 'bodyweight', 'cardio']) {

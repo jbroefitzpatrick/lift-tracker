@@ -52,7 +52,7 @@ export function detectPRs(db, entry, beforeTs) {
   if (allBW) {
     const best = Math.max(...sets.map((x) => x.reps));
     const prevBest = Math.max(...prev.map((x) => x.reps));
-    if (best > prevBest) prs.push({ type: 'reps', text: `${best} reps — most ever (was ${prevBest})` });
+    if (best > prevBest) prs.push({ type: 'reps', text: `${best} reps, most ever (was ${prevBest})` });
     return prs;
   }
   const bestNow = sets.reduce((a, x) => (setMax(x.weight, x.reps, x.rir) > setMax(a.weight, a.reps, a.rir) ? x : a));
@@ -97,14 +97,14 @@ export function applyCheckins(db, session, weeklyCap) {
       fb.easy += 1; fb.hard = 0;
       if (fb.easy >= 2 && item) {
         const capped = weeklyCap && weeklyCap(e.exerciseId);
-        if (item.sets < 5 && !capped) { item.sets += 1; out.push({ exerciseId: e.exerciseId, text: `${name}: +1 set — felt easy twice in a row.` }); }
-        else out.push({ exerciseId: e.exerciseId, text: `${name}: felt easy twice — add weight or reps rather than sets (volume is at its target).` });
+        if (item.sets < 5 && !capped) { item.sets += 1; out.push({ exerciseId: e.exerciseId, text: `${name}: +1 set. Felt easy twice in a row.` }); }
+        else out.push({ exerciseId: e.exerciseId, text: `${name}: felt easy twice. Add weight or reps rather than sets (volume is at its target).` });
         fb.easy = 0;
       }
     } else if (e.feedback === 'hard') {
       fb.hard += 1; fb.easy = 0;
       if (fb.hard >= 2 && item) {
-        if (item.sets > 2) { item.sets -= 1; out.push({ exerciseId: e.exerciseId, text: `${name}: −1 set — felt like too much twice in a row.` }); }
+        if (item.sets > 2) { item.sets -= 1; out.push({ exerciseId: e.exerciseId, text: `${name}: −1 set. Felt like too much twice in a row.` }); }
         fb.hard = 0;
       }
     } else { fb.easy = 0; fb.hard = 0; }

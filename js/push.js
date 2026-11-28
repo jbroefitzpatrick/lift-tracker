@@ -3,6 +3,7 @@
 // While a rest timer runs and the app goes to the background, the server sends "Rest is over" at
 // the right time; coming back to the app cancels it (the app's own timer takes over again).
 
+import { APP_NAME } from './brand.js';
 import { account, api } from './account.js';
 
 const KEY = 'lift.push';
@@ -23,7 +24,7 @@ export function pushStatus() {
 export async function enablePush() {
   if (!account()?.token) throw new Error('Sign in first.');
   const perm = await Notification.requestPermission();
-  if (perm !== 'granted') throw new Error(perm === 'denied' ? 'Notifications are blocked. Turn them on in Settings → Notifications → ProFitz.' : 'Notifications were not allowed.');
+  if (perm !== 'granted') throw new Error(perm === 'denied' ? `Notifications are blocked. Turn them on in Settings → Notifications → ${APP_NAME}.` : 'Notifications were not allowed.');
   const reg = await navigator.serviceWorker.ready;
   const { key } = await api('/v2/push/key', {}, { auth: true });
   if (!key) throw new Error('Notifications are not set up on the server yet.');

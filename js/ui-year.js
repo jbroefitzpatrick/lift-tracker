@@ -85,7 +85,7 @@ export function createYear(ctx) {
         <div class="row between"><h3>Your year</h3><span class="muted small">${total} weeks from ${fmt(plan.start)}</span></div>
         <div class="timeline">${segs}${marker}</div>
         <div class="legend">${Object.entries(PHASE_TYPES).filter(([k]) => plan.phases.some((p) => p.type === k)).map(([, v]) => `<span><i class="swatch ${v.cls}"></i>${v.label}</span>`).join('')}</div>
-        ${total !== 52 ? `<p class="small hint">${total < 52 ? `${52 - total} weeks unplanned` : `${total - 52} weeks past one year`} — adjust phase lengths.</p>` : ''}
+        ${total !== 52 ? `<p class="small hint">${total < 52 ? `${52 - total} weeks unplanned` : `${total - 52} weeks past one year`}. Adjust phase lengths.</p>` : ''}
       </div>
       ${guide ? `<div class="card"><h3>Now: ${PHASE_TYPES[now.phase.type].label}, week ${now.weekInPhase} of ${now.weeks}</h3><p class="small">${esc(guide.text)} ${ctx.refChips(guide.refs)}</p></div>` : ''}
       <div class="card"><h3>Bodyweight path</h3><div id="yr-chart"></div><p class="muted small">Projected from the middle of each phase's target rate. Real progress varies. The weekly check-in on the Food tab corrects course.</p></div>

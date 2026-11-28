@@ -17,7 +17,7 @@ export const TEMPLATES = [
   },
   {
     id: 'sprint-intervals', kind: 'interval', name: 'Sprint intervals', minutes: 25,
-    desc: '4–6 × 30 sec all-out on a bike with 4 min easy spinning between. Very hard; leave 48 hours before the next one.',
+    desc: '4–6 × 30 sec all-out on a bike with 4 min easy spinning between. Very hard. Leave 48 hours before the next one.',
     refs: ['burgomaster2005', 'gibala2012'],
     items: [['bike-sprint', 5, 'time', 30, 240]],
   },
@@ -76,7 +76,7 @@ export const TEMPLATES = [
   },
   {
     id: 'plyo-circuit', kind: 'plyo', name: 'Plyometric circuit', minutes: 20, circuit: true,
-    desc: '3 rounds of low-rep jumps with full recovery. Quality over fatigue — stop if landings get sloppy. Best before lifting, on fresh legs.',
+    desc: '3 rounds of low-rep jumps with full recovery. Stop if landings get sloppy. Best before lifting, on fresh legs.',
     refs: ['markovic2007'],
     items: [['box-jump', 3, 'reps', 5, 0], ['broad-jump', 3, 'reps', 5, 0], ['lateral-bound', 3, 'reps', 6, 0], ['squat-jump', 3, 'reps', 6, 150]],
   },

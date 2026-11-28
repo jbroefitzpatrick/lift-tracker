@@ -59,7 +59,7 @@ export const LIFT_LEVELS = {
   none: ['No lifting', 'Mobility and easy cross-training instead'],
   minimal: ['Minimal', 'One short strength session a week to hold strength'],
   support: ['Supportive', 'Two heavy, explosive sessions a week. The best-studied option for economy'],
-  hybrid: ['Keep my plan, adapted', 'Your lifting days stay; leg work eases off as the race gets closer'],
+  hybrid: ['Keep my plan, adapted', 'Your lifting days stay. Leg work eases off as the race gets closer'],
 };
 
 export const eventLabel = (ev) => (ev?.type === 'meet' ? 'Powerlifting meet' : `${DISTANCES[ev.sport]?.[ev.distance]?.[0] || 'Race'}${ev.sport === 'bike' ? ' ride' : ev.sport === 'tri' ? ' triathlon' : ''}`);
@@ -182,27 +182,27 @@ function runSessions(ev, w, wk, n, metric) {
   const short = dist === '5k' || dist === '10k';
   // Quality sessions by phase.
   const q = [];
-  const reps = (k, count, m, rest) => runItem('run-repeat', 'distance', m, count, `${count} × ${m >= 1000 ? `${m / 1000} km` : `${m} m`} at ${pace(k) || 'hard, even effort'}, ${rest} easy jog between. Warm up and cool down 10 min each.`, { restSec: rest === '2 min' ? 120 : rest === '90 s' ? 90 : 60 });
+  const reps = (k, count, m, rest) => runItem('run-repeat', 'distance', m, count, `${count} × ${m >= 1000 ? `${m / 1000} km` : `${m} m`} at ${pace(k) || 'hard, even effort'}, ${rest} easy jog between. Warm up and cool down 10 min each.`, { restSec: rest === '2 min' ? 120 : rest === '90 sec' ? 90 : 60 });
   if (w.raceWeek) q.push(['sharpen', runItem('run-repeat', 'distance', 400, 4, `4 × 400 m at ${gp}, full recovery. Short and sharp to stay fresh.`, { restSec: 120 }), 35]);
   else if (w.phase === 'base') {
-    q.push(['hills', runItem('run-hills', 'time', 60, Math.min(10, 6 + Math.floor(wk / 2)), `Hill repeats: ${Math.min(10, 6 + Math.floor(wk / 2))} × 60 s uphill at a strong effort, walk or jog down. Builds strength and form.`, { restSec: 90 }), 45]);
-    q.push(['strides', runItem('run-easy', 'time', 30 * 60, 1, `Easy 30 min at ${easyPace}, then 6 × 20 s strides (quick, relaxed, full recovery)`), 35]);
+    q.push(['hills', runItem('run-hills', 'time', 60, Math.min(10, 6 + Math.floor(wk / 2)), `Hill repeats: ${Math.min(10, 6 + Math.floor(wk / 2))} × 60 sec uphill at a strong effort, walk or jog down. Builds strength and form.`, { restSec: 90 }), 45]);
+    q.push(['strides', runItem('run-easy', 'time', 30 * 60, 1, `Easy 30 min at ${easyPace}, then 6 × 20 sec strides (quick, relaxed, full recovery)`), 35]);
   } else if (w.phase === 'build') {
     const t = Math.min(5, 3 + Math.floor(wk / 3));
     q.push(['threshold', reps('threshold', t, 1600, '1 min'), 50]);
     q.push(short ? ['intervals', reps('interval', 5, 1000, '2 min'), 50] : ['race-pace', runItem('run-race-pace', 'distance', (dist === 'marathon' ? 8 : 5) * MI, 1, `${dist === 'marathon' ? 8 : 5} mi (${fmtDist((dist === 'marathon' ? 8 : 5) * MI, true)}) at ${gp} inside an easy run`), 70]);
   } else if (w.phase === 'peak') {
-    if (dist === '5k') q.push(['race-pace', reps('fivek', 5, 1000, '2 min'), 50], ['speed', reps('rep', 8, 200, '90 s'), 40]);
-    else if (dist === '10k') q.push(['race-pace', reps('tenk', 4, 2000, '90 s'), 55], ['threshold', reps('threshold', 4, 1600, '1 min'), 50]);
-    else if (dist === 'half') q.push(['race-pace', reps('half', 3, 3000, '90 s'), 60], ['threshold', runItem('run-tempo', 'time', 25 * 60, 1, `25 min steady at ${pace('threshold') || 'comfortably hard'}`), 50]);
+    if (dist === '5k') q.push(['race-pace', reps('fivek', 5, 1000, '2 min'), 50], ['speed', reps('rep', 8, 200, '90 sec'), 40]);
+    else if (dist === '10k') q.push(['race-pace', reps('tenk', 4, 2000, '90 sec'), 55], ['threshold', reps('threshold', 4, 1600, '1 min'), 50]);
+    else if (dist === 'half') q.push(['race-pace', reps('half', 3, 3000, '90 sec'), 60], ['threshold', runItem('run-tempo', 'time', 25 * 60, 1, `25 min steady at ${pace('threshold') || 'comfortably hard'}`), 50]);
     else q.push(['threshold', reps('threshold', 4, 1600, '1 min'), 50], ['marathon-pace', runItem('run-race-pace', 'distance', 6 * MI, 1, `6 mi (${fmtDist(6 * MI, true)}) at ${gp}, with 15 min easy before and after`), 80]);
   } else {
-    q.push(['race-pace', reps(short ? (dist === '5k' ? 'fivek' : 'tenk') : dist === 'half' ? 'half' : 'marathon', 4, 1000, '90 s'), 45]);
+    q.push(['race-pace', reps(short ? (dist === '5k' ? 'fivek' : 'tenk') : dist === 'half' ? 'half' : 'marathon', 4, 1000, '90 sec'), 45]);
   }
   for (const [kind, item, min] of q.slice(0, quality)) out.push({ sport: 'run', kind, hard: kind !== 'strides', min, item });
   if (!w.raceWeek) {
     const mpFinish = dist === 'marathon' && w.phase === 'peak' && !w.cutback;
-    out.push({ sport: 'run', kind: 'long', hard: mpFinish, min: longMin, item: runItem('run-long', 'time', longMin * 60, 1, `${fmtDur(longMin * 60)} easy at ${easyPace}${mpFinish ? `, the last 20 min at ${gp}` : ''}. Practise race-day fuel and drinks on runs over 75 min.`) });
+    out.push({ sport: 'run', kind: 'long', hard: mpFinish, min: longMin, item: runItem('run-long', 'time', longMin * 60, 1, `${fmtDur(longMin * 60)} easy at ${easyPace}${mpFinish ? `, the last 20 min at ${gp}` : ''}. Practice race-day fuel and drinks on runs over 75 min.`) });
   }
   const used = out.reduce((a, s) => a + s.min, 0);
   const easyN = Math.max(0, n - out.length - (w.raceWeek ? 1 : 0));
@@ -241,8 +241,8 @@ function swimSessions(ev, w, wk, count) {
   const leg = TRI_LEGS[ev.distance]?.swim || 1500;
   const out = [];
   const tech = runItem('swim-technique', 'distance', Math.round(Math.min(2500, leg * 1.1) / 100) * 100, 1, `Technique: warm up 300 m, then drills (catch-up, fingertip drag, 6-kick switch) in 50s, then ${Math.round(leg / 2 / 100) * 100} m steady at ${at(8, 'an easy effort')}`);
-  const cssSet = runItem('swim-intervals', 'distance', 100, Math.min(16, 8 + wk), `${Math.min(16, 8 + wk)} × 100 m at ${at(0, 'a strong, even effort')}, 15 s rest. Warm up 300 m first.`, { restSec: 15 });
-  const endur = runItem('swim-endurance', 'distance', Math.round(Math.min(leg * 1.2, 1000 + wk * 150) / 100) * 100, 1, `Continuous swim at ${at(6, 'race effort you could hold')}. ${w.phase === 'peak' ? 'In open water if you can, with sighting every 6–8 strokes.' : 'Practise bilateral breathing.'}`);
+  const cssSet = runItem('swim-intervals', 'distance', 100, Math.min(16, 8 + wk), `${Math.min(16, 8 + wk)} × 100 m at ${at(0, 'a strong, even effort')}, 15 sec rest. Warm up 300 m first.`, { restSec: 15 });
+  const endur = runItem('swim-endurance', 'distance', Math.round(Math.min(leg * 1.2, 1000 + wk * 150) / 100) * 100, 1, `Continuous swim at ${at(6, 'race effort you could hold')}. ${w.phase === 'peak' ? 'In open water if you can, with sighting every 6–8 strokes.' : 'Practice bilateral breathing.'}`);
   const list = w.raceWeek ? [cssSet] : w.phase === 'base' ? [tech, endur, cssSet] : [cssSet, endur, tech];
   for (const item of list.slice(0, count)) out.push({ sport: 'swim', kind: item.exerciseId.replace('swim-', ''), hard: item === cssSet, min: Math.round(((item.target * item.sets) / 100) * ((css || 120) / 60)) + 10, item });
   return out;
@@ -401,7 +401,7 @@ function raceWeekPlanRaw(ev, i, metric, db, now) {
       const missed = sch.byDay[d].find((s) => s.hard && s.kind !== 'long' && s.kind !== 'time-trial' && !sessionDone(db, dateOf(d), s));
       if (!missed) continue;
       const to = DAY_KEYS.find((t) => dateOf(t) >= today && !hardOn(t) && !hardOn(DAY_KEYS[(DAY_KEYS.indexOf(t) + 1) % 7]) && !(dateOf(t) > today && hardOn(DAY_KEYS[(DAY_KEYS.indexOf(t) + 6) % 7])) && days.includes(t));
-      if (!to) { notes.push(`${SHORT_DAY[d]}'s ${missed.kind} was missed; there's no good spot for it this week, so it's skipped rather than crammed in.`); break; }
+      if (!to) { notes.push(`${SHORT_DAY[d]}'s ${missed.kind} was missed. There's no good spot for it this week, so it's skipped rather than crammed in.`); break; }
       const easy = sch.byDay[to].findIndex((s) => s.sport === missed.sport && !s.hard);
       const moved = { ...missed, item: { ...missed.item, note: `Moved from ${SHORT_DAY[d]}. ${missed.item.note}` } };
       if (easy >= 0) sch.byDay[to].splice(easy, 1, moved); else sch.byDay[to].push(moved);

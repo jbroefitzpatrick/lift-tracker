@@ -2,6 +2,7 @@
 // and coaching (a coach sees what a client shares, suggests plan changes, and they exchange notes).
 // Server side: cloud/social.js. What friends see is the card from card.js, published by this phone.
 
+import { APP_NAME } from './brand.js';
 import { icon } from './icons.js';
 import { account, api, setAccountName } from './account.js';
 import { buildCard, weekOf, progressOf, contestScore, contestEnd, recentRecords, weekPoints, POINTS } from './card.js';
@@ -90,10 +91,10 @@ export function createPeople(ctx) {
       <p class="small">Your invite code:</p>
       <p class="code-big">${esc(code)}</p>
       <button class="btn primary block big" data-a="ppl-copy-code" data-v="${esc(code)}">Copy code</button>
-      <h3 class="sheet-h">Have ProFitz (working title) on your Home Screen?</h3>
+      <h3 class="sheet-h">Have ${APP_NAME} on your Home Screen?</h3>
       <p class="small">Open it there, go to People and tap <b>Enter an invite code</b>, then <b>Paste</b>. iPhone always opens links in Safari, so the code is how the invite gets to the app.</p>
-      <h3 class="sheet-h">New to ProFitz (working title)?</h3>
-      <p class="small">Tap <b>Share</b> at the bottom of Safari, then <b>Add to Home Screen</b>. Open ProFitz (working title) from there, create an account in Settings → Account and sync, then paste the code in People.</p>
+      <h3 class="sheet-h">New to ${APP_NAME}?</h3>
+      <p class="small">Tap <b>Share</b> at the bottom of Safari, then <b>Add to Home Screen</b>. Open ${APP_NAME} from there, create an account in Settings → Account and sync, then paste the code in People.</p>
       <button class="btn plain block" data-a="ppl-invite-here">Continue in Safari instead</button>`);
   }
 
@@ -135,7 +136,7 @@ export function createPeople(ctx) {
     return (data?.messages || []).filter((m) => m.link === link.id && m.from !== me() && m.created > seen).length;
   };
   const markSeen = (linkId) => { const s = ls.get(SEEN, {}); s[linkId] = Date.now(); ls.set(SEEN, s); };
-  const shareText = (code) => `Join me on ProFitz (working title): ${APP_URL}?invite=${code}\nOr open People → Enter a code: ${code}`;
+  const shareText = (code) => `Join me on ${APP_NAME}: ${APP_URL}?invite=${code}\nOr open People → Enter a code: ${code}`;
 
   // ---------- Main screen ----------
   function screen() {
@@ -985,7 +986,7 @@ export function createPeople(ctx) {
 
   function groupSheet() {
     const g = pv().group ||= { ids: [], kind: 'workouts', days: 7 };
-    ctx.openSheet(`<h2>Group challenge</h2><p class="muted small">Two or more friends. It starts today; friends join when they see it.</p>
+    ctx.openSheet(`<h2>Group challenge</h2><p class="muted small">Two or more friends. It starts today. Friends join when they see it.</p>
       <div class="field"><span>Who's in</span><div class="chips wrap">${friends().map((l) => `<button class="chip ${g.ids.includes(l.user.id) ? 'on' : ''}" data-a="ppl-group-pick" data-id="${l.user.id}" aria-pressed="${g.ids.includes(l.user.id)}">${esc(l.user.name.split(' ')[0])}</button>`).join('')}</div></div>
       <div class="field"><span>Compete on</span><div class="chips wrap">${Object.entries(CONTEST_KINDS).filter(([k]) => k !== 'lift').map(([k, v]) => `<button class="chip ${g.kind === k ? 'on' : ''}" data-a="ppl-group-set" data-k="kind" data-v="${k}">${v.name}</button>`).join('')}</div><p class="muted small">${esc(CONTEST_KINDS[g.kind].desc)}</p></div>
       <div class="field"><span>How long</span><div class="segmented small-seg">${[[7, '1 week'], [14, '2 weeks'], [28, '4 weeks']].map(([d, l]) => `<button class="${g.days === d ? 'on' : ''}" data-a="ppl-group-set" data-k="days" data-v="${d}">${l}</button>`).join('')}</div></div>
@@ -1013,7 +1014,7 @@ export function createPeople(ctx) {
       <div class="field"><textarea id="ppl-msg" rows="2" placeholder="Write a note"></textarea></div>
       <button class="btn primary block" data-a="ppl-send" data-id="${linkId}">Send</button>
       ${amClient ? `<h3>What ${esc(l.user.name)} can see</h3>${permToggles(l.perms || {})}<button class="btn block" data-a="ppl-perms" data-id="${linkId}">Save what's shared</button>
-        <p class="muted small">Your weekly summary is always shared. Your coach can suggest plan changes; nothing changes until you accept.</p>` : ''}
+        <p class="muted small">Your weekly summary is always shared. Your coach can suggest plan changes. Nothing changes until you accept.</p>` : ''}
       <button class="btn plain block danger-text" data-a="ppl-unlink" data-id="${linkId}">${amClient ? 'Stop coaching' : 'Stop coaching this client'}</button>
       <button class="btn plain block" data-a="ppl-person-menu" data-id="${l.user.id}">Report or block</button>`);
   }
@@ -1244,8 +1245,8 @@ export function createPeople(ctx) {
     },
     'ppl-share-profile': async () => {
       const h = myHandle(); if (!h) return;
-      const text = `Add me on ProFitz (working title): @${h}\n${APP_URL}`;
-      try { if (navigator.share) await navigator.share({ title: 'ProFitz (working title)', text }); else { await navigator.clipboard.writeText(text); ctx.toast('Copied.'); } } catch {}
+      const text = `Add me on ${APP_NAME}: @${h}\n${APP_URL}`;
+      try { if (navigator.share) await navigator.share({ title: `${APP_NAME}`, text }); else { await navigator.clipboard.writeText(text); ctx.toast('Copied.'); } } catch {}
     },
     'ppl-my-profile': () => { ctx.ui.prevTab = ctx.ui.tab; ctx.ui.tab = 'people'; pv().profile = me(); window.scrollTo(0, 0); ctx.render(); },
     'ppl-new': (d) => {
@@ -1259,7 +1260,7 @@ export function createPeople(ctx) {
     },
     'ppl-new-coach': () => createInvite('coach', readPerms()),
     'ppl-share': async (d) => {
-      try { if (navigator.share) await navigator.share({ title: 'ProFitz (working title) invite', text: shareText(d.v) }); else { await navigator.clipboard.writeText(shareText(d.v)); ctx.toast('Invite copied.'); } } catch {}
+      try { if (navigator.share) await navigator.share({ title: `${APP_NAME} invite`, text: shareText(d.v) }); else { await navigator.clipboard.writeText(shareText(d.v)); ctx.toast('Invite copied.'); } } catch {}
     },
     'ppl-invite-cancel': async (d) => { try { await api('/v2/social/invite/cancel', { code: d.v }, { auth: true }); await refresh(); } catch (e) { ctx.toast(e.message); } },
     'ppl-code': () => ctx.openSheet(`<h2>Enter an invite code</h2><div class="field"><div class="row"><input id="ppl-code" class="grow" type="text" autocapitalize="characters" autocomplete="off" placeholder="ABCD-EFGH">${navigator.clipboard?.readText ? '<button class="btn" data-a="ppl-paste">Paste</button>' : ''}</div></div><button class="btn primary block" data-a="ppl-code-go">Continue</button>`),
@@ -1272,7 +1273,7 @@ export function createPeople(ctx) {
         if (m && el) { el.value = `${m[1]}-${m[2]}`.toUpperCase(); peekInvite(el.value); } else ctx.toast('No invite code on the clipboard.');
       } catch { ctx.toast('Paste it into the box instead (touch and hold, then Paste).'); }
     },
-    'ppl-copy-code': async (d) => { try { await navigator.clipboard.writeText(d.v); ctx.toast('Copied. Now open ProFitz (working title) from your Home Screen.'); } catch { ctx.toast('Touch and hold the code to copy it.'); } },
+    'ppl-copy-code': async (d) => { try { await navigator.clipboard.writeText(d.v); ctx.toast(`Copied. Now open ${APP_NAME} from your Home Screen.`); } catch { ctx.toast('Touch and hold the code to copy it.'); } },
     'ppl-invite-here': () => { ctx.closeSheet(); setTimeout(async () => { await refresh(); maybeInvite(); }, 300); },
     'ppl-code-go': () => { const c = document.getElementById('ppl-code')?.value || ''; if (c.replace(/[^A-Za-z0-9]/g, '').length !== 8) return ctx.toast('Invite codes are 8 letters and numbers.'); peekInvite(c); },
     'ppl-accept': async (d) => {

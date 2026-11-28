@@ -1,3 +1,4 @@
+import { APP_NAME } from './brand.js';
 import { loadDb, LoadError, allowReplace, download, save, onSaveError, dailySnapshot, safetySnapshot, requestPersistence, todayStr, mondayOf, parseDate, setWeekStart, weekOrder, weekPos, dateOfDay, addDays, stashPlan } from './store.js';
 import { onReorder, setAnnouncer } from './drag.js';
 import { icon } from './icons.js';
@@ -995,7 +996,7 @@ function openReview() {
       return all.slice(0, 3).join('') + (all.length > 3 ? `<details class="more-hist"><summary>See all ${all.length} suggestions</summary>${all.slice(3).join('')}</details>` : '');
     })()
       : r.sessions ? '<p class="small">Nothing to change: every muscle was in its range.</p>' : ''}
-    ${r.bars.length ? `<h3 class="sheet-h">Sets per muscle ${helpBtn()}</h3><p class="help-text" hidden>Hard sets logged last week; assisting muscles count half. The shaded band is your target range. ${refChips(['schoenfeld2017vol', 'pelland2026'])}</p><div class="vbars">${r.bars.map(bar).join('')}</div>` : ''}`);
+    ${r.bars.length ? `<h3 class="sheet-h">Sets per muscle ${helpBtn()}</h3><p class="help-text" hidden>Hard sets logged last week. Assisting muscles count half. The shaded band is your target range. ${refChips(['schoenfeld2017vol', 'pelland2026'])}</p><div class="vbars">${r.bars.map(bar).join('')}</div>` : ''}`);
 }
 
 // ---------- Switch it up: rotate a lift through close variations ----------
@@ -1245,7 +1246,7 @@ function openExerciseSheet(uid, focus) {
   const i = session ? session.order.indexOf(uid) : items.indexOf(item);
   const count = session ? session.order.length : items.length;
   const aim = t.weight == null ? 'Pick a working weight to set your baseline'
-    : t.aim ? t.aim : t.total ? `${t.reps}+ reps a set · beat ${t.total - 1} total` : `${t.reps} reps a set`;
+    : t.aim ? t.aim : t.total ? `${t.reps}+ reps a set, beat ${t.total - 1} total` : `${t.reps} reps a set`;
   const row = (k, v) => (v ? `<div class="kv"><span>${k}</span><b>${v}</b></div>` : '');
   const lastUndone = entry && entry.sets.length > 1 && !entry.sets[entry.sets.length - 1].done;
 
@@ -1258,7 +1259,7 @@ function openExerciseSheet(uid, focus) {
     ${planIt && ex.category !== 'conditioning' ? `<div class="field"><span>Goal ${helpBtn()}</span><p class="help-text" hidden>Strength: 3–6 reps on compounds, long rests. Size: 6–15 reps. Endurance: 15–25 reps, short rests. "Auto" follows ${grpGoal ? `your ${groupOfMuscle(ex.primary[0]).name.toLowerCase()} goal (${MGOALS[grpGoal].name.toLowerCase()})` : 'your plan'}.</p>
       <div class="segmented small-seg" role="radiogroup" aria-label="Goal for this exercise">${[['', 'Auto'], ...Object.entries(MGOALS).map(([k, v]) => [k, v.name])].map(([k, l]) => `<button class="${curGoal === k ? 'on' : ''}" data-a="set-exgoal" data-uid="${uid}" data-v="${k}" role="radio" aria-checked="${curGoal === k}">${l}</button>`).join('')}</div></div>` : ''}
     ${planIt && ex.category !== 'conditioning' ? varyField(planIt) : ''}
-    ${ex.category !== 'conditioning' && (ex.metric || 'reps') === 'reps' ? `<div class="field"><span>Progression ${helpBtn()}</span><p class="help-text" hidden>How this lift moves forward. "Plan default" uses your plan's setting${ex.category === 'compound' ? ' (it applies to focus lifts)' : ''}; anything else here applies to this lift wherever it appears.</p>
+    ${ex.category !== 'conditioning' && (ex.metric || 'reps') === 'reps' ? `<div class="field"><span>Progression ${helpBtn()}</span><p class="help-text" hidden>How this lift moves forward. "Plan default" uses your plan's setting${ex.category === 'compound' ? ' (it applies to focus lifts)' : ''}. Anything else here applies to this lift wherever it appears.</p>
       <select data-a="set-exprog" data-id="${ex.id}" aria-label="Progression for this exercise"><option value="">Plan default: ${esc(PROGRESSIONS[schemeFor(db, ex.id)]?.name && !ex.progression ? PROGRESSIONS[schemeFor(db, ex.id)].name : PROGRESSIONS[db.settings.progression || 'double'].name)}</option>${Object.entries(PROGRESSIONS).map(([k, v]) => `<option value="${k}" ${ex.progression === k ? 'selected' : ''}>${v.name}</option>`).join('')}</select>
       ${ex.progression ? `<p class="muted small">${PROGRESSIONS[ex.progression].desc}</p>` : ''}</div>` : ''}
     ${notices.map(([c, m]) => `<p class="notice ${c}">${esc(m)}</p>`).join('')}
@@ -1439,7 +1440,7 @@ function cardioSection(day, title, defaultOpen = true) {
     ${logged.map((c) => `<div class="list-row logged"><span class="grow"><b>${esc(CARDIO[c.cardioId]?.name || String(c.cardioId || 'Cardio').replace(/[-_]+/g, ' ').replace(/^./, (x) => x.toUpperCase()))}</b> · ${c.minutes} min${c.distance ? ` · ${c.distance} mi` : ''}${c.cardioId !== 'conditioning' && !c.fromWorkout ? ` · ~${Math.round(cardioBurn(db, c, CARDIO[c.cardioId]).active)} kcal` : ''}</span>
       <button class="mini" data-a="cardio-del" data-id="${c.id}" aria-label="Delete">${icon('x')}</button></div>`).join('')}
     ${weeklyCardioLine()}
-    ${top.slice(0, 3).map(cardioRow).join('') || '<p class="muted small">Everything is a stretch today. Consider resting.</p>'}
+    ${top.slice(0, 3).map(cardioRow).join('') || '<p class="muted small">Everything is tired today. Consider resting.</p>'}
     <div class="row"><button class="btn grow" data-a="cardio-all" data-day="${day}">All options</button><button class="btn grow" data-a="open-templates" data-day="${day}">Conditioning</button></div>
   </section>`;
 }
@@ -1491,7 +1492,7 @@ function openMaxDay(day) {
   const today = todayStr(); const order = weekOrder();
   const days = order.slice(Math.max(0, order.indexOf(dayKeyOf(today))));
   openSheet(`<h2>Max-out day</h2>
-    <p class="muted small">Guided warm-ups, then three single attempts per lift. Best when rested; once every few months is plenty. ${refChips(['nsca2016'])}</p>
+    <p class="muted small">Guided warm-ups, then three single attempts per lift. Best when rested. Once every few months is plenty. ${refChips(['nsca2016'])}</p>
     ${days.length > 1 ? `<div class="field"><span>Day</span><div class="chips wrap">${days.map((k) => `<button class="chip ${st.day === k ? 'on' : ''}" data-a="maxday-day" data-v="${k}">${k === dayKeyOf(today) ? 'Today' : FULL_DAY[k]}</button>`).join('')}</div></div>` : ''}
     ${liftPicker(st.sel, 'maxday-pick')}
     <button class="btn primary block" data-a="maxday-go" ${n ? '' : 'disabled'}>${n ? `Test ${n} ${n === 1 ? 'lift' : 'lifts'} on ${FULL_DAY[day]}` : 'Pick the lifts to test'}</button>
@@ -1510,7 +1511,7 @@ function openPeak() {
   }
   const st = (ui.peak ||= { sel: [], weeks: 6 });
   openSheet(`<h2>Peak for a max test</h2>
-    <p class="muted small">Heavier, lower-rep work on the lifts you pick, a lighter taper week, then a test week. They stay on the days they're already planned; everything else is unchanged. ${refChips(['travis2020', 'nsca2016'])}</p>
+    <p class="muted small">Heavier, lower-rep work on the lifts you pick, a lighter taper week, then a test week. They stay on the days they're already planned. Everything else is unchanged. ${refChips(['travis2020', 'nsca2016'])}</p>
     <div class="segmented small-seg" role="radiogroup" aria-label="Length">${[4, 6, 8].map((w) => `<button class="${st.weeks === w ? 'on' : ''}" data-a="peak-weeks" data-v="${w}" role="radio" aria-checked="${st.weeks === w}">${w} weeks</button>`).join('')}</div>
     <p class="muted small">${PEAKS[st.weeks].desc}</p>
     ${peakTable(st.weeks)}
@@ -1765,9 +1766,9 @@ function openSetSheet(uid, idx) {
       <div class="chips" id="set-types">${[['', 'Normal'], ...Object.entries(SET_TYPES).map(([k, v]) => [k, v[1]])].map(([k, l]) => `<button class="chip ${(s.type || '') === k ? 'on' : ''}" data-a="set-type" data-uid="${uid}" data-i="${idx}" data-v="${k}">${l}</button>`).join('')}</div>
       <p class="muted small">Ramp-up sets don't count toward progression, volume or records.</p></div>
     ${db.settings.effortScale === 'rpe'
-      ? `<div class="field"><span>RPE <span class="muted">(how hard, 10 = nothing left; optional)</span></span>
+      ? `<div class="field"><span>RPE <span class="muted">(how hard, 10 = nothing left, optional)</span></span>
       <div class="chips rir">${['–', 10, 9, 8, 7, 6, 5].map((r) => `<button class="chip ${(r === '–' ? s.rir == null : s.rir === 10 - r) ? 'on' : ''}" data-a="rir" data-v="${r === '–' ? r : 10 - r}">${r}</button>`).join('')}</div>`
-      : `<div class="field"><span>${db.profile?.experience === 'beginner' ? 'Reps left in the tank' : 'RIR'} <span class="muted">(${db.profile?.experience === 'beginner' ? 'how many more you could have done; optional' : 'reps in reserve, optional'})</span></span>
+      : `<div class="field"><span>${db.profile?.experience === 'beginner' ? 'Reps left in the tank' : 'RIR'} <span class="muted">(${db.profile?.experience === 'beginner' ? 'how many more you could have done, optional' : 'reps in reserve, optional'})</span></span>
       <div class="chips rir">${['–', 0, 1, 2, 3, 4, 5].map((r) => `<button class="chip ${(r === '–' ? s.rir == null : s.rir === r) ? 'on' : ''}" data-a="rir" data-v="${r}">${r}</button>`).join('')}</div>`}
     </div>
     <button class="btn primary block big" data-a="save-set" data-uid="${uid}" data-i="${idx}">${s.done ? 'Update set' : 'Log set'}</button>
@@ -2266,7 +2267,7 @@ function screenSettings() {
         <div class="row"><div class="segmented small-seg grow" role="radiogroup" aria-label="Week 1 reps in reserve">${[2, 3, 4].map((n) => `<button class="${(s.rampStart ?? 3) === n ? 'on' : ''}" data-a="ramp-start" data-v="${n}" role="radio" aria-checked="${(s.rampStart ?? 3) === n}">${n}</button>`).join('')}</div>
         <span class="muted">→</span>
         <div class="segmented small-seg grow" role="radiogroup" aria-label="Last week reps in reserve">${[0, 1, 2].map((n) => `<button class="${(s.rampEnd ?? db.profile?.rx?.rirLo ?? 1) === n ? 'on' : ''}" data-a="ramp-end" data-v="${n}" role="radio" aria-checked="${(s.rampEnd ?? db.profile?.rx?.rirLo ?? 1) === n}">${n}</button>`).join('')}</div></div></div>
-      <div class="field"><span>Current week of program · week ${wi.cyclePos} of ${wi.cycleLen} in this block${wi.isDeload ? ' (deload)' : ''}</span>
+      <div class="field"><span>Current week of program: week ${wi.cyclePos} of ${wi.cycleLen} in this block${wi.isDeload ? ' (deload)' : ''}</span>
         <div class="row">${stepper('set-week', wi.week, 1)}<button class="btn" data-a="set-week">Set</button></div></div>
     </div>
     <h2 class="group-title">Core</h2>
@@ -2310,7 +2311,7 @@ function screenSettings() {
     <div class="list-group">
       <button class="list-row danger-row" data-a="reset-all"><span class="grow">Erase all data</span></button>
     </div>
-    <p class="muted small center pad">ProFitz (working title) · ${db.sessions.length} workouts logged</p>` },
+    <p class="muted small center pad">${APP_NAME} · ${db.sessions.length} workouts logged</p>` },
   };
   const pg = pages[ui.setPage];
   if (pg) return `<header class="top"><button class="back" data-a="settings-back" aria-label="Back">${icon('left')}</button><h1 class="grow">${pg.title}</h1></header>${pg.html}`;
@@ -2338,7 +2339,7 @@ function screenSettings() {
       <label class="list-row toggle-row"><span class="grow"><b>Help improve the app's estimates</b><span class="pick-sub">${shareChecks() ? 'Tested maxes, starting weights, workout lengths and progress, without your name, when signed in' : 'Off. Nothing is shared'}</span></span><input type="checkbox" switch data-a="set-share-checks" ${shareChecks() ? 'checked' : ''} aria-label="Help improve the app's estimates"></label>
       <a class="list-row" href="privacy.html#research" target="_blank" rel="noopener"><span class="grow"><b>Privacy policy</b></span>${icon('right', 'chev')}</a>
     </div>
-    <p class="muted small center pad">ProFitz (working title) · ${db.sessions.length} workouts logged</p>`;
+    <p class="muted small center pad">${APP_NAME} · ${db.sessions.length} workouts logged</p>`;
 }
 
 // ---------- Feature modules ----------
@@ -2348,7 +2349,7 @@ function screenSettings() {
 function backupTop() {
   const top = account()
     ? `<div class="card"><b>Synced to your account</b><p class="small muted">${esc(acctUi.summary())}. Your plan, workouts, food and body data are kept on the server and on every phone you sign in on.</p><button class="btn block" data-a="settings-page" data-v="account">Account and sync</button></div>`
-    : '<div class="card"><b>Back up with an account</b><p class="small">An account keeps a copy of your data on the server and syncs it to your other phones. Sign in with Face ID; no password.</p><button class="btn primary block" data-a="settings-page" data-v="account">Create an account</button></div>';
+    : '<div class="card"><b>Back up with an account</b><p class="small">An account keeps a copy of your data on the server and syncs it to your other phones. Sign in with Face ID, no password.</p><button class="btn primary block" data-a="settings-page" data-v="account">Create an account</button></div>';
   return top + (cloudReady() ? cloud.card() : `<details class="adv-settings"><summary>Encrypted cloud backup</summary>${cloud.card()}</details>`);
 }
 
@@ -2830,7 +2831,7 @@ const actions = {
   },
   'set-food': (d, el) => { db.settings.foodTracking = !!el.checked; persist(); render(); toast(foodOn() ? 'Food tracking is on.' : 'Food tracking is off.'); },
   'food-off': async () => {
-    if (!(await ask('Hide the Food tab? Your log is kept; turn it back on in Settings.', 'Hide'))) return;
+    if (!(await ask('Hide the Food tab? Your log is kept. Turn it back on in Settings.', 'Hide'))) return;
     db.settings.foodTracking = false; persist(); ui.tab = 'today'; window.scrollTo(0, 0); render(); toast('Food tracking is off. Turn it back on in Settings.');
   },
   'settings-page': (d) => { ui.setPage = d.v; window.scrollTo(0, 0); render(); },
@@ -2974,7 +2975,7 @@ const actions = {
     // Offer the matching equipment: kilogram bar and plates, or pound ones.
     const g = activeGym(db);
     const to = d.v === 'kg' ? KG_GYM : LB_GYM;
-    if ((await ask(d.v === 'kg' ? `Switch ${g.name} to kilogram equipment (20 kg bar; 25 to 1.25 kg plates; 2.5 kg dumbbell and machine steps)?` : `Switch ${g.name} to pound equipment (45 lb bar; 45 to 2.5 lb plates; 5 lb steps)?`, 'Switch equipment'))) {
+    if ((await ask(d.v === 'kg' ? `Switch ${g.name} to kilogram equipment (20 kg bar, 25 to 1.25 kg plates, 2.5 kg dumbbell and machine steps)?` : `Switch ${g.name} to pound equipment (45 lb bar, 45 to 2.5 lb plates, 5 lb steps)?`, 'Switch equipment'))) {
       Object.assign(g, { barWeight: to.barWeight, plates: [...to.plates], dbStep: to.dbStep, machineStep: to.machineStep, dbMax: to.dbMax });
       // Weight jumps to the nearest common step in the new unit.
       const steps = d.v === 'kg' ? [1.25, 2.5, 5].map((k) => k / 0.45359237) : [2.5, 5, 10];

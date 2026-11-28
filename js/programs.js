@@ -105,7 +105,7 @@ export const QUICKSTARTS = {
   },
   bodyweight3: {
     name: 'No equipment, 3 days', level: 'Beginner', goal: 'Get fit overall', progression: 'double', where: 'No equipment',
-    desc: 'Bodyweight only, anywhere. Add reps each week; harder versions come up as you improve.',
+    desc: 'Bodyweight only, anywhere. Add reps each week. Harder versions come up as you improve.',
     days: [
       { name: 'Bodyweight A', items: [it('air-squat', 3, 12, 20, 60), it('pushup', 3, 6, 15, 90), it('inverted-row', 3, 6, 12, 90), it('glute-bridge', 3, 12, 20, 60), it('plank', 3, 1, 1, 60)] },
       { name: 'Bodyweight B', items: [it('bw-split-squat', 3, 8, 12, 60), it('pike-pushup', 3, 5, 10, 90), it('inverted-row', 3, 6, 12, 90), it('single-leg-glute-bridge', 2, 8, 12, 60), it('dead-bug', 3, 8, 12, 60)] },
