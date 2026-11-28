@@ -1,6 +1,7 @@
 import { loadDb, LoadError, allowReplace, download, save, onSaveError, dailySnapshot, safetySnapshot, requestPersistence, todayStr, mondayOf, parseDate, setWeekStart, weekOrder, weekPos, dateOfDay, daysBetween, addDays } from './store.js';
 import { onReorder, setAnnouncer } from './drag.js';
 import { icon } from './icons.js';
+import { seasonDue, snoozeSeason } from './sport.js';
 import { EX_INFO } from './exercise-info.js';
 import { CUE_PRESETS, GENERAL_CUES } from './exercise-info-extra.js';
 import { createEvent } from './ui-event.js';
@@ -138,6 +139,7 @@ const A = {
   get draftWarm() { return draftWarm; },
   get sessionItems() { return sessionItems; },
   get skippedPrompt() { return skippedPrompt; },
+  get seasonBanner() { return seasonBanner; },
   get syncSession() { return syncSession; },
   get targetOf() { return targetOf; },
   get train() { return train; },
@@ -153,7 +155,7 @@ const A = {
   get $() { return $; },
   get ask() { return ask; },
 };
-const { liftDayKeys, builderCompounds, builderFocus, B_STEPS, BUILD_LABELS, openBuilder, refLinks, REF_ORDER, refNum, builderState, recommendProgression, progressionList, helpBtn, bChips, screenBuilder, SPLIT_DAY_NAMES, splitDayName, reviewHtml, retargetWeights, applyBuilt, builderInput } = createBuilderScreens(A);
+const { liftDayKeys, builderCompounds, builderFocus, B_STEPS, BUILD_LABELS, openBuilder, refLinks, REF_ORDER, refNum, builderState, recommendProgression, progressionList, helpBtn, bChips, screenBuilder, SPLIT_DAY_NAMES, splitDayName, reviewHtml, retargetWeights, applyBuilt, builderInput, builderActions, actInput, stepOk, lastStep } = createBuilderScreens(A);
 const { builderEntry, planViewTabs, subHeader, screenPlan, planWeek, planProgram, planDay, openPlanEdit, muscleChips, chosenMuscles, fillMeta, savePlanEdit } = createPlanScreens(A);
 const { dayTabs, rirTarget, plannedFor, plannedRaw, rank, todayItems, groupsOf, linkLabel, thumb, screenToday, targetMuscles, exerciseRow, exerciseFull, setsLeft, comingUp, fmtElapsed, workoutBar, openWhyWorkout, screenExercise, warmBlock, warmFor, defaultWarm, SET_TYPES, setHead, liftRows, condRows, relabel, openMuscleWork, STATUS, screenSummary, isLatestFor, recomputeSession, screenEditSession, readEditInputs, openBackfill } = createWorkoutScreens(A);
 const { openStrengthArea, ring, weekStats, weekStrip, weekStreak, bestStreak, calendarCard, weekRingsCard, KEY_SLOTS, liftStats, sparkSvg, pctText, keyLifts, keyTile, median, groupLifts, strengthPage, strengthGroupPage, latestBodyweight, exerciseHistory, screenHistory, progressPage, screenExerciseHistory, bwStats, screenBody } = createProgressScreens(A);
@@ -817,6 +819,12 @@ function doneTodayCard(day) {
 }
 
 // ---------- Train: an exercise skipped three times running ----------
+// The season's end date has passed: offer to move the plan to the off-season.
+function seasonBanner() {
+  if (!seasonDue(db)) return '';
+  return `<div class="slim-banner review-card"><button class="grow banner-main" data-a="season-switch"><span class="dot" aria-hidden="true"></span><span><b>Season over?</b> Switch to off-season</span></button><button class="icon-btn subtle" data-a="season-later" aria-label="Not yet">${icon('x')}</button></div>`;
+}
+
 function skippedPrompt(day) {
   const plan = db.plan[day];
   if (!plan?.items?.length) return '';
@@ -2606,6 +2614,7 @@ function render() {
 // ---------- Events ----------
 
 const actions = {
+  ...builderActions,
   tab: (d) => { ui.chartEx = null; ui.chartFrom = null; ui.infoFrom = null; if (d.tab === 'today') ui.peek = false; if (!$('#sheet').hidden) closeSheet(); ui.summaryFresh = false; ui.selecting = false; ui.tab = d.tab === 'progress' ? 'history' : d.tab; if (d.tab === 'progress') { ui.progSub = null; ui.historyEx = null; } if (d.tab === 'plan') ui.planView = 'week'; if (d.tab === 'today') ui.summaryId = null; if (d.tab === 'history') ui.historyEx = null; if (d.tab === 'people') { if (ui.people) { ui.people.client = null; ui.people.edit = null; ui.people.profile = null; } people.refresh(); } window.scrollTo(0, 0); render(); },
   day: (d) => { ui.day = d.day; ui.tab = 'today'; ui.showCardio = false; ui.selecting = false; render(); },
   'open-set': (d) => { if (notStarted()) return toast('Start the workout to change this.', { label: 'Start', a: 'start-workout' }); openSetSheet(d.uid, +d.i); },
@@ -3404,10 +3413,10 @@ const actions = {
   'welcome-sample': async () => { try { const m = testSample || (await import('./test-sample.js')); m.load(db, { applyCore, todayStr }); persist(); render(); } catch {} },
   'b-exit': () => { ui.b = null; ui.tab = 'plan'; render(); },
   'b-next': () => {
-    if (ui.b.step === 0 && !aboutYouOk()) return;
-    ui.b.step = Math.min(B_STEPS.length - 1, ui.b.step + 1); window.scrollTo(0, 0); render();
+    if (!stepOk()) return;
+    ui.b.panel = null; ui.b.step = Math.min(lastStep(), ui.b.step + 1); window.scrollTo(0, 0); render();
   },
-  'b-back': () => { ui.b.step = Math.max(0, ui.b.step - 1); window.scrollTo(0, 0); render(); },
+  'b-back': () => { ui.b.panel = null; ui.b.step = Math.max(0, ui.b.step - 1); window.scrollTo(0, 0); render(); },
   'b-step': (d) => {
     if (ui.b.step === 0 && +d.v > 0 && !aboutYouOk()) return; ui.b.step = +d.v; window.scrollTo(0, 0); render(); },
   'b-set': (d) => {
@@ -3417,6 +3426,7 @@ const actions = {
       if (arr.has(d.v)) arr.delete(d.v); else arr.add(d.v);
       p[d.k] = [...arr];
     } else p[d.k] = d.k === 'sessionMin' ? +d.v : d.v || (d.k === 'weightGoal' ? null : '');
+    if (d.k === 'corePlacement') ui.b.coreEdited = true;
     render();
   },
   'b-days': (d) => {
@@ -3427,7 +3437,7 @@ const actions = {
   },
   'b-suggested': () => { ui.b.liftEdited = false; ui.b.cardioEdited = false; ui.b.splitEdited = false; render(); },
   'b-keep': (d, el) => { ui.b.draft.keepManual = el.checked; },
-  'b-split': (d) => { ui.b.draft.split = d.v; ui.b.draft.dayOrder = null; ui.b.draft.mainLift = {}; ui.b.splitEdited = true; render(); },
+  'b-split': (d) => { ui.b.draft.split = d.v; ui.b.draft.customWeek = null; ui.b.draft.dayOrder = null; ui.b.draft.mainLift = {}; ui.b.splitEdited = true; render(); },
   'b-order': (d) => {
     const p = ui.b.draft;
     const order = [...(p.dayOrder?.length ? p.dayOrder : splitTemplates(p.liftDays, p.split))];
@@ -3439,6 +3449,7 @@ const actions = {
   },
   'b-weekday': (d) => {
     const p = ui.b.draft;
+    if (p.customWeek && Object.keys(p.customWeek).length) return builderActions['b-own']({ day: d.v, v: p.customWeek[d.v] ? 'rest' : 'full' });
     const set = new Set(liftDayKeys(p));
     if (set.has(d.v)) set.delete(d.v); else set.add(d.v);
     if (set.size < 2 || set.size > 6) return toast('Pick 2 to 6 lifting days.');
@@ -3456,6 +3467,17 @@ const actions = {
     render();
   },
   'b-apply': () => applyBuilt(),
+  // Off-season: the builder opens on the sport step with the new season picked.
+  'season-switch': () => {
+    openBuilder();
+    const p = ui.b.draft;
+    p.sport = { ...(p.sport || {}), season: 'off' };
+    delete p.sport.end;
+    ui.b.liftEdited = false;
+    ui.b.step = 2;
+    render();
+  },
+  'season-later': () => { snoozeSeason(db); persist(); render(); toast('Asking again in 2 weeks.'); },
   'b-ref': (d) => {
     const det = $('details.refs');
     if (det) det.open = true;
@@ -4029,8 +4051,10 @@ document.addEventListener('input', (e) => {
   if (food.onInput(e)) return;
   if (e.target.id === 'pk-q') { picker.q = e.target.value; renderPickerList(); }
   if (e.target.dataset?.b && ui.b) builderInput(e.target);
+  if (e.target.dataset?.ra && ui.b) actInput(e.target);
   if (e.target.dataset?.bgoal && ui.b) {
     ui.b.draft.goals[e.target.dataset.bgoal] = +e.target.value;
+    ui.b.draft.mixEdited = true;
     const lbl = $(`#gv-${e.target.dataset.bgoal}`);
     if (lbl) lbl.textContent = e.target.value;
   }

@@ -2061,3 +2061,88 @@ details.warmup > summary .ws-hint { font-weight: 600; color: var(--muted); font-
 /* While the rest timer runs, it owns the bottom of the screen; Prev and Next come back when it's done or skipped. */
 body.resting .ex-nav { display: none; }
 .tool-btn { white-space: nowrap; flex: none; } .ex-tools { flex-wrap: wrap; }
+
+/* ---------- Plan builder (v88): a plate per answer, Customize where there is more to set ---------- */
+.bld { --pl-new: var(--ember, var(--gold)); --pl-old: var(--steel, var(--faint)); --pick: var(--ember, var(--accent)); }
+.bld-top { display: flex; align-items: center; justify-content: space-between; min-height: 48px; }
+.bld-cust { display: inline-flex; align-items: center; gap: 8px; min-height: 40px; padding: 0 12px; border: 1px solid var(--line-strong); border-radius: 10px; background: transparent; color: var(--text); font-weight: 500; font-size: 0.875rem; }
+.bld-cust .ic { width: 16px; height: 16px; }
+.bld-bar { display: block; width: 100%; max-width: 420px; height: auto; margin: 6px auto 0; }
+.bld-bar .pl-sleeve { fill: var(--surface-3); } .bld-bar .pl-shaft { fill: var(--line-strong); } .bld-bar .pl-collar { fill: var(--faint); }
+.bld-bar .pl-old { fill: var(--pl-old); } .bld-bar .pl-new { fill: var(--pl-new); }
+.bld-sofar { margin: 6px 0 22px; text-align: center; font-size: 0.8125rem; color: var(--muted); }
+.bld-h1 { margin: 0 0 8px; font-size: 1.875rem; line-height: 1.08; font-weight: 800; letter-spacing: -0.015em; }
+.bld-h2 { margin: 0 0 6px; font-size: 1.25rem; font-weight: 800; }
+.bld-h3 { margin: 20px 0 8px; font-size: 0.9375rem; font-weight: 600; }
+.bld-sub { margin: 0 0 18px; color: var(--muted); }
+.bld-body .segmented { margin-bottom: 0; }
+.bld-list { display: grid; gap: 10px; }
+.bld-opt { display: flex; align-items: center; gap: 14px; width: 100%; min-height: 72px; padding: 14px; text-align: left; background: var(--surface); border: 1px solid var(--line); border-radius: 14px; color: var(--text); }
+.bld-opt b { display: block; font-size: 1.0625rem; font-weight: 600; }
+.bld-opt-sub { display: block; font-size: 0.8125rem; color: var(--muted); margin-top: 2px; font-weight: 400; }
+.bld-plate { width: 44px; height: 44px; flex: none; }
+.bld-plate circle:first-child { stroke: var(--faint); } .bld-plate circle:last-child { fill: var(--faint); }
+.bld-opt.on, .bld-tile.on { border-color: var(--pick); box-shadow: inset 0 0 0 1px var(--pick); background: var(--ember-soft, var(--accent-soft)); }
+.bld-opt.on .bld-plate circle:first-child { stroke: var(--pick); } .bld-opt.on .bld-plate circle:last-child { fill: var(--pick); }
+.bld-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.bld-grid.three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.bld-tile { min-height: 60px; padding: 0 14px; text-align: left; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; color: var(--text); font-weight: 600; font-size: 0.9375rem; }
+.bld-grid.three .bld-tile { text-align: center; padding: 0 6px; }
+.bld-tile.wide { grid-column: span 2; }
+.bld-tile.tall { min-height: 76px; display: flex; flex-direction: column; justify-content: center; gap: 2px; }
+.bld-mix { margin-top: 18px; padding: 14px; background: var(--surface); border-radius: 12px; display: grid; gap: 8px; }
+.bld-mixbar { display: flex; gap: 2px; height: 10px; border-radius: 5px; overflow: hidden; }
+.bld-mixbar i { display: block; } .bld-mixbar .mx0 { background: var(--pick); } .bld-mixbar .mx1 { background: var(--pl-old); } .bld-mixbar .mx2 { background: var(--line-strong); } .bld-mixbar .mx3 { background: var(--surface-3); }
+.bld-sliders { display: grid; gap: 14px; }
+.bld-slider { display: grid; gap: 6px; } .bld-slider input { width: 100%; accent-color: var(--pick); }
+.bld-field { margin-top: 12px; min-height: 48px; padding: 0 12px; background: var(--surface); border-radius: 12px; gap: 12px; }
+.bld-field input { background: transparent; border: 0; color: var(--text); min-height: 44px; font: inherit; }
+.bld-note { margin-top: 18px; padding: 14px; background: var(--surface); border-radius: 12px; display: grid; gap: 4px; }
+.bld-note span { color: var(--muted); font-size: 0.875rem; }
+.bld-row { display: flex; align-items: center; gap: 6px; }
+.card-like { background: var(--surface); border-radius: 12px; padding: 8px 8px 8px 14px; min-height: 56px; }
+.bld-step { width: 44px; height: 40px; border: 0; border-radius: 10px; background: var(--surface-3); color: var(--text); display: grid; place-items: center; }
+.bld-step:disabled { opacity: 0.4; }
+.bld-count { min-width: 32px; text-align: center; font-size: 1.25rem; font-weight: 800; }
+.bld-acts { background: var(--surface); border-radius: 12px; overflow: hidden; }
+.bld-act { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 58px; padding: 8px 14px; border: 0; border-top: 1px solid var(--line); background: transparent; color: var(--text); text-align: left; }
+.bld-act:first-child { border-top: 0; }
+.bld-act b { font-weight: 600; }
+.bld-act.add { color: var(--pick); font-weight: 500; min-height: 52px; }
+.bld-act.add .ic { width: 18px; height: 18px; }
+.bld-strip { margin-top: 20px; display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 5px; }
+.bld-day { display: grid; gap: 5px; }
+.bld-dk { font-size: 0.75rem; color: var(--muted); text-align: center; }
+.bld-cell { display: block; height: 30px; border-radius: 6px; background: var(--surface); border: 0; padding: 0; }
+.bld-cell.act.on { background: transparent; box-shadow: inset 0 0 0 2px var(--pl-old); }
+button.bld-cell { height: 36px; width: 100%; } .bld-cell.lift.on { background: var(--pl-new); }
+.bld-legend { margin-top: 8px; display: flex; gap: 16px; font-size: 0.8125rem; color: var(--muted); }
+.bld-legend span { display: inline-flex; align-items: center; gap: 6px; } .bld-legend .bld-cell { width: 12px; height: 12px; border-radius: 3px; }
+.bld-why { margin: 10px 0 0; font-size: 0.875rem; color: var(--text); }
+.bld-start { margin-bottom: 12px; }
+.bld-own { display: grid; gap: 6px; }
+.bld-ownday { background: var(--surface); border-radius: 12px; border: 2px solid transparent; }
+.bld-ownday.act { background: transparent; border-color: var(--surface-3); } .bld-ownday.rest { background: transparent; }
+.bld-ownday.open { border-color: var(--pick); background: var(--surface); }
+.bld-ownrow { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 50px; padding: 0 12px; border: 0; background: transparent; color: var(--text); text-align: left; font-weight: 600; }
+.bld-ownday.rest .bld-ownrow { color: var(--muted); font-weight: 400; } .bld-ownday.act .bld-ownrow { font-weight: 400; }
+.bld-ownrow .bld-dk { width: 36px; text-align: left; flex: none; }
+.bld-focusgrid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; padding: 0 10px 10px; }
+.bld-focusgrid button { min-height: 44px; border: 0; border-radius: 10px; background: var(--surface-3); color: var(--text); font-weight: 500; }
+.bld-focusgrid button.on { background: var(--action, var(--accent-strong)); color: var(--on-action, var(--on-accent)); font-weight: 600; }
+.bld-inline { margin-top: 28px; padding-top: 18px; border-top: 1px solid var(--line); }
+.bld-review { display: grid; gap: 6px; }
+.bld-rday { display: flex; align-items: center; gap: 12px; min-height: 40px; padding: 0 14px; color: var(--muted); font-size: 0.875rem; }
+.bld-rday.act { color: var(--text); }
+.bld-rday .bld-dk, .bld-rlift .bld-dk { width: 36px; text-align: left; flex: none; }
+.bld-rlift { background: var(--surface); border-radius: 12px; }
+.bld-rlift > summary { display: flex; align-items: center; gap: 12px; padding: 12px 14px; list-style: none; cursor: pointer; }
+.bld-rlift > summary::-webkit-details-marker { display: none; }
+.bld-rlift > summary .muted { text-align: right; }
+.bld-rlift .b-item { padding: 6px 14px; }
+.bld-rlift[open] { padding-bottom: 8px; }
+.bld-more { margin-top: 16px; background: var(--surface); border-radius: 12px; padding: 4px 14px; }
+.bld-more > summary { min-height: 44px; display: flex; align-items: center; font-weight: 500; cursor: pointer; }
+.bld-more[open] { padding-bottom: 14px; }
+.bld-kinds .pick-row:first-child { border-top: 0; }
+.bld-nav .btn { min-height: 54px; font-size: 1.0625rem; font-weight: 700; }

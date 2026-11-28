@@ -444,4 +444,14 @@ export const REFS = {
     finding: 'Strength declines with age, by roughly 1-1.5% a year from middle age and faster after about 65; training slows the loss.',
     url: 'https://pubmed.ncbi.nlm.nih.gov/24596700/',
   },
+  vandyk2019: {
+    cite: 'van Dyk N, Behan FP, Whiteley R (2019). Including the Nordic hamstring exercise in injury prevention programmes halves the rate of hamstring injuries: a systematic review and meta-analysis of 8459 athletes. Br J Sports Med 53(21):1362-1370.',
+    finding: 'Programmes that include Nordic hamstring curls cut hamstring injuries by about half.',
+    url: 'https://bjsm.bmj.com/content/53/21/1362',
+  },
+  alattar2017: {
+    cite: 'Al Attar WSA, et al. (2017). Effect of injury prevention programs that include the Nordic hamstring exercise on hamstring injury rates in soccer players: a systematic review and meta-analysis. Sports Med 47(5):907-916.',
+    finding: 'In soccer, programmes with the Nordic hamstring exercise lowered hamstring injury rates by about half.',
+    url: 'https://pubmed.ncbi.nlm.nih.gov/27752982/',
+  },
 };

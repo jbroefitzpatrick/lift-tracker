@@ -126,6 +126,7 @@ export function freshDb() {
     yearPlan: null, // { start, phases: [{ id, type, weeks, note }] }
     blocks: { focus: {}, reviews: {} }, // focus lifts and check-ins per training block
     profile: null, // plan builder answers + prescription summary
+    regulars: [], // regular activities outside the app: { id, kind, name, days, effort, minutes } (activities.js)
     about: null, // quick-start answers: { age, sex, exp, weightLb }, for starting weights
     previousPlan: null, // last plan replaced by the builder, for undo
   };

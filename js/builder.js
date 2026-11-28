@@ -3,6 +3,8 @@
 import { MUSCLES } from './bank.js';
 import { hasGear } from './gym.js';
 import { autoPick, rankOf } from './exercise-rank.js';
+import { pickLiftDays, nearCompetition, ACT_KINDS } from './activities.js';
+import { sportOf, SEASONS, SPORTS } from './sport.js';
 
 export const GOALS = {
   strength: { label: 'Strength', desc: 'Lift heavier on the big compound lifts.' },
@@ -116,6 +118,16 @@ export function prescription(p) {
     why.push({ k: 'Age', t: '50+: a bit less volume and a deload every 4 weeks to allow for slower recovery.', refs: ['fragala2019'] });
   }
 
+  const sp = sportOf(p);
+  if (sp) {
+    const season = SEASONS[sp.season] || SEASONS.off;
+    volMult *= season.vol;
+    if (sp.season === 'post') rir += 1;
+    const what = { off: 'Off-season: the most lifting of the year, to build strength and muscle.', pre: 'Pre-season: a little less volume as practice ramps up.', in: 'In season: short, heavy sessions keep strength while practice and competition take most of your energy.', post: 'Post-season: lighter work while you recover.' }[sp.season] || '';
+    why.push({ k: 'Season', t: what, refs: ['nsca2016'] });
+    if (SPORTS[sp.cat]?.nordic) why.push({ k: 'Hamstrings', t: 'Nordic hamstring curls are in the plan. Programmes that include them cut hamstring injuries by about half in running sports.', refs: ['vandyk2019', 'alattar2017'] });
+  }
+
   const fixRange = ([lo, hi], gap) => {
     let a = Math.max(repFloor, Math.round(lo));
     let b = Math.max(Math.round(hi), a + gap);
@@ -153,6 +165,7 @@ export function prescription(p) {
     rir: `${rirLo}–${rirLo + 2}`, rirLo, weekly, deloadEvery, cardioMin, easyShare: 0.8,
     pairIso: superset >= 0.4, includePhysique: w.physique >= 0.15 || g.physique >= 3, armsOptional: w.endurance >= 0.35 && w.endurance >= Math.max(...Object.values(w)),
     preferLowImpact, bodyClass: bc, weightGoal, rate, why,
+    jumps: !!(sp && SPORTS[sp.cat]?.jumps && sp.season !== 'post'), nordic: !!(sp && SPORTS[sp.cat]?.nordic),
   };
 
   // Explanations for the core numbers.
@@ -287,6 +300,7 @@ const SLOTS = {
   squatS: { patterns: ['squat'], prefer: ['front-squat', 'safety-bar-squat', 'back-squat', 'hack-squat', 'leg-press'] },
   // Endurance focus: a few low-volume jumps, done fresh at the start of a leg day.
   plyo: { patterns: ['plyo'], prefer: ['box-jump', 'squat-jump', 'broad-jump', 'lateral-bound', 'pogo-hop'] },
+  nordic: { patterns: ['knee-flexion'], prefer: ['nordic-curl', 'ghr', 'lying-ham-curl', 'seated-ham-curl'] },
   abs: { patterns: ['core-flexion', 'hip-flexion', 'anti-extension'], prefer: ['cable-crunch', 'hanging-leg-raise', 'ab-wheel', 'ab-crunch-machine', 'decline-situp', 'leg-raise'] },
   core2: { patterns: ['anti-rotation', 'hip-flexion', 'rotation'], prefer: ['pallof-press', 'hanging-leg-raise', 'cable-woodchop', 'vertical-leg-raise'] },
 };
@@ -303,8 +317,50 @@ const TEMPLATES = {
   push: { name: 'Push', slots: [['hPush', 'main', 1], ['vPush', 'comp', 1], ['iPush', 'comp', 2], ['fly', 'iso', 2], ['lat', 'iso', 1], ['tri', 'iso', 2], ['tri2', 'iso', 3]] },
   pull: { name: 'Pull', slots: [['vPull', 'main', 1], ['hPull', 'comp', 1], ['vPull2', 'comp', 3], ['pullover', 'iso', 3], ['rear', 'iso', 2], ['curl', 'iso', 2], ['curl2', 'iso', 3], ['shrug', 'iso', 'p'], ['abs', 'iso', 3]] },
   legs: { name: 'Legs', legs: true, slots: [['squat', 'main', 1], ['rdl', 'comp', 1], ['squat2', 'comp', 2], ['kneeFlex', 'iso', 2], ['kneeExt', 'iso', 2], ['calf', 'iso', 2], ['hipExt', 'comp', 3], ['core2', 'iso', 3]] },
+  // Build my own week: days with a narrower focus.
+  glutes: { name: 'Glutes and hamstrings', legs: true, slots: [['hipExt', 'main', 1], ['rdl', 'comp', 1], ['lunge', 'comp', 2], ['kneeFlex', 'iso', 1], ['abd', 'iso', 2], ['calf', 'iso', 3]] },
+  arms: { name: 'Arms and shoulders', slots: [['vPush', 'main', 1], ['lat', 'iso', 1], ['curl', 'iso', 1], ['tri', 'iso', 1], ['rear', 'iso', 2], ['curl2', 'iso', 2], ['tri2', 'iso', 2]] },
 };
-const VARIANT_NAMES = { fbA2: 'Full body D', upperA2: 'Upper C', lowerA2: 'Lower C', push2: 'Push B', pull2: 'Pull B', legs2: 'Legs B' };
+const VARIANT_NAMES = { fbA2: 'Full body D', upperA2: 'Upper C', lowerA2: 'Lower C', push2: 'Push B', pull2: 'Pull B', legs2: 'Legs B', glutes2: 'Glutes and hamstrings B', arms2: 'Arms and shoulders B' };
+
+// Build my own week: each day's focus, and the templates it rotates through.
+export const DAY_FOCUS = {
+  full: { name: 'Full body', keys: ['fbA', 'fbB', 'fbC', 'fbA2'] },
+  upper: { name: 'Upper', keys: ['upperA', 'upperB', 'upperA2'] },
+  lower: { name: 'Lower', keys: ['lowerA', 'lowerB', 'lowerA2'] },
+  push: { name: 'Push', keys: ['push', 'push2'] },
+  pull: { name: 'Pull', keys: ['pull', 'pull2'] },
+  legs: { name: 'Legs', keys: ['legs', 'legs2'] },
+  glutes: { name: 'Glutes', keys: ['glutes', 'glutes2'] },
+  arms: { name: 'Arms', keys: ['arms', 'arms2'] },
+};
+export const focusOfKey = (key) => Object.keys(DAY_FOCUS).find((f) => DAY_FOCUS[f].keys.includes(key)) || 'full';
+const WEEK = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'];
+
+// The lifting weekdays: the lifter's picks if they match the count, else the best days around
+// their regular activities, else the usual layout.
+export function liftWeekdays(p, liftDays = p.liftDays) {
+  const chosen = (p.liftDayKeys || []).filter((d) => WEEK.includes(d)).sort((a, b) => WEEK.indexOf(a) - WEEK.indexOf(b));
+  if (chosen.length === liftDays) return chosen;
+  return pickLiftDays(liftDays, p.regulars || [], WEEK_LAYOUT[liftDays] || []).slice().sort((a, b) => WEEK.indexOf(a) - WEEK.indexOf(b));
+}
+
+// The week as [{ day, key }]: from the lifter's own week, or the split laid on the lifting days.
+export function weekTemplates(p, liftDays = p.liftDays, splitId = p.split) {
+  if (p.customWeek && Object.keys(p.customWeek).length) {
+    const used = {};
+    return WEEK.filter((d) => DAY_FOCUS[p.customWeek[d]]).map((day) => {
+      const f = DAY_FOCUS[p.customWeek[day]];
+      const n = used[p.customWeek[day]] = (used[p.customWeek[day]] || 0) + 1;
+      return { day, key: f.keys[(n - 1) % f.keys.length] };
+    });
+  }
+  const base = LAYOUT[liftDays]?.[splitId] || [];
+  const custom = p.dayOrder || [];
+  const templates = custom.length === base.length && [...custom].sort().join() === [...base].sort().join() ? custom : base;
+  const days = liftWeekdays(p, liftDays);
+  return templates.map((key, i) => ({ day: days[i], key })).filter((x) => x.day);
+}
 
 // Exercises that commonly aggravate each area; skipped when that limitation is selected.
 const JOINT_STRESS = {
@@ -511,9 +567,9 @@ function fitTime(items, rx, minutes) {
 
 const DAYS = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'];
 
-function placeCardio(liftDays, legDays, cardioDays) {
+function placeCardio(liftDays, legDays, cardioDays, busy = []) {
   const modes = Object.fromEntries(DAYS.map((d) => [d, liftDays.includes(d) ? 'lift' : 'rest']));
-  const free = DAYS.filter((d) => !liftDays.includes(d));
+  const free = DAYS.filter((d) => !liftDays.includes(d) && !busy.includes(d)); // days with a cardio-type activity already have their cardio
   const beforeLegs = (d) => legDays.includes(DAYS[(DAYS.indexOf(d) + 1) % 7]);
   // Prefer free days that aren't right before a leg day; Sunday is the last choice so it stays a rest day.
   const order = [...free].sort((a, b) => (beforeLegs(a) + (a === 'sun') * 1.5) - (beforeLegs(b) + (b === 'sun') * 1.5));
@@ -597,15 +653,16 @@ export function goalFocus(rx) {
 }
 
 export function generatePlan(db, p, rx, liftDays, cardioDays, splitId) {
-  const base = LAYOUT[liftDays]?.[splitId];
-  if (!base) throw new Error('That split does not fit that many days.');
-  // The lifter's own order of the split's days (e.g. PPLUL instead of ULPPL), if it's a valid reordering.
-  const custom = p.dayOrder || [];
-  const templates = custom.length === base.length && [...custom].sort().join() === [...base].sort().join() ? custom : base;
-  // The lifter's chosen weekdays if they match the day count, otherwise the default layout.
-  const order = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'];
-  const chosen = (p.liftDayKeys || []).filter((d) => order.includes(d)).sort((a, b) => order.indexOf(a) - order.indexOf(b));
-  const days = chosen.length === liftDays ? chosen : WEEK_LAYOUT[liftDays];
+  const own = !!(p.customWeek && Object.keys(p.customWeek).length);
+  if (!own && !LAYOUT[liftDays]?.[splitId]) throw new Error('That split does not fit that many days.');
+  // The lifter's own week, or the split (in their order) on the best weekdays.
+  const week = weekTemplates(p, liftDays, splitId);
+  if (!week.length) throw new Error('Pick at least one lifting day.');
+  const days = week.map((w) => w.day);
+  const templates = week.map((w) => w.key);
+  // Nordic curls (field and court sports): on the first day with a hamstring curl, else the first leg day.
+  const nordicAt = rx.nordic ? Math.max(0, templates.findIndex((k) => TEMPLATES[k.replace(/2$/, '')].slots.some(([s]) => s === 'kneeFlex'))) : -1;
+  const nordicDay = nordicAt >= 0 && TEMPLATES[templates[nordicAt].replace(/2$/, '')].legs ? nordicAt : templates.findIndex((k) => TEMPLATES[k.replace(/2$/, '')].legs);
   const plan = {};
   const legDays = [];
   const easier = p.experience === 'beginner' || (+p.age || 30) >= 65;
@@ -618,9 +675,13 @@ export function generatePlan(db, p, rx, liftDays, cardioDays, splitId) {
     const items = [];
     const focus = goalFocus(rx);
     const tKey = key.replace(/2$/, '');
-    const slots = t.slots.map(([s, r, pr]) => { const sw = focus.strength && STRENGTH_SLOTS[tKey]?.[s]; return sw ? [sw[0], sw[1], pr === 'p' ? 2 : pr] : [s, r, pr]; })
+    let slots = t.slots.map(([s, r, pr]) => { const sw = focus.strength && STRENGTH_SLOTS[tKey]?.[s]; return sw ? [sw[0], sw[1], pr === 'p' ? 2 : pr] : [s, r, pr]; })
       .filter(([s]) => !(focus.endurance && ENDURANCE_SKIP.includes(s)));
-    if (focus.endurance && t.legs) slots.unshift(['plyo', 'plyo', 1]);
+    if ((focus.endurance || rx.jumps) && t.legs) slots.unshift(['plyo', 'plyo', 1]);
+    if (rx.nordic && di === nordicDay) {
+      slots = slots.filter(([s]) => s !== 'kneeFlex');
+      slots.splice(Math.min(3, slots.length), 0, ['nordic', 'comp', 1]);
+    }
     for (const [slotKey, role, prio] of slots) {
       if (slotKey === 'abs' || slotKey === 'core2') continue; // core is placed by core.js
       if (prio === 'p' && !rx.includePhysique) continue;
@@ -640,11 +701,14 @@ export function generatePlan(db, p, rx, liftDays, cardioDays, splitId) {
     const f2 = items.findIndex((i) => i.focus2);
     if (f2 > 1) items.splice(1, 0, ...items.splice(f2, 1));
     let name = VARIANT_NAMES[key] || t.name;
-    if (splitId === 'ppl' && liftDays === 6 && !variant) name += ' A';
+    if (!own && splitId === 'ppl' && liftDays === 6 && !variant) name += ' A';
     plan[day] = { name, items };
   });
 
   balanceVolume(db, plan, rx, p);
+  // A competition in the next two days: one set less on everything, so you arrive fresh.
+  const acts = p.regulars || [];
+  for (const [day, d] of Object.entries(plan)) if (nearCompetition(acts, day)) { d.light = true; for (const it of d.items) it.sets = Math.max(2, it.sets - 1); }
   const ORDER = { plyo: 0, main: 1, comp: 2, iso: 3 };
   const rankIt = (it) => (it.focus2 ? 1.5 : ORDER[it.role]);
   for (const d of Object.values(plan)) d.items = d.items.map((it, i) => ({ it, i })).sort((a, b) => rankIt(a.it) - rankIt(b.it) || a.i - b.i).map((x) => x.it);
@@ -663,7 +727,8 @@ export function generatePlan(db, p, rx, liftDays, cardioDays, splitId) {
       note: [it.role === 'main' ? 'Focus lift' : it.focus2 ? 'Second focus lift' : '', it.role === 'plyo' ? 'Jump fast, land softly, full rest between sets' : '', easier && DEMANDING.includes(it.exerciseId) ? 'Use a band or slow negatives if needed' : ''].filter(Boolean).join(' · '),
     }));
   }
-  const dayModes = placeCardio(days, legDays, cardioDays);
+  const busy = DAYS.filter((d) => acts.some((a) => (a.days || []).includes(d) && ACT_KINDS[a.kind]?.cardio));
+  const dayModes = placeCardio(days, legDays, cardioDays, busy);
   return { plan, dayModes, minutes, weekly: weeklySets(db, plan) };
 }
 
