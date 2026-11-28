@@ -200,3 +200,7 @@
 .summary-top { display: flex; align-items: flex-start; gap: 10px; }
 .summary-top > div { flex: 1; min-width: 0; }
 :root .summary-top .finish-stamp { position: static; order: 1; flex: none; margin-top: 12px; }
+
+/* Steel: big goal bar */
+:root[data-theme="steel"] { --gb-gold: #f5d36b; --gb-gold-ink: #f5d36b; --gb-est: #3f9acb; --gb-est-2: #2a7aa3; }
+:root[data-theme="steel"] .goal-track.gb > i.gb-lift { background: linear-gradient(180deg, #fff1b0, #f5d36b 50%, #c59a2a); }

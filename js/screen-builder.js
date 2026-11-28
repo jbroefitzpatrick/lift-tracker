@@ -4,11 +4,11 @@
 // Build my own week), time and equipment, then the plan. A plate loads onto the bar per answer.
 // App state and the helpers this needs come from A: live getters, so db stays shared with app.js.
 import { DAY_KEYS, DAY_NAMES, PROGRESSIONS, e1rm, recommendScheme, roundTo } from './engine.js';
-import { EQUIPMENT, GOALS, LIMITS, VOLUME_MUSCLES, WEIGHT_GOALS, DAY_FOCUS, defaultProfile, fmtSec, focusOfKey, generatePlan, goalWeights, liftChoices, liftWeekdays, prescription, splitOptions, suggestDays, suggestedWeightGoal, volumeTarget, weekTemplates } from './builder.js';
+import { EQUIPMENT, GOALS, LIMITS, VOLUME_MUSCLES, WEIGHT_GOALS, DAY_FOCUS, defaultProfile, fmtSec, focusOfKey, generatePlan, goalWeights, MOVEMENTS, dayMovements, movementVersions, movementOf, equipGroup, prescription, splitOptions, suggestDays, suggestedWeightGoal, volumeTarget, weekTemplates } from './builder.js';
 import { activeGym } from './gym.js';
-import { REFS } from './science.js';
+import { REFS, refNum } from './science.js';
 import { fromDisp, toDisp, wUnit } from './units.js';
-import { safetySnapshot, weekOrder } from './store.js';
+import { safetySnapshot, stashPlan, weekOrder } from './store.js';
 import { GROUPS } from './groups.js';
 import { GOALS as MGOALS, applyGoals } from './goals.js';
 import { VARIETY, applyVariety } from './variety.js';
@@ -17,7 +17,8 @@ import { icon } from './icons.js';
 import { MUSCLES } from './bank.js';
 import { countManual, keepManual } from './ui-plantools.js';
 import { blockInfo } from './blocks.js';
-import { ACT_KINDS, EFFORTS, actName, actsOn, cardioSessions, coreSessions, nearCompetition, newActivity, regulars } from './activities.js';
+import { ACT_KINDS, EFFORTS, actName, actsOn, cardioSessions, coreSessions, newActivity, regulars } from './activities.js';
+import { seg, chips } from './ui-kit.js';
 import { SEASONS, SPORTS, sportOf, sportSummary, suggestedSportDays } from './sport.js';
 
 // The main goal sets the slider mix; Customize fine-tunes it.
@@ -35,7 +36,7 @@ const EXP_OPTS = {
   intermediate: { label: '1 to 3 years', sub: 'We suggest, you adjust', short: '1 to 3 years', r: 15, w: 7 },
   advanced: { label: '3+ years', sub: 'Every option, up front', short: '3+ years', r: 18, w: 7 },
 };
-const WHERE = {
+export const WHERE = {
   gym: { label: 'Gym', eq: Object.keys(EQUIPMENT) },
   home: { label: 'Home', eq: ['dumbbell', 'bodyweight'] },
   none: { label: 'No gear', eq: ['bodyweight'] },
@@ -44,29 +45,15 @@ const PANELS = { focus: 'Customize goals', week: 'Build my own week', details: '
 const STEP_PANEL = { focus: 'focus', week: 'week', details: 'details' };
 const FULL_DAY = { mon: 'Monday', tue: 'Tuesday', wed: 'Wednesday', thu: 'Thursday', fri: 'Friday', sat: 'Saturday', sun: 'Sunday' };
 const BUILD_LABELS = { lean: 'Lean', average: 'Average', higher: 'Higher body fat' };
-const B_STEPS = ['exp', 'focus', 'week', 'details', 'review'];
 
 export function createBuilderScreens(A) {
-  const stepsOf = (p) => ['exp', 'focus', ...(p.mainGoal === 'sport' ? ['sport'] : []), 'week', 'details', 'review'];
+  const stepsOf = (p) => ['exp', 'focus', ...(p.mainGoal === 'sport' ? ['sport'] : []), 'week', 'details', 'lifts', 'review'];
   const stepKey = () => { const s = stepsOf(A.ui.b.draft); return s[Math.min(A.ui.b.step, s.length - 1)]; };
+  const lastStep = () => stepsOf(A.ui.b.draft).length - 1;
+  const goTo = (key) => { A.ui.b.panel = null; A.ui.b.step = Math.max(0, stepsOf(A.ui.b.draft).indexOf(key)); window.scrollTo(0, 0); A.render(); };
 
   // Weekdays the builder will place lifting on.
   const liftDayKeys = (p) => weekTemplates(p).map((w) => w.day);
-
-  function builderCompounds(out) {
-    if (!out) return [];
-    const seen = new Map();
-    for (const d of Object.values(out.plan)) for (const it of d.items) {
-      const ex = A.db.exercises[it.exerciseId];
-      if (ex?.category === 'compound' && !seen.has(ex.id)) seen.set(ex.id, ex);
-    }
-    return [...seen.values()];
-  }
-
-  function groupedOptions({ top, rest }, sel, skip = null) {
-    const opt = (e) => (e.id === skip ? '' : `<option value="${e.id}" ${e.id === sel ? 'selected' : ''}>${A.esc(e.name)}</option>`);
-    return `${top.length ? `<optgroup label="Recommended">${top.map(opt).join('')}</optgroup>` : ''}${rest.length ? `<optgroup label="${top.length ? 'More lifts' : 'Lifts'}">${rest.map(opt).join('')}</optgroup>` : ''}`;
-  }
 
   function builderFocus(p, out) {
     const ids = [];
@@ -100,8 +87,6 @@ export function createBuilderScreens(A) {
   function refLinks(ids) {
     return ids.map((id) => `<a class="ref" href="#ref-${id}" data-a="b-ref" data-id="${id}">${refNum(id)}</a>`).join('');
   }
-  const REF_ORDER = Object.keys(REFS);
-  const refNum = (id) => REF_ORDER.indexOf(id) + 1;
 
   function builderState() {
     const p = A.ui.b.draft;
@@ -122,8 +107,6 @@ export function createBuilderScreens(A) {
     return { p, rx, sug, opts, own };
   }
 
-  const recommendProgression = (p) => recommendScheme(p);
-
   function progressionList(cur, rec, action) {
     return `<div class="choice-list" role="radiogroup" aria-label="Progression">${Object.entries(PROGRESSIONS).map(([k, v]) => `<button class="choice ${cur === k ? 'on' : ''}" data-a="${action}" data-v="${k}" data-k="progression" role="radio" aria-checked="${cur === k}">
       <span class="grow"><b>${v.name}${rec === k ? ' <span class="tag">Suggested</span>' : ''}</b><span class="pick-sub">${v.short}. ${v.fit}</span></span><span class="radio-dot" aria-hidden="true"></span></button>`).join('')}</div>
@@ -132,13 +115,7 @@ export function createBuilderScreens(A) {
 
   const helpBtn = () => '<button class="help-btn" data-a="help" aria-expanded="false" aria-label="What is this?">?</button>';
 
-  function bChips(key, options, current, multi = false) {
-    return `<div class="chips wrap">${Object.entries(options).map(([v, label]) => {
-      const on = multi ? (current || []).includes(v) : String(current ?? '') === v;
-      return `<button class="chip ${on ? 'on' : ''}" data-a="b-set" data-k="${key}" data-v="${v}" ${multi ? 'data-multi="1"' : ''} aria-pressed="${on}">${label}</button>`;
-    }).join('')}</div>`;
-  }
-  const seg = (action, key, options, cur, label) => `<div class="segmented" role="radiogroup" aria-label="${label}">${Object.entries(options).map(([v, l]) => `<button class="${String(cur) === String(v) ? 'on' : ''}" data-a="${action}" data-k="${key}" data-v="${v}" role="radio" aria-checked="${String(cur) === String(v)}">${l}</button>`).join('')}</div>`;
+  const bChips = (key, options, current, multi = false) => chips('b-set', key, options, current, { multi });
 
   // ---------- The bar: a plate per answer ----------
 
@@ -208,7 +185,7 @@ export function createBuilderScreens(A) {
       <div class="bld-sliders">${Object.entries(GOALS).map(([g, v]) => `<label class="bld-slider"><span class="row between"><b>${v.label}</b><span class="goal-val" id="gv-${g}">${p.goals[g]}</span></span>
         <input type="range" min="0" max="5" step="1" value="${p.goals[g]}" data-bgoal="${g}" aria-label="${v.label}"></label>`).join('')}</div>
       <h3 class="bld-h3">Body weight</h3>
-      ${seg('b-set', 'weightGoal', { '': `Suggested`, gain: 'Gain', maintain: 'Maintain', lose: 'Lose' }, wg, 'Body weight goal')}
+      ${seg('b-set', 'weightGoal', { '': `Suggested`, gain: 'Gain', maintain: 'Maintain', lose: 'Lose' }, wg, { label: 'Body weight goal' })}
       <p class="muted small">${wg ? '' : `Suggested: ${WEIGHT_GOALS[suggestedWeightGoal(p)].toLowerCase()}. `}The Body tab tracks this.</p>
       <details class="pain-list"><summary>Different goals for different muscles</summary>
         <p class="muted small">For example size for arms and strength for legs.</p>
@@ -222,7 +199,7 @@ export function createBuilderScreens(A) {
     return `<h1 class="bld-h1">What kind of sport?</h1>
       <div class="bld-grid">${Object.entries(SPORTS).map(([k, v]) => `<button class="bld-tile tall ${sp.cat === k ? 'on' : ''}" data-a="b-sport" data-k="cat" data-v="${k}" aria-pressed="${sp.cat === k}"><b>${v.name}</b><span class="bld-opt-sub">${v.eg}</span></button>`).join('')}</div>
       <h3 class="bld-h3">Season</h3>
-      ${seg('b-sport', 'season', Object.fromEntries(Object.entries(SEASONS).map(([k, v]) => [k, v.name])), sp.season || 'off', 'Season')}
+      ${seg('b-sport', 'season', Object.fromEntries(Object.entries(SEASONS).map(([k, v]) => [k, v.name])), sp.season || 'off', { label: 'Season' })}
       ${sp.season === 'in' ? `<label class="bld-field row between"><span>Season ends</span><input type="date" data-b="seasonEnd" value="${A.esc(sp.end || '')}" aria-label="Season ends"></label>` : ''}
       ${sum ? `<div class="bld-note"><b>${sum.head}</b><span>${sum.body}</span></div>` : ''}`;
   }
@@ -274,16 +251,65 @@ export function createBuilderScreens(A) {
       }).join('')}</div>
       <h3 class="bld-h3">Cardio sessions a week</h3>
       <div class="chips">${[0, 1, 2, 3, 4, 5, 6].map((n) => `<button class="chip ${n === p.cardioDays ? 'on' : ''}" data-a="b-days" data-k="cardioDays" data-v="${n}" aria-pressed="${n === p.cardioDays}">${n}</button>`).join('')}</div>
-      <p class="muted small">${A.esc(p.regulars?.some((a) => ACT_KINDS[a.kind]?.cardio && a.days?.length) ? 'Your activities count toward this.' : 'On days without lifting first.')}</p>
-      <details class="pain-list"><summary>Main lifts</summary>
-        ${weekTemplates(p).map(({ day, key }) => {
-          const choices = liftChoices(A.db, p, key, 'main', prescription(p));
-          const cur = p.mainLift?.[key] || choices.top[0]?.id || choices.rest[0]?.id;
-          return `<div class="order-row"><b class="order-day">${DAY_NAMES[day]}</b><div class="grow"><span class="order-name">${splitDayName(key)}</span>
-            <label class="focus-pick"><span>Main lift</span><select data-a="b-main" data-k="${key}" aria-label="Main lift for ${splitDayName(key)}">${groupedOptions(choices, cur)}</select></label>
-            <label class="focus-pick"><span>Second focus</span><select data-a="b-second" data-k="${key}" aria-label="Second focus lift for ${splitDayName(key)}"><option value="">None</option>${groupedOptions(liftChoices(A.db, p, key, 'second', prescription(p)), p.secondLift?.[key], cur)}</select></label></div></div>`;
-        }).join('')}
-      </details>`;
+      <p class="muted small">${A.esc(p.regulars?.some((a) => ACT_KINDS[a.kind]?.cardio && a.days?.length) ? 'Your activities count toward this.' : 'On days without lifting first.')}</p>`;
+  }
+
+  // ---------- Main lifts: one per day, a second if you want it ----------
+
+  // Each lifting day's main lift (and second, if chosen) as the plan would build them now.
+  function dayLifts(p, rx) {
+    let out;
+    try { out = generatePlan(A.db, p, rx, p.liftDays, p.cardioDays, p.split); } catch { return []; }
+    return weekTemplates(p).map(({ day, key }) => {
+      const items = out.plan[day]?.items || [];
+      const find = (re) => A.db.exercises[items.find((it) => re.test(it.note || ''))?.exerciseId] || null;
+      return { day, key, main: find(/^Focus lift/), second: find(/^Second focus lift/), chosen: !!p.mainLift?.[key] };
+    });
+  }
+
+  function liftsStep(p, rx) {
+    const note = A.ui.b.liftUndo; // the last change, said in its day's card with Undo
+    const change = (r, w, what) => `<button class="mini" data-a="b-lift" data-k="${r.key}" data-day="${r.day}" data-w="${w}" aria-label="Change ${what} for ${FULL_DAY[r.day]}">Change</button>`;
+    return `<h1 class="bld-h1">Main lifts</h1>
+      <p class="bld-sub">Each day opens with one while you're fresh. These are our picks: change any, or add a second.</p>
+      <div class="bld-lifts">${dayLifts(p, rx).map((r) => `<div class="bld-liftday">
+        <div class="bld-lrow"><span class="bld-dk">${DAY_NAMES[r.day]}</span><span class="grow"><b>${A.esc(r.main?.name || 'None')}</b><span class="bld-opt-sub">${A.esc(splitDayName(r.key))}${r.chosen ? '' : ', our pick'}</span></span>${change(r, 'main', 'the main lift')}</div>
+        ${r.second ? `<div class="bld-lrow second"><span class="bld-dk"></span><span class="grow"><b>${A.esc(r.second.name)}</b><span class="bld-opt-sub">Second main lift</span></span>${change(r, 'second', 'the second lift')}<button class="icon-btn subtle" data-a="b-lift-remove" data-k="${r.key}" aria-label="Remove the second lift for ${FULL_DAY[r.day]}">${icon('x')}</button></div>`
+          : `<button class="bld-add2" data-a="b-lift" data-k="${r.key}" data-day="${r.day}" data-w="second">${icon('plus')}<span>Add a second lift</span></button>`}
+        ${note?.k === r.key ? `<div class="bld-lnote" role="status"><span class="grow">${A.esc(note.text)}</span><button class="bld-undo" data-a="b-lift-undo">Undo</button></div>` : ''}
+      </div>`).join('')}</div>
+      <p class="muted small">Main lifts get extra sets and longer rest.</p>`;
+  }
+
+  // The picker: movement first (the day's own, then the rest), then the version.
+  const EQ_SHORT = { barbell: 'Barbell', dumbbell: 'Dumbbell', machine: 'Machine', cable: 'Cable', bodyweight: 'Bodyweight' };
+  function liftSheet() {
+    const pk = A.ui.b.pick;
+    const p = A.ui.b.draft;
+    const title = `${pk.w === 'main' ? 'Main lift' : 'Second lift'} for ${FULL_DAY[pk.day]}`;
+    if (!pk.mv) {
+      const { own, other } = dayMovements(pk.k);
+      const curMv = movementOf(A.db.exercises[pk.curId]);
+      const tile = (m) => `<button class="bld-mv ${m === curMv ? 'on' : ''}" data-a="b-lift-mv" data-v="${m}" aria-pressed="${m === curMv}"><b>${MOVEMENTS[m].name}</b><span>${MOVEMENTS[m].sub}</span></button>`;
+      A.openSheet(`<h2>${title}</h2>
+        ${pk.curName ? `<p class="bld-pk-now">Now: ${A.esc(pk.curName)}</p>` : ''}
+        <div class="bld-mvgrid">${own.map(tile).join('')}</div>
+        ${!other.length ? '' : pk.other ? `<h3 class="sheet-h">Other movements</h3><div class="bld-mvgrid">${other.map(tile).join('')}</div>`
+          : `<div class="list-group bld-pk-more"><button class="list-row" data-a="b-lift-other"><span class="grow">Other movements<span class="pick-sub">${other.map((m) => MOVEMENTS[m].name).join(', ')}</span></span>${icon('right', 'chev')}</button></div>`}
+        ${pk.w === 'main' && p.mainLift?.[pk.k] ? '<button class="btn plain block" data-a="b-lift-reset">Use our pick</button>' : ''}`);
+      return;
+    }
+    let list = movementVersions(A.db, p, pk.mv).filter((e) => e.id !== pk.skip);
+    const groups = [...new Set(list.map(equipGroup))].filter((g) => EQ_SHORT[g]);
+    if (pk.eq !== 'all') list = list.filter((e) => equipGroup(e) === pk.eq);
+    const shown = pk.all ? list : list.slice(0, 4);
+    const sub = (e) => { const last = A.db.state[e.id]?.last; return last?.weights?.[0] ? `Last time ${A.fmtW(last.weights[0], e)} × ${last.reps[0]}` : EQ_SHORT[equipGroup(e)] || ''; };
+    const row = (e, i) => `<button class="list-row" data-a="b-lift-use" data-id="${e.id}" aria-pressed="${e.id === pk.curId}"><span class="grow"><b>${A.esc(e.name)}</b>${i === 0 && pk.eq === 'all' ? ' <span class="tag pick">Our pick</span>' : ''}<span class="pick-sub">${A.esc(sub(e))}</span></span>${e.id === pk.curId ? icon('check', 'chev') : ''}</button>`;
+    A.openSheet(`<h2>${title}</h2>
+      <button class="bld-pk-back" data-a="b-lift-back">${icon('left')}<span>${MOVEMENTS[pk.mv].name}</span></button>
+      ${groups.length > 1 ? chips('b-lift-eq', null, [['all', 'All'], ...groups.map((g) => [g, EQ_SHORT[g]])], pk.eq, { wrap: false }) : ''}
+      <div class="list-group">${shown.map(row).join('') || '<p class="muted small pad">Nothing for this movement with your equipment.</p>'}
+        ${!pk.all && list.length > 4 ? `<button class="list-row" data-a="b-lift-all"><span class="grow">All ${list.length}</span>${icon('right', 'chev')}</button>` : ''}</div>`);
   }
 
   const whereOf = (p) => Object.keys(WHERE).find((k) => WHERE[k].eq.length === (p.equipment || []).length && WHERE[k].eq.every((e) => p.equipment.includes(e))) || null;
@@ -292,7 +318,7 @@ export function createBuilderScreens(A) {
     const where = whereOf(p);
     return `<h1 class="bld-h1">Time and equipment</h1>
       <h3 class="bld-h3">Time per lift</h3>
-      ${seg('b-set', 'sessionMin', { 30: '30 min', 45: '45 min', 60: '60 min', 75: '75 min', 90: '90+' }, p.sessionMin >= 90 ? 90 : p.sessionMin, 'Time per lift')}
+      ${seg('b-set', 'sessionMin', { 30: '30 min', 45: '45 min', 60: '60 min', 75: '75 min', 90: '90+' }, p.sessionMin >= 90 ? 90 : p.sessionMin, { label: 'Time per lift' })}
       <h3 class="bld-h3">Where you train</h3>
       <div class="bld-grid three">${Object.entries(WHERE).map(([k, v]) => `<button class="bld-tile ${where === k ? 'on' : ''}" data-a="b-where" data-v="${k}" aria-pressed="${where === k}">${v.label}</button>`).join('')}</div>
       ${where ? '' : '<p class="muted small">Your own equipment list. Change it under More options.</p>'}
@@ -301,7 +327,7 @@ export function createBuilderScreens(A) {
         <label class="field"><span>Age</span><input type="text" inputmode="numeric" data-b="age" value="${A.esc(p.age)}" placeholder="e.g. 30"></label>
         <label class="field"><span>Body weight (${wUnit()})</span><input type="text" inputmode="decimal" data-b="weightLb" value="${A.esc(p.weightLb === '' || p.weightLb == null ? '' : toDisp(p.weightLb))}" placeholder="${wUnit() === 'kg' ? 'e.g. 75' : 'e.g. 165'}"></label>
       </div>
-      ${seg('b-set', 'sex', { '': 'Prefer not to say', female: 'Female', male: 'Male' }, p.sex || '', 'Sex')}
+      ${seg('b-set', 'sex', { '': 'Prefer not to say', female: 'Female', male: 'Male' }, p.sex || '', { label: 'Sex' })}
       <p class="muted small">Used for starting weights.</p>`;
   }
 
@@ -318,7 +344,7 @@ export function createBuilderScreens(A) {
       </div>
       <p class="muted small">Height and body fat set calorie and protein targets if you track food.</p>
       <div class="field"><span>Variety ${helpBtn()}</span><p class="help-text" hidden>How often exercises change. Focus lifts always stay the same.</p>${bChips('variety', Object.fromEntries(Object.entries(VARIETY).map(([k, v]) => [k, v.name])), p.variety || 'low')}</div>
-      <div class="field"><span>Focus lift progression</span>${progressionList(p.progression || recommendProgression(p), recommendProgression(p), 'b-set')}</div>
+      <div class="field"><span>Focus lift progression</span>${progressionList(p.progression || recommendScheme(p), recommendScheme(p), 'b-set')}</div>
       <div class="field"><span>Routines</span>${bChips('routines', { warm: 'Warm-up', cool: 'Cool-down' }, p.routines || [], true)}</div>
       <div class="field"><span>Core ${helpBtn()}</span><p class="help-text" hidden>Where core work goes. Pilates or yoga twice a week moves it to the warm-up.</p>${bChips('corePlacement', Object.fromEntries(Object.entries(CORE_PLACEMENTS).map(([k, v]) => [k, v.name])), p.corePlacement || 'end')}</div>`;
   }
@@ -341,12 +367,12 @@ export function createBuilderScreens(A) {
       A.ui.b.out = out;
       if (out) body = reviewHtml(p, rx, out);
     } else {
-      body = key === 'exp' ? expStep(p) : key === 'focus' ? focusStep(p) : key === 'sport' ? sportStep(p) : key === 'week' ? weekStep(p, own) : detailsStep(p);
+      body = key === 'exp' ? expStep(p) : key === 'focus' ? focusStep(p) : key === 'sport' ? sportStep(p) : key === 'week' ? weekStep(p, own) : key === 'lifts' ? liftsStep(p, rx) : detailsStep(p);
       if (inline && panelKey) body += `<section class="bld-inline"><h2 class="bld-h2">${PANELS[panelKey]}</h2>${panelHtml(panelKey)}</section>`;
     }
     const back = panel ? 'b-panel' : idx === 0 ? 'b-exit' : 'b-back';
     const cust = !panel && panelKey && !inline ? `<button class="bld-cust" data-a="b-panel" data-v="${panelKey}">${icon('sliders')}<span>Customize</span></button>` : '';
-    const cta = panel ? ['b-panel', 'Done'] : key === 'review' ? ['b-apply', 'Start this plan'] : key === 'details' ? ['b-next', 'See my plan'] : ['b-next', 'Continue'];
+    const cta = panel ? ['b-panel', 'Done'] : key === 'review' ? ['b-apply', 'Start this plan'] : key === 'lifts' ? ['b-next', 'See my plan'] : ['b-next', 'Continue'];
     return `<div class="bld">
       <header class="bld-top"><button class="icon-btn" data-a="${back}" aria-label="${back === 'b-exit' ? 'Close' : 'Back'}">${icon(back === 'b-exit' ? 'x' : 'left')}</button>${cust}</header>
       ${panel ? '' : `${barbell(idx, key === 'review')}<p class="bld-sofar">${A.esc(soFar(p, key))}</p>`}
@@ -436,7 +462,7 @@ export function createBuilderScreens(A) {
     if (!out) return;
     if (!A.ui.b.quick && Object.keys(A.db.plan || {}).length && !(await A.ask('Replace your current plan with this one? Workout history and targets are kept, and you can undo from the Plan tab.', 'Replace plan'))) return;
     safetySnapshot(A.db, 'Before new plan');
-    A.db.previousPlan = { plan: A.db.plan, dayModes: { ...A.db.settings.dayModes }, deloadEvery: A.db.settings.deloadEvery, savedAt: Date.now() };
+    stashPlan(A.db);
     activeGym(A.db).equipment = [...p.equipment];
     const oldPlan = A.db.plan;
     A.db.plan = out.plan;
@@ -461,7 +487,7 @@ export function createBuilderScreens(A) {
     retargetWeights(out.plan);
     A.db.blocks.focus[blockInfo(A.db).index] = builderFocus(p, out);
     applyCore(A.db, p.corePlacement || 'end');
-    A.db.settings.progression = p.progression || recommendProgression(p);
+    A.db.settings.progression = p.progression || recommendScheme(p);
     A.db.settings.warmupRoutine = (p.routines || []).includes('warm');
     A.db.settings.cooldownRoutine = (p.routines || []).includes('cool');
     applyVariety(A.db, p.variety || 'low', A.db.blocks.focus[blockInfo(A.db).index] || []);
@@ -501,13 +527,63 @@ export function createBuilderScreens(A) {
     A.openSheet(`<h2>${A.esc(ACT_KINDS[a.kind]?.name || 'Activity')}</h2>
       <label class="field"><span>Name</span><input type="text" data-ra="name" data-id="${a.id}" value="${A.esc(a.name || '')}" placeholder="${A.esc(ACT_KINDS[a.kind]?.name || 'Activity')}"></label>
       <div class="field"><span>Days</span><div class="chips wrap">${weekOrder().map((d) => `<button class="chip ${a.days.includes(d) ? 'on' : ''}" data-a="b-act-day" data-id="${a.id}" data-v="${d}" aria-pressed="${a.days.includes(d)}">${DAY_NAMES[d]}</button>`).join('')}</div></div>
-      <div class="field"><span>How hard</span>${seg('b-act-set', 'effort', EFFORTS, a.effort, 'How hard').replace(/data-k=/g, `data-id="${a.id}" data-k=`)}</div>
-      <div class="field"><span>How long</span>${seg('b-act-set', 'minutes', { 30: '30 min', 45: '45', 60: '60', 90: '90', 120: '2 hr' }, a.minutes, 'How long').replace(/data-k=/g, `data-id="${a.id}" data-k=`)}</div>
+      <div class="field"><span>How hard</span>${seg('b-act-set', 'effort', EFFORTS, a.effort, { label: 'How hard', data: { id: a.id } })}</div>
+      <div class="field"><span>How long</span>${seg('b-act-set', 'minutes', { 30: '30 min', 45: '45', 60: '60', 90: '90', 120: '2 hr' }, a.minutes, { label: 'How long', data: { id: a.id } })}</div>
       <div class="row"><button class="btn grow" data-a="b-act-del" data-id="${a.id}">Remove</button><button class="btn primary grow" data-a="close-sheet">Done</button></div>`);
   }
 
-  // Builder actions that are new with this flow (the rest live in app.js).
+  // Every builder action.
   const actions = {
+    'b-exit': () => { A.ui.b = null; A.ui.tab = 'plan'; A.render(); },
+    'b-next': () => {
+      if (!stepOk()) return;
+      A.ui.b.liftUndo = null;
+      A.ui.b.panel = null; A.ui.b.step = Math.min(lastStep(), A.ui.b.step + 1); window.scrollTo(0, 0); A.render();
+    },
+    'b-back': () => { A.ui.b.liftUndo = null; A.ui.b.panel = null; A.ui.b.step = Math.max(0, A.ui.b.step - 1); window.scrollTo(0, 0); A.render(); },
+    'b-set': (d) => {
+      const p = A.ui.b.draft;
+      if (d.multi) {
+        const arr = new Set(p[d.k] || []);
+        if (arr.has(d.v)) arr.delete(d.v); else arr.add(d.v);
+        p[d.k] = [...arr];
+      } else p[d.k] = d.k === 'sessionMin' ? +d.v : d.v || (d.k === 'weightGoal' ? null : '');
+      if (d.k === 'corePlacement') A.ui.b.coreEdited = true;
+      A.render();
+    },
+    'b-days': (d) => {
+      A.ui.b.draft[d.k] = +d.v;
+      if (d.k === 'liftDays') { A.ui.b.draft.liftDayKeys = null; A.ui.b.liftEdited = true; } else A.ui.b.cardioEdited = true;
+      A.render();
+    },
+    'b-keep': (d, el) => { A.ui.b.draft.keepManual = el.checked; },
+    'b-split': (d) => { Object.assign(A.ui.b.draft, { split: d.v, customWeek: null, dayOrder: null, mainLift: {} }); A.ui.b.splitEdited = true; A.render(); },
+    'b-weekday': (d) => {
+      const p = A.ui.b.draft;
+      if (p.customWeek && Object.keys(p.customWeek).length) return actions['b-own']({ day: d.v, v: p.customWeek[d.v] ? 'rest' : 'full' });
+      const set = new Set(liftDayKeys(p));
+      if (set.has(d.v)) set.delete(d.v); else set.add(d.v);
+      if (set.size < 2 || set.size > 6) return A.toast('Pick 2 to 6 lifting days.');
+      p.liftDayKeys = DAY_KEYS.filter((k) => set.has(k));
+      p.liftDays = set.size;
+      A.ui.b.liftEdited = true;
+      A.render();
+    },
+    'b-apply': () => applyBuilt(),
+    'b-ref': (d) => {
+      const det = A.$('details.refs');
+      if (det) det.open = true;
+      A.$(`#ref-${d.id}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    },
+    // Off-season: the builder opens on the sport step with the new season picked.
+    'season-switch': () => {
+      openBuilder();
+      const p = A.ui.b.draft;
+      p.sport = { ...(p.sport || {}), season: 'off' };
+      delete p.sport.end;
+      A.ui.b.liftEdited = false;
+      goTo('sport');
+    },
     'b-goal': (d) => {
       const p = A.ui.b.draft;
       p.mainGoal = d.v;
@@ -561,10 +637,88 @@ export function createBuilderScreens(A) {
       A.render(); actSheet(a.id);
     },
     'b-act-del': (d) => { A.ui.b.draft.regulars = A.ui.b.draft.regulars.filter((x) => x.id !== d.id); A.ui.b.draft.liftDayKeys = A.ui.b.draft.customWeek ? A.ui.b.draft.liftDayKeys : null; A.closeSheet(); A.render(); },
+    // Main lift picker (d.w is 'main' or 'second').
+    'b-lift': (d) => {
+      const { p, rx } = builderState();
+      const r = dayLifts(p, rx).find((x) => x.key === d.k) || {};
+      const cur = d.w === 'main' ? r.main : r.second;
+      const other = d.w === 'main' ? r.second : r.main;
+      A.ui.b.pick = { k: d.k, day: d.day || r.day, w: d.w, curId: cur?.id || null, curName: cur?.name || '', skip: other?.id || null, mv: null, other: false, eq: 'all', all: false };
+      liftSheet();
+    },
+    'b-lift-mv': (d) => { Object.assign(A.ui.b.pick, { mv: d.v, eq: 'all', all: false }); liftSheet(); },
+    'b-lift-back': () => { A.ui.b.pick.mv = null; liftSheet(); },
+    'b-lift-other': () => { A.ui.b.pick.other = true; liftSheet(); },
+    'b-lift-all': () => { A.ui.b.pick.all = true; liftSheet(); },
+    'b-lift-eq': (d) => { Object.assign(A.ui.b.pick, { eq: d.v, all: false }); liftSheet(); },
+    'b-lift-use': (d) => {
+      const pk = A.ui.b.pick;
+      const field = pk.w === 'main' ? 'mainLift' : 'secondLift';
+      const map = (A.ui.b.draft[field] ||= {});
+      A.ui.b.liftUndo = { field, k: pk.k, prev: map[pk.k] ?? null };
+      map[pk.k] = d.id;
+      const ex = A.db.exercises[d.id];
+      const was = A.db.exercises[pk.curId];
+      const moved = pk.w === 'main' && was && was.id !== ex.id && movementOf(was) !== movementOf(ex) ? ` ${was.name} moves second.` : '';
+      A.ui.b.liftUndo.text = pk.w === 'main' ? `${ex.name} leads the day.${moved}` : `${ex.name} added.`;
+      A.closeSheet();
+      A.render();
+    },
+    'b-lift-reset': () => {
+      const pk = A.ui.b.pick;
+      const map = A.ui.b.draft.mainLift || {};
+      A.ui.b.liftUndo = { field: 'mainLift', k: pk.k, prev: map[pk.k] ?? null, text: 'Back to our pick.' };
+      delete map[pk.k];
+      A.closeSheet();
+      A.render();
+    },
+    'b-lift-remove': (d) => {
+      const map = A.ui.b.draft.secondLift || {};
+      A.ui.b.liftUndo = { field: 'secondLift', k: d.k, prev: map[d.k] ?? null, text: `${A.db.exercises[map[d.k]]?.name || 'Second lift'} removed.` };
+      delete map[d.k];
+      A.render();
+    },
+    'b-lift-undo': () => {
+      const u = A.ui.b?.liftUndo;
+      if (!u) return;
+      const map = (A.ui.b.draft[u.field] ||= {});
+      if (u.prev) map[u.k] = u.prev; else delete map[u.k];
+      A.ui.b.liftUndo = null;
+      A.render();
+    },
   };
-  function actInput(el) {
-    const a = A.ui.b?.draft.regulars?.find((x) => x.id === el.dataset.id);
-    if (a && el.dataset.ra === 'name') a.name = el.value.trim().slice(0, 40);
+  // Typing in the builder: fields, activity names and the goal sliders.
+  function builderOnInput(el) {
+    if (!A.ui.b) return;
+    const ds = el.dataset || {};
+    if (ds.b) builderInput(el);
+    if (ds.ra === 'name') { const a = A.ui.b.draft.regulars?.find((x) => x.id === ds.id); if (a) a.name = el.value.trim().slice(0, 40); }
+    if (ds.bgoal) {
+      A.ui.b.draft.goals[ds.bgoal] = +el.value;
+      A.ui.b.draft.mixEdited = true;
+      const lbl = A.$(`#gv-${ds.bgoal}`);
+      if (lbl) lbl.textContent = el.value;
+    }
+  }
+  // A select or slider let go in the builder. True when the change was the builder's.
+  function builderChange(el) {
+    if (!A.ui.b) return false;
+    const p = A.ui.b.draft;
+    const a = el.dataset?.a;
+    if (el.dataset?.bgoal) { A.render(); return true; }
+    if (a === 'b-mgoal') { const mg = (p.muscleGoals ||= {}); if (el.value) mg[el.dataset.g] = el.value; else delete mg[el.dataset.g]; return true; }
+    return false;
+  }
+  // Quick build: three answers straight to a plan. q: { goal, days, equip, exp }, equip a WHERE key.
+  function quickBuild(q) {
+    const g = MAIN_GOALS[q.goal];
+    const about = A.db.about || {};
+    const draft = { ...defaultProfile(A.db), age: about.age || 30, sex: about.sex, weightLb: about.weightLb, mainGoal: q.goal, goals: { ...g.goals }, weightGoal: g.weightGoal || null, liftDays: q.days, equipment: [...WHERE[q.equip].eq], routines: ['warm'], experience: q.exp || 'beginner' };
+    A.ui.b = { step: 0, draft, liftEdited: true, cardioEdited: false, splitEdited: false, quick: true };
+    const { p, rx } = builderState();
+    try { A.ui.b.out = generatePlan(A.db, p, rx, p.liftDays, p.cardioDays, p.split); } catch (e) { A.ui.b = null; A.toast(e.message || 'Could not build that plan.'); return false; }
+    applyBuilt();
+    return true;
   }
   // Leaving a step: the sport step needs a kind of sport; details need age and weight.
   function stepOk() {
@@ -578,8 +732,6 @@ export function createBuilderScreens(A) {
     }
     return true;
   }
-  const lastStep = () => stepsOf(A.ui.b.draft).length - 1;
-  const nearComp = (day) => nearCompetition(regulars(A.db), day);
 
-  return { liftDayKeys, builderCompounds, builderFocus, B_STEPS, BUILD_LABELS, openBuilder, refLinks, REF_ORDER, refNum, builderState, recommendProgression, progressionList, helpBtn, bChips, screenBuilder, SPLIT_DAY_NAMES, splitDayName, reviewHtml, retargetWeights, applyBuilt, builderInput, builderActions: actions, actInput, stepOk, lastStep, stepKey, nearComp, liftWeekdays };
+  return { openBuilder, screenBuilder, progressionList, helpBtn, applyBuilt, quickBuild, builderActions: actions, builderOnInput, builderChange };
 }

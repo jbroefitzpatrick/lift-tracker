@@ -8,6 +8,8 @@ import { icon } from './icons.js';
 import { DAY_KEYS } from './engine.js';
 import { relabelGroups } from './week.js';
 import { isCore } from './core.js';
+import { stashPlan } from './store.js';
+import { seg } from './ui-kit.js';
 
 const FULL = { mon: 'Monday', tue: 'Tuesday', wed: 'Wednesday', thu: 'Thursday', fri: 'Friday', sat: 'Saturday', sun: 'Sunday' };
 const SHORT = { mon: 'Mon', tue: 'Tue', wed: 'Wed', thu: 'Thu', fri: 'Fri', sat: 'Sat', sun: 'Sun' };
@@ -17,10 +19,7 @@ export function createPlanTools(ctx) {
   const st = { bulk: null };
   const isLift = (d) => ctx.db.plan[d]?.items?.length && ['lift', 'both'].includes(ctx.db.settings.dayModes?.[d] || 'lift');
 
-  function remember() {
-    const db = ctx.db;
-    db.previousPlan = { plan: JSON.parse(JSON.stringify(db.plan)), dayModes: { ...db.settings.dayModes }, deloadEvery: db.settings.deloadEvery, savedAt: Date.now() };
-  }
+  const remember = () => stashPlan(ctx.db);
 
   // Plan changes make this week's adjustments for those days stale.
   function dropWeekFor(...days) {
@@ -132,13 +131,13 @@ export function createPlanTools(ctx) {
   const KINDS = { main: 'Focus lifts', compound: 'Compounds', accessory: 'Accessories', all: 'All' };
   function bulkBody() {
     const b = st.bulk;
-    const seg = (key, opts) => `<div class="segmented small-seg wrap-seg" role="radiogroup">${(Array.isArray(opts) ? opts : Object.entries(opts)).map(([k, v]) => `<button class="${String(b[key]) === k ? 'on' : ''}" data-a="pt-bulk-set" data-k="${key}" data-v="${k}" role="radio">${v}</button>`).join('')}</div>`;
+    const bseg = (key, opts) => seg('pt-bulk-set', key, opts, b[key], { cls: 'small-seg wrap-seg' });
     const n = targets().length;
-    return `<div class="field"><span>Which days</span>${seg('scope', { day: `${SHORT[b.day]} only`, all: 'Every day' })}</div>
-      <div class="field"><span>Which exercises</span>${seg('kind', KINDS)}</div>
-      <div class="field"><span>Sets</span>${seg('sets', [['keep', 'Keep'], ['2', '2'], ['3', '3'], ['4', '4'], ['5', '5']])}</div>
-      <div class="field"><span>Reps</span>${seg('reps', { keep: 'Keep', '3-5': '3–5', '5-8': '5–8', '6-10': '6–10', '8-12': '8–12', '10-15': '10–15', '12-20': '12–20' })}</div>
-      <div class="field"><span>Rest</span>${seg('rest', [['keep', 'Keep'], ['60', '1 min'], ['90', '90 sec'], ['120', '2 min'], ['180', '3 min']])}</div>
+    return `<div class="field"><span>Which days</span>${bseg('scope', { day: `${SHORT[b.day]} only`, all: 'Every day' })}</div>
+      <div class="field"><span>Which exercises</span>${bseg('kind', KINDS)}</div>
+      <div class="field"><span>Sets</span>${bseg('sets', [['keep', 'Keep'], ['2', '2'], ['3', '3'], ['4', '4'], ['5', '5']])}</div>
+      <div class="field"><span>Reps</span>${bseg('reps', { keep: 'Keep', '3-5': '3–5', '5-8': '5–8', '6-10': '6–10', '8-12': '8–12', '10-15': '10–15', '12-20': '12–20' })}</div>
+      <div class="field"><span>Rest</span>${bseg('rest', [['keep', 'Keep'], ['60', '1 min'], ['90', '90 sec'], ['120', '2 min'], ['180', '3 min']])}</div>
       <button class="btn primary block big" data-a="pt-bulk-go" ${n ? '' : 'disabled'}>Apply to ${n} exercise${n === 1 ? '' : 's'}</button>`;
   }
 

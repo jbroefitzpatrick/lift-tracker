@@ -6,6 +6,7 @@ import { bodySvg, MUSCLE_NAMES } from './body.js';
 import { TYPES, DEFAULT_INCREMENTS } from './plan.js';
 import { PATTERNS, METRICS } from './bank.js';
 import { wUnit, toDisp, fromDisp } from './units.js';
+import { seg as kitSeg } from './ui-kit.js';
 
 const MEASURES = { reps: 'Reps and weight', time: 'Time', distance: 'Distance', cal: 'Calories' };
 
@@ -33,9 +34,7 @@ export function createExerciseEditor(ctx) {
     $('#exe-mus').innerHTML = musclesHtml();
   }
 
-  function seg(key, options, cur) {
-    return `<div class="segmented small-seg wrap-seg" role="radiogroup">${Object.entries(options).map(([k, v]) => `<button class="${cur === k ? 'on' : ''}" data-a="exe-set" data-k="${key}" data-v="${k}" role="radio" aria-checked="${cur === k}">${v}</button>`).join('')}</div>`;
-  }
+  const seg = (key, options, cur) => kitSeg('exe-set', key, options, cur, { cls: 'small-seg wrap-seg' });
 
   // opts: { name, then(exId) } — then() runs after saving a new exercise (e.g. add it to the workout).
   function open(opts = {}) {

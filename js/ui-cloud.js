@@ -58,7 +58,7 @@ export function createCloud(ctx) {
         ${c.url && c.key ? `<p class="muted small">Server added${c.fromLink ? ' from your setup link' : ''}.</p>` : `
         <div class="field"><span>Server address</span><input id="cl-url" type="url" inputmode="url" autocapitalize="off" autocorrect="off" spellcheck="false" value="${esc(c.url || '')}" placeholder="https://lift-backup.example.workers.dev"></div>
         <div class="field"><span>Access key</span><input id="cl-key" type="password" autocapitalize="off" autocorrect="off" spellcheck="false" value="${esc(c.key || '')}"></div>`}
-        <div class="row"><button class="btn primary grow" data-a="cloud-on">Turn on</button><button class="btn grow" data-a="cloud-restore">Restore from cloud</button></div>
+        <div class="row"><button class="btn primary grow" data-a="cloud-on">Turn on</button><button class="btn grow" data-a="cloud-restore">Restore</button></div>
       </div>`;
     }
     const status = busy ? 'Backing up…'

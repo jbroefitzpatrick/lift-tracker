@@ -12,6 +12,7 @@ import { bestRecords } from './records.js';
 import { activeGym, GEAR } from './gym.js';
 import { wt, wtEst, toDisp, wUnit, SMITH_CHOICES, smithBar, BAR_CHOICES, PLATE_CHOICES, DB_STEP_CHOICES, MACHINE_STEP_CHOICES, fromDisp } from './units.js';
 import { MUSCLES } from './bank.js';
+import { chips as kitChips } from './ui-kit.js';
 import { muscleIcon } from './body.js';
 import { TRACKED_MUSCLES, volumeTarget } from './builder.js';
 import {
@@ -169,11 +170,8 @@ export function createExtras(ctx) {
   function openGym(id) {
     const db = ctx.db;
     const g = db.gyms.find((x) => x.id === id);
-    const chips = (key, opts, cur, multi) => `<div class="chips wrap">${opts.map((v) => {
-      const same = (a, b) => (typeof a === 'number' && typeof b === 'number' ? Math.abs(a - b) < 0.001 : a === b);
-      const on = multi ? cur.some((c) => same(c, v)) : same(cur, v);
-      return `<button class="chip ${on ? 'on' : ''}" data-a="gym-set" data-k="${key}" data-v="${v}" ${multi ? 'data-multi="1"' : ''}>${EQUIP[v] || (typeof v === 'number' ? toDisp(v) : v)}</button>`;
-    }).join('')}</div>`;
+    const same = (a, b) => (typeof a === 'number' && typeof b === 'number' ? Math.abs(a - b) < 0.001 : a === b);
+    const chips = (key, opts, cur, multi) => kitChips('gym-set', key, opts.map((v) => [v, EQUIP[v] || (typeof v === 'number' ? toDisp(v) : v)]), cur, { multi, match: same });
     ctx.openSheet(`<h2>Edit gym</h2>
       <div class="field"><span>Name</span><input id="gym-name" type="text" value="${esc(g.name)}"></div>
       <div class="field"><span>Equipment</span>${chips('equipment', Object.keys(EQUIP), g.equipment, true)}</div>

@@ -10,6 +10,6 @@ let STEPS = null;
 let loading = null;
 export function stepsFor(id, onLoad) {
   if (STEPS) return STEPS[id] || null;
-  if (!loading) loading = import('./exercise-steps.js').then((m) => { STEPS = m.STEPS; onLoad?.(); }).catch(() => { loading = null; });
+  if (!loading) loading = fetch(new URL('./exercise-steps.json', import.meta.url)).then((r) => (r.ok ? r.json() : Promise.reject(r.status))).then((s) => { STEPS = s; onLoad?.(); }).catch(() => { loading = null; });
   return null;
 }

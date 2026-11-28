@@ -395,6 +395,11 @@ export async function dailySnapshot(db) {
   } catch (e) { console.warn('Snapshot failed', e); }
 }
 
+// Keeps a copy of the current plan before it's replaced, for Plan → Switch back.
+export function stashPlan(db) {
+  db.previousPlan = { plan: structuredClone(db.plan || {}), dayModes: { ...db.settings.dayModes }, deloadEvery: db.settings.deloadEvery, savedAt: Date.now() };
+}
+
 // Before risky actions (import, erase, new plan): a labelled copy (last 5 kept).
 export async function safetySnapshot(db, label) {
   if (!hasIdb()) return;

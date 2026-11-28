@@ -373,15 +373,26 @@ const JOINT_STRESS = {
 const DEMANDING = ['nordic-curl', 'ghr', 'hspu', 'pullup', 'chinup', 'neutral-pullup', 'pendlay-row', 'good-morning', 'sumo-deadlift', 'ab-wheel', 'copenhagen-plank', 'dip', 'hanging-leg-raise', 'front-squat'];
 
 const equipOf = (type) => (type?.startsWith('barbell') ? 'barbell' : type);
+// Day templates come in pairs (upperA, upperA2): the 2 picks the second variation.
+const baseKey = (key) => key.replace(/2$/, '');
+const activeGymOf = (db) => db.gyms?.find((g) => g.id === db.settings?.activeGym);
+
+// A test for exercises this lifter can do: their equipment, the gym's gear, and nothing their
+// limits (sore shoulders, knees, lower back) rule out.
+function canDo(db, p) {
+  const equip = p.equipment?.length ? p.equipment : Object.keys(EQUIPMENT);
+  const gym = activeGymOf(db);
+  const blocked = new Set((p.limits || []).flatMap((l) => JOINT_STRESS[l] || []));
+  return (e) => equip.includes(equipOf(e.type)) && hasGear(gym, e.needs) && !blocked.has(e.id);
+}
 
 function pickExercise(db, p, slotKey, variant, usedToday, role) {
   const slot = SLOTS[slotKey];
-  const equip = p.equipment?.length ? p.equipment : Object.keys(EQUIPMENT);
-  const gym = db.gyms?.find((g) => g.id === db.settings?.activeGym);
+  const ok = canDo(db, p);
   const prefs = db.exPrefs || {};
-  const blocked = new Set([...(p.limits || []).flatMap((l) => JOINT_STRESS[l] || []), ...(gym?.unavailable || []), ...Object.keys(prefs).filter((k) => prefs[k] === 'never')]);
+  const blocked = new Set([...(activeGymOf(db)?.unavailable || []), ...Object.keys(prefs).filter((k) => prefs[k] === 'never')]);
   const cands = Object.values(db.exercises).filter((e) => slot.patterns.includes(e.pattern)
-    && equip.includes(equipOf(e.type)) && hasGear(gym, e.needs) && !blocked.has(e.id) && !usedToday.has(e.id) && autoPick(db, e));
+    && ok(e) && !blocked.has(e.id) && !usedToday.has(e.id) && autoPick(db, e));
   if (!cands.length) return null;
   const easier = p.experience === 'beginner' || (+p.age || 30) >= 65;
   const rank = (e) => { const i = slot.prefer.indexOf(e.id); return (i < 0 ? 100 + rankOf(db, e) * 15 : i) + (easier && DEMANDING.includes(e.id) ? 50 : 0) - (prefs[e.id] === 'prefer' ? 30 : 0) + (prefs[e.id] === 'avoid' ? 60 : 0); };
@@ -582,57 +593,48 @@ function placeCardio(liftDays, legDays, cardioDays, busy = []) {
   return modes;
 }
 
-// The split's day templates in default order, and the main-lift choices for one of them.
-export const splitTemplates = (liftDays, splitId) => LAYOUT[liftDays]?.[splitId] || [];
-export function mainLiftOptions(db, p, key) {
-  const t = TEMPLATES[key.replace(/2$/, '')];
-  const main = t?.slots.find(([, role]) => role === 'main');
-  if (!main) return [];
-  const slot = SLOTS[main[0]];
-  const equip = p.equipment?.length ? p.equipment : Object.keys(EQUIPMENT);
-  const blocked = new Set((p.limits || []).flatMap((l) => JOINT_STRESS[l] || []));
-  // Same movement first, then other compounds for the day's main muscles.
-  const first = pickExercise(db, p, main[0], key.endsWith('2') ? 1 : 0, new Set(), 'main');
-  const muscles = new Set(first ? first.primary : []);
-  return Object.values(db.exercises)
-    .filter((e) => e.category === 'compound' && equip.includes(equipOf(e.type)) && hasGear(db.gyms?.find((g) => g.id === db.settings?.activeGym), e.needs) && !blocked.has(e.id) && (slot.patterns.includes(e.pattern) || muscles.has(e.primary[0])))
-    .sort((a, b) => (b.id === first?.id) - (a.id === first?.id) || slot.patterns.includes(b.pattern) - slot.patterns.includes(a.pattern) || a.name.localeCompare(b.name));
+// ---------- Main lift picker: movement first, then the version ----------
+
+// The big movements a day can open with. Each is one pattern in the exercise bank.
+export const MOVEMENTS = {
+  bench: { name: 'Bench press', sub: 'Chest', pattern: 'horizontal-push' },
+  incline: { name: 'Incline press', sub: 'Upper chest', pattern: 'incline-push' },
+  ohp: { name: 'Overhead press', sub: 'Shoulders', pattern: 'vertical-push' },
+  row: { name: 'Row', sub: 'Upper back', pattern: 'horizontal-pull' },
+  pull: { name: 'Pull-up or pulldown', sub: 'Lats', pattern: 'vertical-pull' },
+  dip: { name: 'Dip', sub: 'Chest, triceps', pattern: 'dip' },
+  squat: { name: 'Squat', sub: 'Quads, glutes', pattern: 'squat' },
+  hinge: { name: 'Deadlift', sub: 'Hamstrings, glutes, back', pattern: 'hinge' },
+  lunge: { name: 'Lunge', sub: 'One leg at a time', pattern: 'lunge' },
+  hip: { name: 'Hip thrust', sub: 'Glutes', pattern: 'hip-extension' },
+};
+export const movementOf = (ex) => Object.keys(MOVEMENTS).find((m) => MOVEMENTS[m].pattern === ex?.pattern) || null;
+
+// A day's own movements: what its main and compound slots train, then the rest of its region (upper
+// or lower body; a full-body day has both). Everything else is one tap further.
+const UPPER_MOVES = ['bench', 'incline', 'ohp', 'row', 'pull', 'dip'];
+export function dayMovements(key) {
+  const t = TEMPLATES[baseKey(key)];
+  const pats = new Set((t?.slots || []).filter(([, r]) => r === 'main' || r === 'comp').flatMap(([s]) => SLOTS[s]?.patterns || []));
+  const trained = Object.keys(MOVEMENTS).filter((m) => pats.has(MOVEMENTS[m].pattern));
+  const upper = trained.some((m) => UPPER_MOVES.includes(m));
+  const lower = trained.some((m) => !UPPER_MOVES.includes(m));
+  const region = Object.keys(MOVEMENTS).filter((m) => (UPPER_MOVES.includes(m) ? upper : lower));
+  const own = [...trained, ...region.filter((m) => !trained.includes(m))];
+  return { own, other: Object.keys(MOVEMENTS).filter((m) => !own.includes(m)) };
 }
 
-// Lift choices split into a short recommended list (what the day's slots would pick first for these
-// goals and equipment, and the lifts most programs use) and everything else, each alphabetical.
-const byName = (a, b) => a.name.localeCompare(b.name);
-export function liftChoices(db, p, key, which, rx = null) {
-  const t = TEMPLATES[key.replace(/2$/, '')];
-  if (!t) return { top: [], rest: [] };
-  const all = which === 'main' ? mainLiftOptions(db, p, key) : secondLiftOptions(db, p, key);
-  const ids = new Set(all.map((e) => e.id));
-  const strength = rx ? goalFocus(rx).strength : (p.goals?.strength || 0) >= 4;
-  const slots = t.slots.filter(([, role]) => (which === 'main' ? role === 'main' : role === 'comp'))
-    .map(([s]) => (strength && STRENGTH_SLOTS[key.replace(/2$/, '')]?.[s]?.[0]) || s);
-  const top = [];
-  for (const s of slots) {
-    const pick = pickExercise(db, p, s, 0, new Set(top), which);
-    if (pick && ids.has(pick.id) && !top.includes(pick.id)) top.push(pick.id);
-    let k = 0;
-    for (const id of SLOTS[s]?.prefer || []) { if (k >= (which === 'main' ? 3 : 2)) break; if (ids.has(id) && !top.includes(id)) { top.push(id); k++; } }
-  }
-  top.splice(which === 'main' ? 4 : 6);
-  return { top: all.filter((e) => top.includes(e.id)).sort(byName), rest: all.filter((e) => !top.includes(e.id)).sort(byName) };
-}
-
-// Choices for a day's second focus lift: compounds for the day's other big movements.
-export function secondLiftOptions(db, p, key) {
-  const t = TEMPLATES[key.replace(/2$/, '')];
-  if (!t) return [];
-  const patterns = new Set(t.slots.filter(([, role]) => role === 'comp').flatMap(([s]) => SLOTS[s]?.patterns || []));
-  const equip = p.equipment?.length ? p.equipment : Object.keys(EQUIPMENT);
-  const blocked = new Set((p.limits || []).flatMap((l) => JOINT_STRESS[l] || []));
-  const gym = db.gyms?.find((g) => g.id === db.settings?.activeGym);
+// Versions of a movement this lifter can do: the builder's usual picks first, then the most common.
+export function movementVersions(db, p, mv) {
+  const pat = MOVEMENTS[mv]?.pattern;
+  const ok = canDo(db, p);
+  const prefer = [...new Set(Object.values(SLOTS).filter((s) => s.patterns.includes(pat)).flatMap((s) => s.prefer))];
+  const rank = (e) => { const i = prefer.indexOf(e.id); return i < 0 ? 100 + rankOf(db, e) : i; };
   return Object.values(db.exercises)
-    .filter((e) => e.category === 'compound' && patterns.has(e.pattern) && equip.includes(equipOf(e.type)) && hasGear(gym, e.needs) && !blocked.has(e.id))
-    .sort((a, b) => rankOf(db, a) - rankOf(db, b) || a.name.localeCompare(b.name));
+    .filter((e) => e.pattern === pat && ['compound', 'accessory'].includes(e.category) && ok(e))
+    .sort((a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name));
 }
+export const equipGroup = (ex) => equipOf(ex?.type);
 
 // ---------- Generate ----------
 
@@ -661,26 +663,37 @@ export function generatePlan(db, p, rx, liftDays, cardioDays, splitId) {
   const days = week.map((w) => w.day);
   const templates = week.map((w) => w.key);
   // Nordic curls (field and court sports): on the first day with a hamstring curl, else the first leg day.
-  const nordicAt = rx.nordic ? Math.max(0, templates.findIndex((k) => TEMPLATES[k.replace(/2$/, '')].slots.some(([s]) => s === 'kneeFlex'))) : -1;
-  const nordicDay = nordicAt >= 0 && TEMPLATES[templates[nordicAt].replace(/2$/, '')].legs ? nordicAt : templates.findIndex((k) => TEMPLATES[k.replace(/2$/, '')].legs);
+  const nordicAt = rx.nordic ? Math.max(0, templates.findIndex((k) => TEMPLATES[baseKey(k)].slots.some(([s]) => s === 'kneeFlex'))) : -1;
+  const nordicDay = nordicAt >= 0 && TEMPLATES[baseKey(templates[nordicAt])].legs ? nordicAt : templates.findIndex((k) => TEMPLATES[baseKey(k)].legs);
   const plan = {};
   const legDays = [];
   const easier = p.experience === 'beginner' || (+p.age || 30) >= 65;
   days.forEach((day, di) => {
     const key = templates[di];
     const variant = key.endsWith('2') ? 1 : 0;
-    const t = TEMPLATES[key.replace(/2$/, '')];
+    const t = TEMPLATES[baseKey(key)];
     if (t.legs) legDays.push(day);
     const used = new Set();
     const items = [];
     const focus = goalFocus(rx);
-    const tKey = key.replace(/2$/, '');
+    const tKey = baseKey(key);
     let slots = t.slots.map(([s, r, pr]) => { const sw = focus.strength && STRENGTH_SLOTS[tKey]?.[s]; return sw ? [sw[0], sw[1], pr === 'p' ? 2 : pr] : [s, r, pr]; })
       .filter(([s]) => !(focus.endurance && ENDURANCE_SKIP.includes(s)));
     if ((focus.endurance || rx.jumps) && t.legs) slots.unshift(['plyo', 'plyo', 1]);
     if (rx.nordic && di === nordicDay) {
       slots = slots.filter(([s]) => s !== 'kneeFlex');
       slots.splice(Math.min(3, slots.length), 0, ['nordic', 'comp', 1]);
+    }
+    // A chosen main lift from another movement (a row leading an upper day that usually opens with
+    // the bench): the slot that would have trained that movement gives way, and the day's usual
+    // main movement moves second, so the day keeps its balance.
+    const mainPick = db.exercises[p.mainLift?.[key]];
+    const mainAt = slots.findIndex(([, r]) => r === 'main');
+    if (mainPick && mainAt >= 0 && !(SLOTS[slots[mainAt][0]]?.patterns || []).includes(mainPick.pattern)) {
+      const moved = [slots[mainAt][0], 'comp', 1];
+      const same = slots.findIndex(([s, r], i) => i !== mainAt && r === 'comp' && (SLOTS[s]?.patterns || []).includes(mainPick.pattern));
+      if (same >= 0) slots.splice(same, 1);
+      slots.splice(slots.findIndex(([, r]) => r === 'main') + 1, 0, moved);
     }
     for (const [slotKey, role, prio] of slots) {
       if (slotKey === 'abs' || slotKey === 'core2') continue; // core is placed by core.js
@@ -724,7 +737,7 @@ export function generatePlan(db, p, rx, liftDays, cardioDays, splitId) {
       repMin: it.repMin,
       repMax: it.repMax,
       restSec: it.restSec,
-      note: [it.role === 'main' ? 'Focus lift' : it.focus2 ? 'Second focus lift' : '', it.role === 'plyo' ? 'Jump fast, land softly, full rest between sets' : '', easier && DEMANDING.includes(it.exerciseId) ? 'Use a band or slow negatives if needed' : ''].filter(Boolean).join(' · '),
+      note: [it.role === 'main' ? 'Focus lift' : it.focus2 ? 'Second focus lift' : '', it.role === 'plyo' ? 'Jump fast, land softly, full rest between sets' : '', easier && DEMANDING.includes(it.exerciseId) ? 'Use a band or slow negatives if needed' : ''].filter(Boolean).join('. '),
     }));
   }
   const busy = DAYS.filter((d) => acts.some((a) => (a.days || []).includes(d) && ACT_KINDS[a.kind]?.cardio));

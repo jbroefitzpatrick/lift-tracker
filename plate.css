@@ -1,5 +1,6 @@
-/* Plate rack: the look of the app. Loaded after styles.css, which holds the layout.
-   Two floors, rubber (dark) and chalk (light). Plate colors mean the same thing on both. */
+/* Plate rack: the look of the app, and the one home of its theme tokens. Loaded after styles.css,
+   which holds the layout. Two floors here, Rubber (dark, the default) and Chalk (light); Steel is in
+   themes.css. Plate colors mean the same thing on every floor. */
 @font-face {
   font-family: "Archivo";
   src: url("fonts/archivo-var.woff2") format("woff2");
@@ -9,17 +10,21 @@
 }
 
 :root {
+  color-scheme: dark;
   --bg: #1a1b1e; --surface: #222327; --surface-2: #2a2c30; --surface-3: #36383c; --line: #36383c; --line-strong: #55585e;
   --text: #f1f1ed; --muted: #a9abae; --faint: #8b8e93; --on-good: #0d1a12;
   --accent: #7ea3dc; --accent-strong: #1f5fbf; --accent-soft: rgb(126 163 220 / 0.16); --on-accent: #fff;
   --good: #3fb372; --good-soft: rgb(63 179 114 / 0.16); --warn: #f2c21b; --warn-soft: rgb(242 194 27 / 0.16); --bad: #ef5a62; --bad-soft: rgb(239 90 98 / 0.16);
-  --gold: #f2c21b; --cardio: #d3232e; --ember: #f2c21b; --ember-soft: rgb(242 194 27 / 0.16); --glow-a: transparent; --glow-b: transparent;
+  --gold: #f2c21b; --cardio: #d3232e; --ember: #f2c21b; --ember-soft: rgb(242 194 27 / 0.16);
   --action: #f1f1ed; --on-action: #1a1b1e; --edge: #0b0c0d; --bar: #c2c5ca; --steel: #8d9198; --iron: #54575d; --iron2: #6d7077;
   --hairline: #36383c; --muscle: #44474c; --silhouette: #36383d;
+  --push: #f472b6; --pull: #38bdf8; --legs: #a78bfa; --core: #facc15; --fatigue: #f0605a; --s1: #1f5fbf; --s2: var(--faint);
+  --ph-bulk: #3987e5; --ph-cut: #d95926; --ph-minicut: #c98500; --ph-maintain: #8a8a85; --ph-break: #199e70;
   --radius: 6px; --radius-sm: 3px; --shadow: none;
   --brand: "Archivo", "Arial Narrow", system-ui, sans-serif;
 }
 :root[data-theme="light"] {
+  color-scheme: light;
   --bg: #d8d9d6; --surface: #e3e4e1; --surface-2: #c9cac7; --surface-3: #b9bbb8; --line: #b4b6b3; --line-strong: #85878a;
   --text: #141518; --muted: #4b4e54; --faint: #63666c; --on-good: #fff;
   --accent: #1f5fbf; --accent-strong: #1f5fbf; --accent-soft: rgb(31 95 191 / 0.13); --on-accent: #fff;
@@ -27,6 +32,8 @@
   --gold: #8f6c00; --ember: #8f6c00; --ember-soft: rgb(242 194 27 / 0.3);
   --action: #141518; --on-action: #f4f4f1; --edge: #141518; --bar: #33363b; --steel: #aeb2b8; --iron: #2b2d31; --iron2: #45484e;
   --hairline: #b4b6b3; --muscle: #a9aba8; --silhouette: #bdbfbc;
+  --push: #db2777; --pull: #0284c7; --legs: #7c3aed; --core: #a16207; --cardio: #ea580c; --fatigue: #d93f3f; --s1: #2a78d6; --s2: #eb6834;
+  --ph-bulk: #2a78d6; --ph-cut: #eb6834; --ph-minicut: #b07400; --ph-maintain: #77766f; --ph-break: #1baf7a; --shadow: 0 10px 30px rgb(15 17 21 / 0.12);
 }
 @media (prefers-color-scheme: light) {
   :root:not([data-theme]) {
@@ -37,6 +44,8 @@
     --gold: #8f6c00; --ember: #8f6c00; --ember-soft: rgb(242 194 27 / 0.3);
     --action: #141518; --on-action: #f4f4f1; --edge: #141518; --bar: #33363b; --steel: #aeb2b8; --iron: #2b2d31; --iron2: #45484e;
     --hairline: #b4b6b3; --muscle: #a9aba8; --silhouette: #bdbfbc; color-scheme: light;
+    --push: #db2777; --pull: #0284c7; --legs: #7c3aed; --core: #a16207; --cardio: #ea580c; --fatigue: #d93f3f; --s1: #2a78d6; --s2: #eb6834;
+  --ph-bulk: #2a78d6; --ph-cut: #eb6834; --ph-minicut: #b07400; --ph-maintain: #77766f; --ph-break: #1baf7a; --shadow: 0 10px 30px rgb(15 17 21 / 0.12);
   }
 }
 
@@ -54,7 +63,7 @@ h3 { font-weight: 800; letter-spacing: 0; }
 /* ---------- Surfaces: flat, no glow ---------- */
 .card, .list-group, .notice-card, .stat, .tile, .banner, .goal-card, .slim-banner { border-radius: var(--radius); box-shadow: none !important; }
 .card, .list-group, .notice-card, .stat, .goal-card { background: var(--surface); border-color: var(--line); }
-.strength-hero, .week-rings, .sum-stats, .start-card, .c-wash .strength-hero, .c-wash .week-rings, .c-wash .sum-stats { background: var(--surface) !important; background-image: none !important; }
+.strength-hero, .week-rings, .sum-stats, .start-card { background: var(--surface) !important; background-image: none !important; }
 .tile, .std-tile, .tile-art { border-radius: var(--radius-sm); }
 .thumb, .thumb.sm { border-radius: var(--radius-sm); overflow: visible; position: relative; }
 .thumb > img, .thumb > svg:not(.fam-disc) { border-radius: var(--radius-sm); overflow: hidden; }
@@ -76,7 +85,7 @@ h3 { font-weight: 800; letter-spacing: 0; }
 .segmented button.on { background: var(--action); color: var(--on-action); }
 .mini { border-radius: var(--radius-sm); }
 .fp-btn { border-radius: var(--radius-sm); background: none; padding-inline: 4px; font-weight: 700; }
-.fp-btn.on { background: none; color: var(--accent); }
+.fp-btn.on { background: var(--ember-soft); color: var(--ember); }
 .badge, .tab-badge { border-radius: 9px; }
 :focus-visible { border-radius: 2px; }
 
@@ -90,7 +99,7 @@ input[type="text"], input[type="number"], input[type="date"], input:not([type]),
 .tab.on { color: var(--text); }
 .tab.on::before { content: ""; position: absolute; top: -2px; left: 22%; right: 22%; height: 4px; background: var(--accent-strong); }
 .tab > span:first-child, .tab .tab-ic { background: none !important; }
-.tab.on svg { background: none; }
+.tab.on svg { height: 30px; margin-bottom: -4px; } /* the active icon sits 2 px lower */
 #sheet-body { background: var(--bg); border-top: 3px solid var(--text); border-radius: 0; box-shadow: none; }
 .sheet-x { background: var(--surface-2); }
 #toast { border-radius: var(--radius-sm); background: var(--action); color: var(--on-action); box-shadow: none; }
@@ -197,6 +206,7 @@ body.rest-mini #rest .grow { display: flex; }
 
 /* ---------- Progress ---------- */
 .ring .ring-fg { stroke: var(--accent-strong); }
+.r-lift .ring-fg { stroke: var(--ember); } /* the workouts ring is an achievement */
 .goal-card { background: #141518; color: #f4f4f1; border: 0; }
 :root:not([data-theme="light"]) .goal-card { background: #2a2c30; }
 .goal-name { color: #c3c5c2; }
@@ -291,9 +301,7 @@ body.rest-mini #rest .grow { display: flex; }
 [class*="search"]:not(button) { border-radius: var(--radius-sm); }
 .tab.on .tab-ic, .tab.on > span { background: none; }
 
-.c-wash .tab.on svg { background: none; padding: 0; width: 26px; }
 .mini:has(svg) { background: none; }
-:root { --s1: #1f5fbf; --s2: var(--faint); }
 .step { width: 52px; min-height: 52px; height: 52px; align-self: center; border: 2px solid var(--text); border-radius: 50%; background: none; color: var(--text); }
 
 /* ---------- Body ---------- */
@@ -362,9 +370,9 @@ body.rest-mini #rest .grow { display: flex; }
 .bw-history, .ms-history { overflow-x: clip; }
 .hrow { touch-action: pan-y; transition: transform 0.18s ease; }
 .hrow .swipe-act { left: calc(100% + 8px); width: 76px; }
-.ppl-board, .c-wash .ppl-board { padding: 0; border: 0; border-radius: 0; background: none !important; background-image: none !important; }
+.ppl-board { padding: 0; border: 0; border-radius: 0; background: none !important; background-image: none !important; }
 .ppl-row { padding-inline: 4px; }
-.c-wash .done-card, .c-wash .rv-card, .c-wash .wk-summary, .c-wash .ppl-empty { background: var(--surface) !important; background-image: none !important; }
+.done-card, .rv-card, .wk-summary, .ppl-empty { background: var(--surface) !important; background-image: none !important; }
 
 /* Weekly sets: groups and single muscles share one size and row height. */
 .fresh-row.vol, button.fresh-row.vol, .fresh-row.vol.sub, .fresh-row.vol.sub.vol-btn { font-size: 0.875rem; line-height: 1.25; min-height: 44px; }
@@ -522,3 +530,8 @@ body.resting #main:has(.ex-nav) { padding-bottom: calc(var(--tabbar-h) + 156px +
 .ppl-actions .btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; margin: 0; min-height: 44px; }
 .ppl-actions .ic { width: 17px; height: 17px; }
 .fa-win { box-shadow: inset 3px 0 0 var(--accent-strong); }
+
+/* ---------- Big goal bar: gold for lifted, stripes for estimated ---------- */
+:root { --gb-gold: #e3b341; --gb-gold-ink: #e3b341; --gb-est: var(--accent-strong); --gb-est-2: color-mix(in srgb, var(--accent-strong) 72%, #000); }
+:root[data-theme="light"] { --gb-gold: #c9921c; --gb-gold-ink: #8a5a00; --gb-est: #6f93e6; --gb-est-2: #2f5fd0; }
+:root[data-theme="light"] .goal-card { --gb-gold: #e3b341; --gb-gold-ink: #e3b341; }

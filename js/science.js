@@ -455,3 +455,7 @@ export const REFS = {
     url: 'https://pubmed.ncbi.nlm.nih.gov/27752982/',
   },
 };
+
+// Where a source sits in the numbered reference list.
+const REF_ORDER = Object.keys(REFS);
+export const refNum = (id) => REF_ORDER.indexOf(id) + 1;

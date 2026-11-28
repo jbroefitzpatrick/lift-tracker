@@ -7,6 +7,7 @@
 // by-day choices, db.blocks.byDay[block] = { day: [exerciseId] }.
 import { icon } from './icons.js';
 import { DAY_KEYS, resolveDay } from './engine.js';
+import { seg as kitSeg } from './ui-kit.js';
 
 const FULL = { mon: 'Monday', tue: 'Tuesday', wed: 'Wednesday', thu: 'Thursday', fri: 'Friday', sat: 'Saturday', sun: 'Sunday' };
 const BIG = /squat|hinge|deadlift|push|press|pull|row/i;
@@ -168,9 +169,7 @@ export function createFocus(ctx) {
 
   function body() {
     if (st.search) return searchBody();
-    const seg = `<div class="segmented small-seg" role="radiogroup" aria-label="How to choose">
-      <button class="${st.mode === 'general' ? 'on' : ''}" data-a="fx-mode" data-v="general" role="radio" aria-checked="${st.mode === 'general'}">Overall</button>
-      <button class="${st.mode === 'day' ? 'on' : ''}" data-a="fx-mode" data-v="day" role="radio" aria-checked="${st.mode === 'day'}">By day</button></div>`;
+    const seg = kitSeg('fx-mode', null, { general: 'Overall', day: 'By day' }, st.mode, { label: 'How to choose', cls: 'small-seg' });
     let html = '';
     if (st.mode === 'general') {
       html = `<p class="muted small">Pick 2–4 lifts to push this block, from anywhere in your week.</p>

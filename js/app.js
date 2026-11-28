@@ -1,4 +1,4 @@
-import { loadDb, LoadError, allowReplace, download, save, onSaveError, dailySnapshot, safetySnapshot, requestPersistence, todayStr, mondayOf, parseDate, setWeekStart, weekOrder, weekPos, dateOfDay, daysBetween, addDays } from './store.js';
+import { loadDb, LoadError, allowReplace, download, save, onSaveError, dailySnapshot, safetySnapshot, requestPersistence, todayStr, mondayOf, parseDate, setWeekStart, weekOrder, weekPos, dateOfDay, addDays, stashPlan } from './store.js';
 import { onReorder, setAnnouncer } from './drag.js';
 import { icon } from './icons.js';
 import { seasonDue, snoozeSeason } from './sport.js';
@@ -6,38 +6,27 @@ import { EX_INFO } from './exercise-info.js';
 import { CUE_PRESETS, GENERAL_CUES } from './exercise-info-extra.js';
 import { createEvent } from './ui-event.js';
 import { blockInfo, focusFor, liftProgress, checkinDue, planCompounds, adherence } from './blocks.js';
-import { TEMPLATES, TEMPLATE_KINDS, templateItems, fmtTarget, METRIC_FIELDS } from './conditioning.js';
-import { METRICS, sideNote } from './bank.js';
+import { TEMPLATES, TEMPLATE_KINDS, templateItems, fmtTarget, METRIC_FIELDS, condScore, condHistory } from './conditioning.js';
+import { METRICS, MUSCLES, CATEGORIES, PATTERNS, similarExercises, similarity } from './bank.js';
 import { rankOf } from './exercise-rank.js';
-import { DELOAD_ACCESSORIES, DELOAD_STYLES, deloadDose, deloadOf, deloadText, seedFromHistory } from './engine.js';
-import { weekPeek } from './screen-plan.js';
+import { DELOAD_ACCESSORIES, DELOAD_STYLES, deloadDose, deloadOf, deloadText, seedFromHistory, DAY_NAMES, dayKeyOf, weekInfo, resolveDay, targetsFor, getState, evaluate, groupNum, e1rm, dayPlan, weekOverride, PROGRESSIONS, recommendScheme, schemeFor } from './engine.js';
+import { weekPeek, createPlanScreens } from './screen-plan.js';
 import { TYPES, ROW_ROTATION } from './plan.js';
-import {
-  DAY_KEYS, DAY_NAMES, dayKeyOf, weekInfo, needsRotationPrompt, nextRowCompound, resolveDay,
-  targetsFor, getState, painWarning, evaluate, groupNum, e1rm, roundTo, dayPlan, weekOverride,
-} from './engine.js';
 import { lineChart } from './chart.js';
-import { MUSCLES, CATEGORIES, PATTERNS, similarExercises, similarity } from './bank.js';
 import { CARDIO, INTENSITY, MODALITIES } from './cardio-bank.js';
 import { suggestCardio } from './cardio.js';
-import { currentFatigue, freshness, dayMode, MUSCLE_GROUPS, liftLoads } from './fatigue.js';
-import { bodyPair, bodySvg, muscleIcon } from './body.js';
-import {
-  GOALS, EXPERIENCE, EQUIPMENT, LIMITS, WEIGHT_GOALS, WEEK_LAYOUT, VOLUME_MUSCLES, defaultProfile, prescription, suggestDays,
-  splitOptions, generatePlan, goalWeights, suggestedWeightGoal, volumeTarget, fmtSec,
-} from './builder.js';
-import { REFS } from './science.js';
-import { activeGym, roundToGym, plateText, warmupSets, isAvailable, GEAR_NAMES } from './gym.js';
+import { currentFatigue, freshness, MUSCLE_GROUPS, hoursToReady } from './fatigue.js';
+import { bodySvg, muscleIcon, sideOf } from './body.js';
+import { EXPERIENCE, volumeTarget, weeklySets, estimateMinutes } from './builder.js';
+import { REFS, refNum } from './science.js';
+import { activeGym, roundToGym, plateText, warmupSets, isAvailable, GEAR_NAMES, weightStep } from './gym.js';
 import { detectPRs, applyCheckins } from './records.js';
-import { activePhase, PHASE_TYPES, cardioTargetFor, suggestYear } from './year.js';
-import { goalFor } from './nutrition.js';
-import { weeklySets, estimateMinutes } from './builder.js';
+import { cardioTargetFor } from './year.js';
 import { createFood } from './ui-food.js';
 import { createYear } from './ui-year.js';
 import { createExtras } from './ui-extra.js';
 import { createCloud } from './ui-cloud.js';
 import { createAccountUi } from './ui-account.js';
-import { weightStep } from './gym.js';
 import { createGoals } from './ui-goals.js';
 import { createStreak } from './ui-streak.js';
 import { syncStreak } from './streak.js';
@@ -45,7 +34,7 @@ import { goalProgress, goalHit, getGoal } from './big-goal.js';
 import { recordCheck, liftMax, setMax } from './estimate.js';
 import { onFinish as tuneOnFinish, unsent as tuneUnsent } from './tuning.js';
 import { createPeople } from './ui-people.js';
-import { moveDay, copyDayTo, catchUpDay, laggingMuscles, maxDayTo } from './week.js';
+import { moveDay, copyDayTo, catchUpDay, laggingMuscles, maxDayTo, liftTemplates, adjustDay } from './week.js';
 import { estimatedMax, testPlan, PEAKS, peakLength, peakWeek, startPeak, peakTestDate, TEST_REST, MAX_AIM } from './maxes.js';
 import { PROGRAMS, QUICKSTARTS, programPlan } from './programs.js';
 import { scheduleRest, cancelRest } from './push.js';
@@ -54,36 +43,27 @@ import { cloudReady } from './cloud.js';
 import { workoutBurn, cardioBurn, workoutMinutes } from './energy.js';
 import { createPain } from './ui-pain.js';
 import { LEVELS as PAIN_LEVELS, JOINTS, activePain, areaLabel } from './pain.js';
-import { sideOf } from './body.js';
 import { GROUPS, PARTS, groupById, groupOfMuscle, groupFreshness, weeklySets as setsByPart } from './groups.js';
-import { hoursToReady } from './fatigue.js';
 import { createTrain } from './ui-train.js';
-import { condScore, condHistory } from './conditioning.js';
 import { recordRun, vdotOf, eventDays, eventItemsFor } from './event-plan.js';
-import { liftTemplates, doneTemplates } from './week.js';
-import { targets as foodTargets, dayTotals } from './nutrition.js';
 import { VARIETY, applyVariety } from './variety.js';
 import { initSwipe, initPullDown, initSideSwipe } from './swipe.js';
 import { createFocus } from './ui-focus.js';
 import { createExerciseEditor } from './ui-exercise.js';
 import { CORE_PLACEMENTS, applyCore, coreCircuit } from './core.js';
-import { PROGRESSIONS, recommendScheme, schemeFor } from './engine.js';
-import { dayExtras, setDayExtra, warmupItems, cooldownItems, shuffleWarmup, editExtraList, WARM_DRILLS } from './warmcool.js';
-import { weekReview, applySuggestion, lastWeekStart, muscleWork, addOptions } from './review.js';
+import { dayExtras, setDayExtra, shuffleWarmup, editExtraList, WARM_DRILLS } from './warmcool.js';
+import { weekReview, applySuggestion, lastWeekStart } from './review.js';
 import { createTour } from './tour.js';
 import { initGestures } from './gestures.js';
 import { setUnit, wUnit, toDisp, fromDisp, wt, wtEst, KG_GYM, LB_GYM, weightStepper } from './units.js';
-import { adjustDay } from './week.js';
-import { splitTemplates, mainLiftOptions } from './builder.js';
-import { createPlanTools, keepManual, countManual } from './ui-plantools.js';
+import { createPlanTools } from './ui-plantools.js';
 import { GOALS as MGOALS, applyGoals } from './goals.js';
-import { warmupMinutes } from './warmcool.js';
 import { createHealth } from './health.js';
 import { morph } from './morph.js';
 import { createProgressScreens } from './screen-progress.js';
 import { createWorkoutScreens } from './screen-workout.js';
-import { createPlanScreens } from './screen-plan.js';
-import { createBuilderScreens } from './screen-builder.js';
+import { createBuilderScreens, MAIN_GOALS, WHERE } from './screen-builder.js';
+import { seg } from './ui-kit.js';
 
 // ---------- Split modules: live access to app state ----------
 const A = {
@@ -126,7 +106,6 @@ const A = {
   get helpBtn() { return helpBtn; },
   get isDeloadFor() { return isDeloadFor; },
   get metricOf() { return metricOf; },
-  get openSheet() { return openSheet; },
   get pain() { return pain; },
   get refChips() { return refChips; },
   get reviewCard() { return reviewCard; },
@@ -143,7 +122,6 @@ const A = {
   get syncSession() { return syncSession; },
   get targetOf() { return targetOf; },
   get train() { return train; },
-  get $() { return $; },
   get blockCard() { return blockCard; },
   get closeSheet() { return closeSheet; },
   get num() { return num; },
@@ -152,10 +130,9 @@ const A = {
   get render() { return render; },
   get toast() { return toast; },
   get year() { return year; },
-  get $() { return $; },
   get ask() { return ask; },
 };
-const { liftDayKeys, builderCompounds, builderFocus, B_STEPS, BUILD_LABELS, openBuilder, refLinks, REF_ORDER, refNum, builderState, recommendProgression, progressionList, helpBtn, bChips, screenBuilder, SPLIT_DAY_NAMES, splitDayName, reviewHtml, retargetWeights, applyBuilt, builderInput, builderActions, actInput, stepOk, lastStep } = createBuilderScreens(A);
+const { openBuilder, screenBuilder, progressionList, helpBtn, quickBuild, builderActions, builderOnInput, builderChange } = createBuilderScreens(A);
 const { builderEntry, planViewTabs, subHeader, screenPlan, planWeek, planProgram, planDay, openPlanEdit, muscleChips, chosenMuscles, fillMeta, savePlanEdit } = createPlanScreens(A);
 const { dayTabs, rirTarget, plannedFor, plannedRaw, rank, todayItems, groupsOf, linkLabel, thumb, screenToday, targetMuscles, exerciseRow, exerciseFull, setsLeft, comingUp, fmtElapsed, workoutBar, openWhyWorkout, screenExercise, warmBlock, warmFor, defaultWarm, SET_TYPES, setHead, liftRows, condRows, relabel, openMuscleWork, STATUS, screenSummary, isLatestFor, recomputeSession, screenEditSession, readEditInputs, openBackfill } = createWorkoutScreens(A);
 const { openStrengthArea, ring, weekStats, weekStrip, weekStreak, bestStreak, calendarCard, weekRingsCard, KEY_SLOTS, liftStats, sparkSvg, pctText, keyLifts, keyTile, median, groupLifts, strengthPage, strengthGroupPage, latestBodyweight, exerciseHistory, screenHistory, progressPage, screenExerciseHistory, bwStats, screenBody } = createProgressScreens(A);
@@ -271,18 +248,6 @@ function applyTheme() {
   root.setAttribute('data-texture', db.settings.texture === false ? 'off' : 'on');
   root.setAttribute('data-motion', db.settings.motion === 'calm' ? 'calm' : 'full');
   $('meta[name="theme-color"]').setAttribute('content', STYLE_BG[t] || STYLE_BG.dark);
-  // Color accents: ember for achievements and a glow on each screen's main card (default),
-  // or settings.colorStyle with any of ember, wash, region, flow ('' for none).
-  const style = String(db.settings.colorStyle ?? 'ember wash').split(/\s+/).filter(Boolean);
-  for (const c of [...document.body.classList]) if (c.startsWith('c-')) document.body.classList.remove(c);
-  for (const c of style) document.body.classList.add(`c-${c}`);
-  if (style.includes('flow') && !document.getElementById('color-defs')) {
-    document.body.insertAdjacentHTML('beforeend', `<svg id="color-defs" width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
-      <linearGradient id="g-lift" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#7aa2ff"/><stop offset="1" stop-color="#2dd4bf"/></linearGradient>
-      <linearGradient id="g-cardio" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fb923c"/><stop offset="1" stop-color="#facc15"/></linearGradient>
-      <linearGradient id="g-protein" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#4ade80"/><stop offset="1" stop-color="#2dd4bf"/></linearGradient>
-      <linearGradient id="g-line" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#7aa2ff"/><stop offset="1" stop-color="#2dd4bf"/></linearGradient></defs></svg>`);
-  }
 }
 // Body region of a muscle (push, pull, legs or core), for the region color accents.
 const bodyRegion = (m) => REGION[m] || 'legs';
@@ -839,20 +804,9 @@ function skippedPrompt(day) {
 }
 
 // ---------- Quick start: three questions to a plan ----------
-const QB_GOALS = {
-  muscle: { label: 'Build muscle', goals: { strength: 2, hypertrophy: 5, physique: 2, stamina: 0, endurance: 1, fatLoss: 0 } },
-  strength: { label: 'Get stronger', goals: { strength: 5, hypertrophy: 3, physique: 0, stamina: 0, endurance: 1, fatLoss: 0 } },
-  fat: { label: 'Lose fat', goals: { strength: 2, hypertrophy: 3, physique: 1, stamina: 1, endurance: 2, fatLoss: 5 }, weightGoal: 'lose' },
-  general: { label: 'Get fit overall', goals: { strength: 3, hypertrophy: 3, physique: 0, stamina: 2, endurance: 3, fatLoss: 1 } },
-};
-const QB_EQUIP = { gym: { label: 'Full gym', eq: ['barbell', 'dumbbell', 'machine', 'cable', 'bodyweight'] }, db: { label: 'Dumbbells', eq: ['dumbbell', 'bodyweight'] }, bw: { label: 'Bodyweight', eq: ['bodyweight'] } };
-// Plan builder, step 1: age, weight and height set the calorie and protein targets, so they're needed.
-function aboutYouOk() {
-  const p = ui.b.draft;
-  const missing = [!(+p.age >= 13 && +p.age <= 100) && 'age', !(+p.weightLb > 60) && 'weight', !(+p.heightIn >= 48) && 'height'].filter(Boolean);
-  if (missing.length) toast(`Add your ${missing.join(', ').replace(/, ([^,]*)$/, ' and $1')} to continue.`);
-  return !missing.length;
-}
+// The goals and places come from the plan builder, so both ask the same thing.
+const QUICK_GOALS = ['muscle', 'strength', 'fat', 'general'];
+const EXP_CHOICES = [['beginner', 'New to it'], ['intermediate', '1–3 years'], ['advanced', '3+ years']];
 
 // About you, for starting weights (and calorie targets): body weight, with age and sex optional.
 function aboutBlock() {
@@ -860,7 +814,7 @@ function aboutBlock() {
   return `<div class="field"><span>About you</span>
     <div class="grid2"><label class="field"><span class="small muted">Body weight (${wUnit()})</span><input id="ab-w" type="text" inputmode="decimal" value="${esc(a.weight)}" placeholder="${wUnit() === 'kg' ? 'e.g. 75' : 'e.g. 165'}"></label>
     <label class="field"><span class="small muted">Age (optional)</span><input id="ab-age" type="text" inputmode="numeric" value="${esc(String(a.age || ''))}" placeholder="e.g. 30"></label></div>
-    <div class="segmented small-seg" role="radiogroup" aria-label="Sex">${[['', 'Prefer not to say'], ['female', 'Female'], ['male', 'Male']].map(([v, l]) => `<button class="${a.sex === v ? 'on' : ''}" data-a="about-sex" data-v="${v}" role="radio" aria-checked="${a.sex === v}">${l}</button>`).join('')}</div>
+    ${seg('about-sex', null, [['', 'Prefer not to say'], ['female', 'Female'], ['male', 'Male']], a.sex, { label: 'Sex', cls: 'small-seg' })}
     <p class="muted small">Used to suggest starting weights for people like you. The app adjusts from what you lift.</p></div>`;
 }
 const readAbout = () => { const a = (ui.about ||= {}); const w = document.getElementById('ab-w'); if (w) a.weight = w.value.trim(); const g = document.getElementById('ab-age'); if (g) a.age = g.value.trim(); return a; };
@@ -884,24 +838,36 @@ function openQuickStart() {
   openSheet(`<h2>Pick a plan</h2>
     <p class="muted small">Simple plans you can start today. Change days, exercises or time any time.</p>
     ${aboutBlock()}
-    <div class="field"><span>Lifting experience</span><div class="segmented small-seg wrap-seg" role="radiogroup">${[['beginner', 'New to it'], ['intermediate', '1–3 years'], ['advanced', '3+ years']].map(([v, l]) => `<button class="${q.exp === v ? 'on' : ''}" data-a="qs-exp" data-v="${v}" role="radio" aria-checked="${q.exp === v}">${l}</button>`).join('')}</div></div>
-    <div class="list-group">${Object.entries(QUICKSTARTS).map(([k, p]) => `<button class="list-row" data-a="qs-use" data-v="${k}"><span class="grow"><b>${esc(p.name)}</b><span class="pick-sub">${esc(p.where)} · ${esc(p.level)}</span><span class="pick-sub">${esc(p.desc)}</span></span>${icon('right', 'chev')}</button>`).join('')}</div>
-    <button class="btn plain block" data-a="programs-open">Known programs: 5/3/1, GZCLP, Starting Strength…</button>`);
+    <div class="field"><span>Lifting experience</span>${seg('qs-exp', null, EXP_CHOICES, q.exp, { cls: 'small-seg wrap-seg' })}</div>
+    <div class="list-group">${Object.entries(QUICKSTARTS).map(([k, p]) => `<button class="list-row" data-a="qs-use" data-v="${k}"><span class="grow"><b>${esc(p.name)}</b><span class="pick-sub">${esc(p.where)}, ${esc(p.level.toLowerCase())}</span><span class="pick-sub">${esc(p.desc)}</span></span>${icon('right', 'chev')}</button>`).join('')}</div>
+    <button class="btn plain block" data-a="programs-open">5/3/1, GZCLP and more</button>`);
+}
+
+// Building a plan starts with a choice: quick (a few questions in one sheet) or tailored (the
+// builder's steps: your week, sport, time and gear, main lifts). Ready-made plans sit below.
+function openBuildChooser() {
+  const plate = (r, w) => `<svg class="bld-plate" viewBox="0 0 44 44" aria-hidden="true"><circle cx="22" cy="22" r="${r}" fill="none" stroke-width="${w}"/><circle cx="22" cy="22" r="3"/></svg>`;
+  openSheet(`<h2>Build your plan</h2>
+    <p class="muted small">Change anything later.</p>
+    <div class="bld-list build-choice">
+      <button class="bld-opt" data-a="quick-build">${plate(11, 5)}<span class="grow"><b>Quick</b><span class="bld-opt-sub">A few questions, about a minute. We pick the rest.</span></span></button>
+      <button class="bld-opt" data-a="tailored-build">${plate(18, 7)}<span class="grow"><b>Tailored</b><span class="bld-opt-sub">Your week, sport, time, gear and main lifts. About 4 minutes.</span></span></button>
+    </div>
+    <div class="list-group"><button class="list-row" data-a="quick-start"><span class="grow"><b>Ready-made plans</b><span class="pick-sub">Full body, upper and lower, 5/3/1, GZCLP and more</span></span>${icon('right', 'chev')}</button></div>`);
 }
 
 function openQuickBuild() {
   const q = (ui.qb ||= { goal: 'muscle', exp: 'beginner', days: 3, equip: 'gym' });
   q.exp ||= 'beginner';
-  const seg = (k, opts) => `<div class="segmented small-seg wrap-seg" role="radiogroup">${opts.map(([v, l]) => `<button class="${String(q[k]) === String(v) ? 'on' : ''}" data-a="qb-set" data-k="${k}" data-v="${v}" role="radio" aria-checked="${String(q[k]) === String(v)}">${l}</button>`).join('')}</div>`;
-  openSheet(`<h2>Build my plan</h2>
-    <p class="muted small">A few quick questions. Everything can be fine-tuned later.</p>
+  const qseg = (k, opts) => seg('qb-set', k, opts, q[k], { cls: 'small-seg wrap-seg' });
+  openSheet(`<h2>Quick plan</h2>
+    <p class="muted small">A few questions. Everything can be fine-tuned later.</p>
     ${aboutBlock()}
-    <div class="field"><span>Main goal</span>${seg('goal', Object.entries(QB_GOALS).map(([k, v]) => [k, v.label]))}</div>
-    <div class="field"><span>Lifting experience</span>${seg('exp', [['beginner', 'New to it'], ['intermediate', '1–3 years'], ['advanced', '3+ years']])}</div>
-    <div class="field"><span>Days a week</span>${seg('days', [2, 3, 4, 5, 6].map((n) => [n, n]))}</div>
-    <div class="field"><span>Where you train</span>${seg('equip', Object.entries(QB_EQUIP).map(([k, v]) => [k, v.label]))}</div>
-    <button class="btn primary block big" data-a="qb-go">Create my plan</button>
-    <button class="btn plain block" data-a="qb-full">Answer more questions instead</button>`);
+    <div class="field"><span>Main goal</span>${qseg('goal', QUICK_GOALS.map((k) => [k, MAIN_GOALS[k].label]))}</div>
+    <div class="field"><span>Lifting experience</span>${qseg('exp', EXP_CHOICES)}</div>
+    <div class="field"><span>Days a week</span>${qseg('days', [2, 3, 4, 5, 6].map((n) => [n, n]))}</div>
+    <div class="field"><span>Where you train</span>${qseg('equip', Object.entries(WHERE).map(([k, v]) => [k, v.label]))}</div>
+    <button class="btn primary block big" data-a="qb-go">Create my plan</button>`);
 }
 
 // Tested-max checks go to the pooled research (docs/ESTIMATES.md) unless turned off in Settings.
@@ -937,7 +903,7 @@ if (/^(127.0.0.1|localhost)$/.test(location.hostname)) import('./test-sample.js'
 function usePlanTemplate(id, p) {
   if (Object.keys(db.plan || {}).length) {
     safetySnapshot(db, `Before starting ${p.name}`);
-    db.previousPlan = { plan: db.plan, dayModes: { ...db.settings.dayModes }, deloadEvery: db.settings.deloadEvery, savedAt: Date.now() };
+    stashPlan(db);
   }
   const { plan, dayModes } = programPlan(id);
   for (const day of Object.values(plan)) day.items = day.items.filter((i) => db.exercises[i.exerciseId]);
@@ -1293,7 +1259,7 @@ function openExerciseSheet(uid, focus) {
       <div class="segmented small-seg" role="radiogroup" aria-label="Goal for this exercise">${[['', 'Auto'], ...Object.entries(MGOALS).map(([k, v]) => [k, v.name])].map(([k, l]) => `<button class="${curGoal === k ? 'on' : ''}" data-a="set-exgoal" data-uid="${uid}" data-v="${k}" role="radio" aria-checked="${curGoal === k}">${l}</button>`).join('')}</div></div>` : ''}
     ${planIt && ex.category !== 'conditioning' ? varyField(planIt) : ''}
     ${ex.category !== 'conditioning' && (ex.metric || 'reps') === 'reps' ? `<div class="field"><span>Progression ${helpBtn()}</span><p class="help-text" hidden>How this lift moves forward. "Plan default" uses your plan's setting${ex.category === 'compound' ? ' (it applies to focus lifts)' : ''}; anything else here applies to this lift wherever it appears.</p>
-      <select data-a="set-exprog" data-id="${ex.id}" aria-label="Progression for this exercise"><option value="">Plan default · ${esc(PROGRESSIONS[schemeFor(db, ex.id)]?.name && !ex.progression ? PROGRESSIONS[schemeFor(db, ex.id)].name : PROGRESSIONS[db.settings.progression || 'double'].name)}</option>${Object.entries(PROGRESSIONS).map(([k, v]) => `<option value="${k}" ${ex.progression === k ? 'selected' : ''}>${v.name}</option>`).join('')}</select>
+      <select data-a="set-exprog" data-id="${ex.id}" aria-label="Progression for this exercise"><option value="">Plan default: ${esc(PROGRESSIONS[schemeFor(db, ex.id)]?.name && !ex.progression ? PROGRESSIONS[schemeFor(db, ex.id)].name : PROGRESSIONS[db.settings.progression || 'double'].name)}</option>${Object.entries(PROGRESSIONS).map(([k, v]) => `<option value="${k}" ${ex.progression === k ? 'selected' : ''}>${v.name}</option>`).join('')}</select>
       ${ex.progression ? `<p class="muted small">${PROGRESSIONS[ex.progression].desc}</p>` : ''}</div>` : ''}
     ${notices.map(([c, m]) => `<p class="notice ${c}">${esc(m)}</p>`).join('')}
 
@@ -2286,7 +2252,7 @@ function screenSettings() {
     <h2 class="group-title">Progression</h2>
     <div class="card">
       <div class="field"><span>For your focus lifts ${helpBtn()}</span><p class="help-text" hidden>How your focus lifts move forward. Every other lift adds reps, then weight. You can also pick a progression for any single lift from its options.</p>
-        ${progressionList(PROGRESSIONS[s.progression] ? s.progression : 'double', recommendProgression(db.profile), 'set-progression')}</div>
+        ${progressionList(PROGRESSIONS[s.progression] ? s.progression : 'double', recommendScheme(db.profile), 'set-progression')}</div>
     </div>
     <details class="adv-settings"><summary>Advanced</summary>
     <h2 class="group-title">Blocks and deloads</h2>
@@ -3032,18 +2998,12 @@ const actions = {
     ui.tab = 'today'; ui.day = defaultDay(); closeSheet(); window.scrollTo(0, 0); render();
     toast(`${p.name} is your plan.`);
   },
-  'qb-full': () => { closeSheet(); openBuilder(); },
+  'build-choose': () => openBuildChooser(),
+  'tailored-build': () => { closeSheet(); openBuilder(); },
   'plan-first-today': (d) => { moveDay(db, d.day, dayKeyOf(todayStr())); persist(); ui.day = dayKeyOf(todayStr()); render(); toast(`${db.plan[d.day]?.name || 'Workout'} is today.`); },
   'qb-go': () => {
-    const q = ui.qb;
-    if (!saveAbout(q.exp)) return;
-    const g = QB_GOALS[q.goal];
-    const draft = { ...defaultProfile(db), age: db.about.age || 30, sex: db.about.sex, weightLb: db.about.weightLb, goals: { ...g.goals }, weightGoal: g.weightGoal || null, liftDays: q.days, equipment: [...QB_EQUIP[q.equip].eq], routines: ['warm'], experience: q.exp || 'beginner' };
-    ui.b = { step: 4, draft, liftEdited: true, cardioEdited: false, splitEdited: false, quick: true };
-    const { p, rx } = builderState();
-    try { ui.b.out = generatePlan(db, p, rx, p.liftDays, p.cardioDays, p.split); } catch (e) { ui.b = null; return toast(e.message || 'Could not build that plan.'); }
+    if (!saveAbout(ui.qb.exp) || !quickBuild(ui.qb)) return;
     closeSheet();
-    applyBuilt();
     ui.tab = 'today'; ui.day = defaultDay(); render(); // Train shows the workout, or 'Your plan is ready'
   },
   'base-find': (d) => openBaseFind(d.uid),
@@ -3411,83 +3371,12 @@ const actions = {
   'open-builder': () => openBuilder(),
   // For the browser tests only: loads a local fixture plan when one is present (never shipped).
   'welcome-sample': async () => { try { const m = testSample || (await import('./test-sample.js')); m.load(db, { applyCore, todayStr }); persist(); render(); } catch {} },
-  'b-exit': () => { ui.b = null; ui.tab = 'plan'; render(); },
-  'b-next': () => {
-    if (!stepOk()) return;
-    ui.b.panel = null; ui.b.step = Math.min(lastStep(), ui.b.step + 1); window.scrollTo(0, 0); render();
-  },
-  'b-back': () => { ui.b.panel = null; ui.b.step = Math.max(0, ui.b.step - 1); window.scrollTo(0, 0); render(); },
-  'b-step': (d) => {
-    if (ui.b.step === 0 && +d.v > 0 && !aboutYouOk()) return; ui.b.step = +d.v; window.scrollTo(0, 0); render(); },
-  'b-set': (d) => {
-    const p = ui.b.draft;
-    if (d.multi) {
-      const arr = new Set(p[d.k] || []);
-      if (arr.has(d.v)) arr.delete(d.v); else arr.add(d.v);
-      p[d.k] = [...arr];
-    } else p[d.k] = d.k === 'sessionMin' ? +d.v : d.v || (d.k === 'weightGoal' ? null : '');
-    if (d.k === 'corePlacement') ui.b.coreEdited = true;
-    render();
-  },
-  'b-days': (d) => {
-    ui.b.draft[d.k] = +d.v;
-    if (d.k === 'liftDays') ui.b.draft.liftDayKeys = null;
-    if (d.k === 'liftDays') ui.b.liftEdited = true; else ui.b.cardioEdited = true;
-    render();
-  },
-  'b-suggested': () => { ui.b.liftEdited = false; ui.b.cardioEdited = false; ui.b.splitEdited = false; render(); },
-  'b-keep': (d, el) => { ui.b.draft.keepManual = el.checked; },
-  'b-split': (d) => { ui.b.draft.split = d.v; ui.b.draft.customWeek = null; ui.b.draft.dayOrder = null; ui.b.draft.mainLift = {}; ui.b.splitEdited = true; render(); },
-  'b-order': (d) => {
-    const p = ui.b.draft;
-    const order = [...(p.dayOrder?.length ? p.dayOrder : splitTemplates(p.liftDays, p.split))];
-    const i = +d.i; const j = i + +d.v;
-    if (j < 0 || j >= order.length) return;
-    [order[i], order[j]] = [order[j], order[i]];
-    p.dayOrder = order;
-    render();
-  },
-  'b-weekday': (d) => {
-    const p = ui.b.draft;
-    if (p.customWeek && Object.keys(p.customWeek).length) return builderActions['b-own']({ day: d.v, v: p.customWeek[d.v] ? 'rest' : 'full' });
-    const set = new Set(liftDayKeys(p));
-    if (set.has(d.v)) set.delete(d.v); else set.add(d.v);
-    if (set.size < 2 || set.size > 6) return toast('Pick 2 to 6 lifting days.');
-    p.liftDayKeys = DAY_KEYS.filter((k) => set.has(k));
-    p.liftDays = set.size;
-    ui.b.liftEdited = true;
-    render();
-  },
-  'b-focus': (d) => {
-    const p = ui.b.draft;
-    const f = [...builderFocus(p, ui.b.out)];
-    const i = f.indexOf(d.id);
-    if (i >= 0) f.splice(i, 1); else if (f.length < 4) f.push(d.id); else return toast('Pick up to 4 focus lifts.');
-    p.focus = f;
-    render();
-  },
-  'b-apply': () => applyBuilt(),
-  // Off-season: the builder opens on the sport step with the new season picked.
-  'season-switch': () => {
-    openBuilder();
-    const p = ui.b.draft;
-    p.sport = { ...(p.sport || {}), season: 'off' };
-    delete p.sport.end;
-    ui.b.liftEdited = false;
-    ui.b.step = 2;
-    render();
-  },
   'season-later': () => { snoozeSeason(db); persist(); render(); toast('Asking again in 2 weeks.'); },
-  'b-ref': (d) => {
-    const det = $('details.refs');
-    if (det) det.open = true;
-    $(`#ref-${d.id}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-  },
   'undo-plan': async () => {
     const prev = db.previousPlan;
     if (!prev) return;
     closeSheet();
-    db.previousPlan = { plan: db.plan, dayModes: { ...db.settings.dayModes }, deloadEvery: db.settings.deloadEvery, savedAt: Date.now() };
+    stashPlan(db);
     db.plan = prev.plan;
     db.settings.dayModes = prev.dayModes;
     db.settings.deloadEvery = prev.deloadEvery;
@@ -3601,7 +3490,7 @@ const actions = {
       ${db.previousPlan ? row('undo-plan', 'Switch back', `To your plan from ${new Date(db.previousPlan.savedAt).toLocaleDateString()}`) : ''}
     </div><p class="muted small">Your history and progress always stay.</p>`);
   },
-  'plan-change-builder': () => { closeSheet(); actions['open-builder']({}); },
+  'plan-change-builder': () => openBuildChooser(),
   'programs-open': () => openSheet(`<h2>Start a known program</h2>
     <div class="list-group">${Object.entries(PROGRAMS).map(([k, p]) => `<button class="list-row" data-a="program-use" data-v="${k}"><span class="grow"><b>${esc(p.name)}</b><span class="pick-sub">${p.days.length} days a week · ${esc(p.level)} · ${esc(p.goal)}</span><span class="pick-sub">${esc(p.desc)}</span></span>${icon('right', 'chev')}</button>`).join('')}</div>`),
   'program-use': async (d) => {
@@ -4013,13 +3902,10 @@ document.addEventListener('change', (e) => {
     return;
   }
   if (el.id === 'session-note') { const sx = db.sessions.find((x) => x.id === el.dataset.sid); if (sx) { sx.note = el.value.trim(); persist(); } return; }
-  if (el.dataset?.bgoal && ui.b) { render(); return; }
+  if (builderChange(el)) return;
   if (a === 'set-exprog') { actions[a](el.dataset, el); return; }
   if (a === 'week-start') { db.settings.weekStart = el.value; setWeekStart(el.value); persist(); render(); toast(`Weeks now start on ${FULL_DAY[el.value]}.`); return; }
   if (a === 'pk-muscle') { picker.muscle = el.value; renderPickerList(); return; }
-  if (a === 'b-mgoal') { const mg = (ui.b.draft.muscleGoals ||= {}); if (el.value) mg[el.dataset.g] = el.value; else delete mg[el.dataset.g]; return; }
-  if (a === 'b-main') { (ui.b.draft.mainLift ||= {})[el.dataset.k] = el.value; render(); return; }
-  if (a === 'b-second') { const m = (ui.b.draft.secondLift ||= {}); if (el.value) m[el.dataset.k] = el.value; else delete m[el.dataset.k]; render(); return; }
   if (a === 'pe-ex') { $('#pe-new').hidden = el.value !== '__new'; fillMeta(el.value); return; }
   if (a === 'plan-name') { db.plan[ui.planDay].name = el.value.trim() || db.plan[ui.planDay].name; persist(); return; }
   if (a === 'def-inc') { const v = fromDisp(parseFloat(el.value)); if (v > 0) { db.settings.defaultIncrements[el.dataset.k] = v; persist(); } return; }
@@ -4050,14 +3936,7 @@ document.addEventListener('input', (e) => {
   }
   if (food.onInput(e)) return;
   if (e.target.id === 'pk-q') { picker.q = e.target.value; renderPickerList(); }
-  if (e.target.dataset?.b && ui.b) builderInput(e.target);
-  if (e.target.dataset?.ra && ui.b) actInput(e.target);
-  if (e.target.dataset?.bgoal && ui.b) {
-    ui.b.draft.goals[e.target.dataset.bgoal] = +e.target.value;
-    ui.b.draft.mixEdited = true;
-    const lbl = $(`#gv-${e.target.dataset.bgoal}`);
-    if (lbl) lbl.textContent = e.target.value;
-  }
+  builderOnInput(e.target);
 });
 
 $('#sheet').addEventListener('click', (e) => { if (e.target.id === 'sheet') closeSheet(); });

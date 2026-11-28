@@ -124,7 +124,7 @@ export function createAccountUi(ctx) {
       <h2 class="group-title">New here</h2>
       <div class="card">
         <div class="field"><span>Your name</span><input id="acct-name" type="text" autocomplete="name" placeholder="Shown to people you share with later" value="${esc(typed.name)}"></div>
-        <button class="btn primary block" data-a="acct-create" ${passkeysSupported() ? '' : 'disabled'}>Create account with a passkey</button>
+        <button class="btn primary block" data-a="acct-create" ${passkeysSupported() ? '' : 'disabled'}>Create account</button>
         ${passkeysSupported() ? '' : '<p class="muted small">Passkeys need the app opened from the home screen on an up-to-date iPhone or a current browser.</p>'}
         ${errFor('create')}
       </div>
