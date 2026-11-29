@@ -448,8 +448,20 @@ const FILL_SLOT = {
 };
 const UPPER = ['chest', 'lats', 'upper-back', 'side-delts', 'rear-delts', 'biceps', 'triceps', 'front-delts'];
 
-// Add one isolation exercise for muscle m to the lightest day that already trains that region.
-function addFiller(db, p, plan, rx, m) {
+// Sets of core work core.js adds once the plan is built: one 3-set exercise per lifting day when
+// core goes at the end of lifts (warm-up activation and finishers aren't hard sets).
+export const coreSets = (p, liftDays) => ((p.corePlacement || 'end') === 'end' ? 3 * liftDays : 0);
+
+// Whether a day still fits the lifter's time with one change made.
+// (Timed in the day's final order, so accessories pair into supersets as they will in the plan.)
+const ROLE_ORDER = { plyo: 0, main: 1, comp: 2, iso: 3 };
+const inDayOrder = (items) => items.map((it, i) => ({ it, i })).sort((a, b) => ((a.it.focus2 ? 1.5 : ROLE_ORDER[a.it.role]) - (b.it.focus2 ? 1.5 : ROLE_ORDER[b.it.role])) || a.i - b.i).map((x) => x.it);
+const fitsTime = (rx, minutes, items) => estimateMinutes(groupDay(inDayOrder(items), rx)) <= minutes + 3;
+
+// Add one isolation exercise for muscle m to the lightest day that already trains that region and
+// has time for it. With no time anywhere, it takes the place of a nice-to-have accessory (shrugs,
+// a second curl) whose muscles already reach their weekly minimum without it.
+function addFiller(db, p, plan, rx, m, minutes, ws = {}) {
   const slotKey = FILL_SLOT[m];
   if (!slotKey) return false;
   const upper = UPPER.includes(m);
@@ -461,27 +473,45 @@ function addFiller(db, p, plan, rx, m) {
     const used = new Set(d.items.map((it) => it.exerciseId));
     const ex = pickExercise(db, p, slotKey, 0, used, 'iso');
     if (!ex) continue;
-    d.items.push({ slotKey, role: 'iso', prio: 2, exerciseId: ex.id, ...roleRx(rx, 'iso'), sets: 2 });
+    const item = { slotKey, role: 'iso', prio: 2, exerciseId: ex.id, ...roleRx(rx, 'iso'), sets: 2 };
+    if (fitsTime(rx, minutes, [...d.items, item])) { d.items.push(item); return true; }
+  }
+  for (const d of days) {
+    if (d.items.some((it) => SLOTS[slotKey].patterns.includes(db.exercises[it.exerciseId].pattern))) continue;
+    const spare = d.items.find((x) => x.role === 'iso' && x.prio !== 1 && !x.focus2 && db.exercises[x.exerciseId].primary.every((mm) => mm !== m && (!VOLUME_MUSCLES.includes(mm) || (ws[mm] || 0) - x.sets >= volumeTarget(rx, mm)[0])));
+    if (!spare) continue;
+    const ex = pickExercise(db, p, slotKey, 0, new Set(d.items.map((it) => it.exerciseId)), 'iso');
+    if (!ex) continue;
+    const item = { slotKey, role: 'iso', prio: 2, exerciseId: ex.id, ...roleRx(rx, 'iso'), sets: Math.max(2, spare.sets) };
+    const swapped = d.items.map((x) => (x === spare ? item : x));
+    if (!fitsTime(rx, minutes, swapped)) continue;
+    d.items = swapped;
     return true;
   }
   return false;
 }
 
-function balanceVolume(db, plan, rx, p) {
+// Brings every muscle into its weekly range: more sets or an extra accessory where a day has time,
+// fewer sets where a muscle is well over. extraAbs: core sets core.js adds later.
+function balanceVolume(db, plan, rx, p, extraAbs = 0) {
   let items = Object.values(plan).flatMap((d) => d.items);
+  const dayOf = (it) => Object.values(plan).find((d) => d.items.includes(it));
+  const minutes = +p.sessionMin || 60;
+  const roomFor = (it) => { const d = dayOf(it); return !d || fitsTime(rx, minutes, d.items.map((x) => (x === it ? { ...x, sets: x.sets + 1 } : x))); };
   const filled = new Set();
   const cap = { main: 5, comp: 4, iso: 4 };
   for (let i = 0; i < 60; i++) {
     const ws = weeklySets(db, plan);
+    ws.abs = (ws.abs || 0) + extraAbs;
     let changed = false;
     // Raise the most under-trained muscle that has an exercise to add a set to.
     const under = VOLUME_MUSCLES.map((m) => ({ m, gap: volumeTarget(rx, m)[0] - (ws[m] || 0) }))
       .filter((x) => x.gap >= 1).sort((a, b) => b.gap - a.gap);
-    for (const { m } of under) {
-      const it = items.filter((x) => x.role !== 'main' && x.sets < cap[x.role] && db.exercises[x.exerciseId].primary.includes(m))
+    for (const { m, gap } of under) {
+      const it = items.filter((x) => x.role !== 'main' && x.sets < cap[x.role] && db.exercises[x.exerciseId].primary.includes(m) && roomFor(x))
         .sort((a, b) => a.sets - b.sets)[0];
       if (it) { it.sets += 1; changed = true; break; }
-      if (!filled.has(m) && addFiller(db, p, plan, rx, m)) {
+      if (gap > 1 && !filled.has(m) && addFiller(db, p, plan, rx, m, minutes, ws)) {
         filled.add(m);
         items = Object.values(plan).flatMap((d) => d.items);
         changed = true;
@@ -654,6 +684,48 @@ export function goalFocus(rx) {
   return { strength: (w.strength || 0) >= 0.35 && top === 'strength', endurance: (w.endurance || 0) >= 0.35 && top === 'endurance' };
 }
 
+// The accessory that trains the same muscles as a compound slot, for when that compound gives way.
+const ACCESSORY_FOR = {
+  hPush: 'fly', iPush: 'fly', hPushS: 'fly', vPush: 'lat', vPushS: 'lat',
+  hPull: 'rear', hPull2: 'rear', vPull: 'pullover', vPull2: 'pullover',
+  squat: 'kneeExt', squat2: 'kneeExt', squatS: 'kneeExt', hinge: 'kneeFlex', rdl: 'kneeFlex', lunge: 'kneeExt',
+};
+const patternsOf = (slotKey) => SLOTS[slotKey]?.patterns || [];
+
+// A day built around the main lifts the lifter picked. Each picked lift takes the day's compound
+// slot for its own movement. The movement a main pick displaces (the bench, when an overhead press
+// leads an upper day) comes back as an accessory for the same muscles, not as another heavy lift.
+// With two picks, they are the day's compound lifts: its other compound slots become accessories
+// for their muscles, so everything still gets trained without stacking heavy lifts. An accessory
+// the day already has isn't doubled; it's kept (even a physique-only one) instead.
+export function buildAroundPicks(slots, mainPick, secondPick) {
+  if (!mainPick && !secondPick) return slots;
+  const out = slots.map((s) => [...s]);
+  const accessories = [];
+  const addAccessory = (compSlot, prio) => {
+    const acc = ACCESSORY_FOR[compSlot];
+    if (!acc) return;
+    const have = out.find(([s]) => s === acc) || accessories.find(([s]) => s === acc);
+    if (have) { have[2] = typeof have[2] === 'number' ? Math.min(have[2], prio) : prio; return; }
+    accessories.push([acc, 'iso', prio]);
+  };
+  const mainAt = out.findIndex(([, r]) => r === 'main');
+  // The main pick from another movement: the usual main movement becomes an accessory.
+  if (mainPick && mainAt >= 0 && !patternsOf(out[mainAt][0]).includes(mainPick.pattern)) addAccessory(out[mainAt][0], 1);
+  let secondSlotKept = false;
+  const kept = out.filter(([s, r], i) => {
+    if (r !== 'comp' || i === mainAt) return true;
+    if (mainPick && patternsOf(s).includes(mainPick.pattern)) return false; // the main lift covers this movement
+    if (secondPick && !secondSlotKept && patternsOf(s).includes(secondPick.pattern)) { secondSlotKept = true; return true; } // the second lift takes it
+    if (mainPick && secondPick) { addAccessory(s, 2); return false; } // two picks: they're the day's compounds
+    return true;
+  });
+  // New accessories go first among the accessories, so they survive trimming for time.
+  const firstIso = kept.findIndex(([, r]) => r === 'iso');
+  kept.splice(firstIso < 0 ? kept.length : firstIso, 0, ...accessories);
+  return kept;
+}
+
 export function generatePlan(db, p, rx, liftDays, cardioDays, splitId) {
   const own = !!(p.customWeek && Object.keys(p.customWeek).length);
   if (!own && !LAYOUT[liftDays]?.[splitId]) throw new Error('That split does not fit that many days.');
@@ -684,17 +756,7 @@ export function generatePlan(db, p, rx, liftDays, cardioDays, splitId) {
       slots = slots.filter(([s]) => s !== 'kneeFlex');
       slots.splice(Math.min(3, slots.length), 0, ['nordic', 'comp', 1]);
     }
-    // A chosen main lift from another movement (a row leading an upper day that usually opens with
-    // the bench): the slot that would have trained that movement gives way, and the day's usual
-    // main movement moves second, so the day keeps its balance.
-    const mainPick = db.exercises[p.mainLift?.[key]];
-    const mainAt = slots.findIndex(([, r]) => r === 'main');
-    if (mainPick && mainAt >= 0 && !(SLOTS[slots[mainAt][0]]?.patterns || []).includes(mainPick.pattern)) {
-      const moved = [slots[mainAt][0], 'comp', 1];
-      const same = slots.findIndex(([s, r], i) => i !== mainAt && r === 'comp' && (SLOTS[s]?.patterns || []).includes(mainPick.pattern));
-      if (same >= 0) slots.splice(same, 1);
-      slots.splice(slots.findIndex(([, r]) => r === 'main') + 1, 0, moved);
-    }
+    slots = buildAroundPicks(slots, db.exercises[p.mainLift?.[key]], db.exercises[p.secondLift?.[key]]);
     for (const [slotKey, role, prio] of slots) {
       if (slotKey === 'abs' || slotKey === 'core2') continue; // core is placed by core.js
       if (prio === 'p' && !rx.includePhysique) continue;
@@ -718,7 +780,7 @@ export function generatePlan(db, p, rx, liftDays, cardioDays, splitId) {
     plan[day] = { name, items };
   });
 
-  balanceVolume(db, plan, rx, p);
+  balanceVolume(db, plan, rx, p, coreSets(p, days.length));
   // A competition in the next two days: one set less on everything, so you arrive fresh.
   const acts = p.regulars || [];
   for (const [day, d] of Object.entries(plan)) if (nearCompetition(acts, day)) { d.light = true; for (const it of d.items) it.sets = Math.max(2, it.sets - 1); }
@@ -742,7 +804,9 @@ export function generatePlan(db, p, rx, liftDays, cardioDays, splitId) {
   }
   const busy = DAYS.filter((d) => acts.some((a) => (a.days || []).includes(d) && ACT_KINDS[a.kind]?.cardio));
   const dayModes = placeCardio(days, legDays, cardioDays, busy);
-  return { plan, dayModes, minutes, weekly: weeklySets(db, plan) };
+  const weekly = weeklySets(db, plan);
+  weekly.abs = (weekly.abs || 0) + coreSets(p, days.length); // core.js adds these after the plan is built
+  return { plan, dayModes, minutes, weekly };
 }
 
 export function muscleName(m) {

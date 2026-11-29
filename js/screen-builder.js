@@ -416,7 +416,7 @@ export function createBuilderScreens(A) {
     const vol = VOLUME_MUSCLES.map((m) => {
       const v = Math.round((out.weekly[m] || 0) * 2) / 2;
       const [lo, hi] = volumeTarget(rx, m);
-      const st = v < lo ? 'low' : v > hi * 1.2 ? 'high' : 'ok';
+      const st = v < lo - 1 ? 'low' : v > hi * 1.2 ? 'high' : 'ok'; // within a set of the range is on target
       return `<div class="vol-row"><span>${MUSCLES[m]}</span><span class="tnum">${v}</span><span class="muted tnum">${lo}–${hi}</span><span class="verdict ${st === 'ok' ? 'good' : 'ok'}">${st === 'ok' ? 'On target' : st === 'low' ? 'Low' : 'High'}</span></div>`;
     }).join('');
     const usedRefs = [...new Set(rx.why.flatMap((x) => x.refs).concat(['schoenfeld2016freq', 'pelland2026']))].sort((a, b) => refNum(a) - refNum(b));
