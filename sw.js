@@ -1,6 +1,6 @@
 // Offline support: cache the app shell, serve from cache first, refresh in the background.
 // Bump VERSION whenever you deploy changes so phones pick up the new files.
-const VERSION = 'lift-v95';
+const VERSION = 'lift-v96';
 const IMG_CACHE = 'lift-img-v1'; // exercise photos, cached as they're viewed
 const SHELL = [
   './',
@@ -59,7 +59,9 @@ const SHELL = [
   './js/equipment.js',
   './js/ui-streak.js',
   './js/exercise-steps.json',
-  './js/ui-kit.js',\n  './js/brand.js',
+  './js/ui-kit.js',
+  './js/ui-variety.js',
+  './js/brand.js',
   './js/import-apps.js',
   './js/import-fitbod.js',
   './js/bank-extra.js',

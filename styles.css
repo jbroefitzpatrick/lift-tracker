@@ -2042,3 +2042,24 @@ button.bld-cell { height: 36px; width: 100%; } .bld-cell.lift.on { background: v
 .build-choice .bld-plate circle:first-child { stroke: var(--ember); } .build-choice .bld-plate circle:last-child { fill: var(--ember); }
 .bld-lnote { display: flex; align-items: center; gap: 10px; padding: 0 6px 0 62px; min-height: 44px; border-top: 1px solid var(--line); background: var(--ember-soft); font-size: 0.875rem; }
 .bld-undo { min-height: 44px; padding: 0 12px; border: 0; background: none; color: var(--text); font-weight: 800; text-decoration: underline; text-underline-offset: 3px; }
+
+/* Variety: how often a lift changes, and the variations it switches between */
+.vary .segmented button { min-height: 44px; }
+.vary-note { margin: 10px 0 0; font-size: 0.875rem; line-height: 1.4; color: var(--muted); }
+.vary-sub { display: flex; justify-content: space-between; gap: 12px; margin: 18px 0 8px; font-size: 0.875rem; font-weight: 700; color: var(--text); }
+.vary-sub b { font-weight: 600; color: var(--muted); }
+.vary-sub + .segmented { margin-top: 0; }
+.vary-list { border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; }
+.vary-row { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 64px; padding: 8px 14px 8px 8px; border: 0; border-top: 1px solid var(--line); background: none; color: var(--text); text-align: left; }
+.vary-row:first-child { border-top: 0; }
+.vary-row:disabled { opacity: 1; }
+.vary-row.on { background: var(--ember-soft); }
+.vary-row .grow > b { display: block; font-size: 0.9375rem; font-weight: 650; line-height: 1.25; }
+.vary-row .pk-thumb { flex: none; width: 46px; height: 46px; border-radius: 8px; overflow: hidden; background: var(--surface-2); display: grid; place-items: center; }
+.vary-row .pk-thumb img { width: 100%; height: 100%; object-fit: cover; }
+.vary-row .pk-thumb svg { width: 34px; height: 34px; }
+.vary-box { flex: none; display: grid; place-items: center; width: 24px; height: 24px; border: 2px solid var(--line-strong); border-radius: 6px; }
+.vary-row.on .vary-box { border-color: var(--action); background: var(--action); color: var(--on-action); }
+.vary-row:disabled .vary-box { opacity: 0.5; }
+.vary-box .ic { width: 16px; height: 16px; stroke-width: 3; }
+.vary-more { display: block; width: 100%; min-height: 48px; border: 0; border-top: 1px solid var(--line); background: none; color: var(--text); font: inherit; font-size: 0.9375rem; font-weight: 700; }

@@ -65,6 +65,7 @@ import { createProgressScreens } from './screen-progress.js';
 import { createWorkoutScreens } from './screen-workout.js';
 import { createBuilderScreens, MAIN_GOALS, WHERE } from './screen-builder.js';
 import { seg } from './ui-kit.js';
+import { setVariety, varietyField, varietyOf } from './ui-variety.js';
 
 // ---------- Split modules: live access to app state ----------
 const A = {
@@ -105,6 +106,8 @@ const A = {
   get goals() { return goals; },
   get streak() { return streak; },
   get helpBtn() { return helpBtn; },
+  get pickThumb() { return pickThumb; },
+  get reapplyVariety() { return reapplyVariety; },
   get isDeloadFor() { return isDeloadFor; },
   get metricOf() { return metricOf; },
   get pain() { return pain; },
@@ -134,7 +137,7 @@ const A = {
   get ask() { return ask; },
 };
 const { openBuilder, screenBuilder, progressionList, helpBtn, quickBuild, builderActions, builderOnInput, builderChange } = createBuilderScreens(A);
-const { builderEntry, planViewTabs, subHeader, screenPlan, planWeek, planProgram, planDay, openPlanEdit, muscleChips, chosenMuscles, fillMeta, savePlanEdit } = createPlanScreens(A);
+const { builderEntry, planViewTabs, subHeader, screenPlan, planWeek, planProgram, planDay, openPlanEdit, muscleChips, chosenMuscles, fillMeta, savePlanEdit, peVarySet, peVaryFor } = createPlanScreens(A);
 const { dayTabs, rirTarget, plannedFor, plannedRaw, rank, todayItems, groupsOf, linkLabel, thumb, screenToday, targetMuscles, exerciseRow, exerciseFull, setsLeft, comingUp, fmtElapsed, workoutBar, openWhyWorkout, screenExercise, warmBlock, warmFor, defaultWarm, SET_TYPES, setHead, liftRows, condRows, relabel, openMuscleWork, STATUS, screenSummary, isLatestFor, recomputeSession, screenEditSession, readEditInputs, openBackfill } = createWorkoutScreens(A);
 const { openStrengthArea, ring, weekStats, weekStrip, weekStreak, bestStreak, calendarCard, weekRingsCard, KEY_SLOTS, liftStats, sparkSvg, pctText, keyLifts, keyTile, median, groupLifts, strengthPage, strengthGroupPage, latestBodyweight, exerciseHistory, screenHistory, progressPage, screenExerciseHistory, bwStats, screenBody } = createProgressScreens(A);
 
@@ -999,18 +1002,22 @@ function openReview() {
     ${r.bars.length ? `<h3 class="sheet-h">Sets per muscle ${helpBtn()}</h3><p class="help-text" hidden>Hard sets logged last week. Assisting muscles count half. The shaded band is your target range. ${refChips(['schoenfeld2017vol', 'pelland2026'])}</p><div class="vbars">${r.bars.map(bar).join('')}</div>` : ''}`);
 }
 
-// ---------- Switch it up: rotate a lift through close variations ----------
-// The same fields the plan editor uses (variants + rotate, or lock), edited from an exercise's sheet.
+// ---------- Variety: switch a lift between close variations ----------
+// The same control as the plan editor, saved as you tap.
+const reapplyVariety = () => applyVariety(db, db.settings.variety || 'low', focusFor(db, blockInfo(db).index) || []);
+let xvMore = ''; // the slot whose whole list of variations is open
 function varyField(it) {
-  const base = it.variants?.[0] || it.exerciseId;
-  const opts = similarExercises(db.exercises, base, 16).filter((x) => x.samePattern && isAvailable(db, x.ex)).slice(0, 8).map((x) => x.ex);
-  if (!opts.length) return '';
-  const sel = new Set(it.variants || [base]);
-  const mode = it.lock ? 'lock' : it.rotate || 'auto';
-  return `<div class="field"><span>Switch it up ${helpBtn()}</span><p class="help-text" hidden>Rotate this lift through close variations you pick, for example hammer curls one week and cross-body hammer curls the next. Each variation keeps its own weights and progress. Keep holds this exact exercise. Auto follows your variety setting.</p>
-    <div class="segmented small-seg" role="radiogroup" aria-label="How often to switch">${[['auto', 'Auto'], ['lock', 'Keep'], ['week', 'Weekly'], ['block', 'Each block'], ['workout', 'Each workout']].map(([v, l]) => `<button class="${mode === v ? 'on' : ''}" data-a="xv-rot" data-uid="${it.uid}" data-v="${v}" role="radio" aria-checked="${mode === v}">${l}</button>`).join('')}</div>
-    ${mode === 'lock' || mode === 'auto' ? '' : `<div class="chips wrap" aria-label="Variations">${[db.exercises[base], ...opts].map((e) => `<button class="chip ${sel.has(e.id) ? 'on' : ''}" data-a="xv-var" data-uid="${it.uid}" data-id="${e.id}" aria-pressed="${sel.has(e.id)}" ${e.id === base ? 'disabled' : ''}>${esc(e.name)}</button>`).join('')}</div>
-    <p class="muted small">${sel.size > 1 ? `Rotating ${sel.size} variations.` : 'Pick at least one more to rotate with.'}</p>`}</div>`;
+  return varietyField({ db, esc, helpBtn, thumb: pickThumb, act: 'xv', v: { ...varietyOf(it), more: xvMore === it.uid }, it, uid: it.uid });
+}
+function xvSet(uid, change) {
+  const it = db.plan[ui.day]?.items.find((x) => x.uid === uid);
+  if (!it) return;
+  const v = varietyOf(it);
+  Object.assign(v, change(v));
+  setVariety(it, v);
+  it.exerciseId = v.base;
+  if (v.mode === 'auto') reapplyVariety();
+  persist(); openExerciseSheet(uid); render();
 }
 
 // ---------- Undo for list edits (move, link, unlink, remove) ----------
@@ -2418,7 +2425,7 @@ const ctx = {
     items.unshift({ ...it, sets: 3, repMin: 4, repMax: 8, restSec: 180, manual: true });
     relabel(items, (x) => `g${groupNum(x.group)}`);
   },
-  reapplyVariety: () => applyVariety(db, db.settings.variety || 'low', focusFor(db, blockInfo(db).index) || []),
+  reapplyVariety: () => reapplyVariety(),
   fresh: () => freshness(currentFatigue(db)),
   openCardioOptions: (day) => openCardioAll(day),
   startTemplate: (id) => actions['tpl-start']({ id }),
@@ -3197,27 +3204,10 @@ const actions = {
   'ramp-end': (d) => { db.settings.rampEnd = +d.v; persist(); render(); },
   'ex-sheet': (d) => openExMenu(d.uid),
   'ex-details': (d) => openExerciseSheet(d.uid, d.focus),
-  'xv-rot': (d) => {
-    const it = db.plan[ui.day]?.items.find((x) => x.uid === d.uid);
-    if (!it) return;
-    const base = it.variants?.[0] || it.exerciseId;
-    if (d.v === 'lock') Object.assign(it, { lock: true, rotate: undefined, variants: undefined, autoVar: undefined, exerciseId: base });
-    else if (d.v === 'auto') Object.assign(it, { lock: undefined, rotate: undefined, variants: undefined, autoVar: undefined, exerciseId: base });
-    else Object.assign(it, { lock: undefined, autoVar: undefined, rotate: d.v, variants: it.variants?.length ? it.variants : [base], exerciseId: base });
-    persist(); openExerciseSheet(d.uid); render();
-  },
-  'xv-var': (d) => {
-    const it = db.plan[ui.day]?.items.find((x) => x.uid === d.uid);
-    if (!it) return;
-    const base = it.variants?.[0] || it.exerciseId;
-    const v = new Set(it.variants || [base]);
-    if (v.has(d.id)) v.delete(d.id); else v.add(d.id);
-    v.add(base);
-    it.variants = [base, ...[...v].filter((x) => x !== base)];
-    it.rotate ||= 'week';
-    persist(); openExerciseSheet(d.uid); render();
-    if (it.variants.length > 1) toast(`Rotating ${it.variants.map((x) => db.exercises[x].name).join(', ')}.`);
-  },
+  'xv-mode': (d) => xvSet(d.uid, () => ({ mode: d.v })),
+  'xv-every': (d) => xvSet(d.uid, () => ({ every: d.v })),
+  'xv-pick': (d) => xvSet(d.uid, (v) => ({ sel: v.sel.includes(d.id) ? v.sel.filter((x) => x !== d.id) : [...v.sel, d.id] })),
+  'xv-more': (d) => { xvMore = d.uid; openExerciseSheet(d.uid); },
   'ex-lock': (d) => {
     const it = db.plan[ui.day]?.items.find((i) => i.uid === d.uid);
     if (!it) return toast('This one isn\'t in your weekly plan.');
@@ -3769,8 +3759,10 @@ const actions = {
   },
 
   'pe-save': (d) => savePlanEdit(+d.i),
-  'pe-rot': (d, el) => el.parentElement.querySelectorAll('button').forEach((b) => b.classList.toggle('on', b === el)),
-  'pe-var': (d, el) => { el.classList.toggle('on'); el.setAttribute('aria-pressed', el.classList.contains('on')); },
+  'pev-mode': (d) => peVarySet(() => ({ mode: d.v })),
+  'pev-every': (d) => peVarySet(() => ({ every: d.v })),
+  'pev-pick': (d) => peVarySet((v) => ({ sel: v.sel.includes(d.id) ? v.sel.filter((x) => x !== d.id) : [...v.sel, d.id] })),
+  'pev-more': () => peVarySet(() => ({ more: true })),
   mus: (d, el) => { el.classList.toggle('on'); el.setAttribute('aria-pressed', el.classList.contains('on')); },
   theme: (d) => {
     // Picking a style shows it now (Auto off). A dark style picked is also the one Auto uses at night.
@@ -3907,7 +3899,7 @@ document.addEventListener('change', (e) => {
   if (a === 'set-exprog') { actions[a](el.dataset, el); return; }
   if (a === 'week-start') { db.settings.weekStart = el.value; setWeekStart(el.value); persist(); render(); toast(`Weeks now start on ${FULL_DAY[el.value]}.`); return; }
   if (a === 'pk-muscle') { picker.muscle = el.value; renderPickerList(); return; }
-  if (a === 'pe-ex') { $('#pe-new').hidden = el.value !== '__new'; fillMeta(el.value); return; }
+  if (a === 'pe-ex') { $('#pe-new').hidden = el.value !== '__new'; fillMeta(el.value); peVaryFor(el.value); return; }
   if (a === 'plan-name') { db.plan[ui.planDay].name = el.value.trim() || db.plan[ui.planDay].name; persist(); return; }
   if (a === 'def-inc') { const v = fromDisp(parseFloat(el.value)); if (v > 0) { db.settings.defaultIncrements[el.dataset.k] = v; persist(); } return; }
   if (el.type === 'checkbox' && actions[a]) actions[a](el.dataset, el);

@@ -12,8 +12,9 @@ import { blockInfo } from './blocks.js';
 import { actName, actsOn, regulars } from './activities.js';
 import { weekReview } from './review.js';
 import { fmtTarget } from './conditioning.js';
-import { CATEGORIES, METRICS, MUSCLES, PATTERNS, similarExercises } from './bank.js';
+import { CATEGORIES, METRICS, MUSCLES, PATTERNS } from './bank.js';
 import { ROW_ROTATION, TYPES } from './plan.js';
+import { setVariety, varietyField, varietyOf } from './ui-variety.js';
 import { fromDisp, toDisp, wUnit } from './units.js';
 
 export function createPlanScreens(A) {
@@ -155,7 +156,7 @@ export function createPlanScreens(A) {
         <div class="plan-list">
         ${items.map((it, i) => {
           const ex = A.db.exercises[it.exerciseId];
-          const rot = it.role === 'rowCompound' ? ' · rotates each block' : it.role === 'rowAccessory' ? ' · follows rotation' : it.variants?.length > 1 ? ` · rotates ${it.variants.length} variations each ${it.rotate === 'workout' ? 'workout' : 'block'}` : '';
+          const rot = it.role === 'rowCompound' ? ' · rotates each block' : it.role === 'rowAccessory' ? ' · follows rotation' : it.variants?.length > 1 ? ` · rotates ${it.variants.length} variations each ${['workout', 'week'].includes(it.rotate) ? it.rotate : 'block'}` : '';
           return `<div class="plan-row region-${ex ? A.regionOf(ex) : 'core'}" data-drag-item data-drag-list="plan" data-drag-id="${it.uid}">
             <button class="drag-handle" data-drag-handle aria-label="Reorder ${A.esc(ex?.name || '')} (arrow keys move it)">${A.GRIP}</button>
             <button class="plan-row-main" data-a="plan-edit" data-i="${i}" aria-label="Edit ${A.esc(ex?.name || it.exerciseId)}">
@@ -171,11 +172,40 @@ export function createPlanScreens(A) {
   `;
   }
 
+  // The variety choice while the editor is open. It's saved with the rest of the sheet.
+  let peVary = null;
+  let peVarySlot = null;
+  const peVaryHtml = () => (peVary ? varietyField({ db: A.db, esc: A.esc, helpBtn: A.helpBtn, thumb: A.pickThumb, act: 'pev', v: peVary, it: peVary.base === varietyOf(peVarySlot).base ? peVarySlot : null }) : '');
+  function peVaryDraw() {
+    const box = A.$('#pe-vary');
+    if (!box) return;
+    const was = document.activeElement?.closest?.('#pe-vary button')?.dataset;
+    const key = was && { a: was.a, v: was.v, id: was.id };
+    box.innerHTML = peVaryHtml();
+    if (key) [...box.querySelectorAll('button')].find((b) => b.dataset.a === key.a && b.dataset.v === key.v && b.dataset.id === key.id)?.focus({ preventScroll: true });
+  }
+  function peVarySet(change) {
+    if (!peVary) return;
+    Object.assign(peVary, change(peVary));
+    peVaryDraw();
+  }
+  // Another exercise picked in the editor: its own variations, so nothing carries over from the old one.
+  function peVaryFor(exId) {
+    const ex = A.db.exercises[exId];
+    const old = varietyOf(peVarySlot);
+    if (!ex || ex.category === 'conditioning' || (peVarySlot.role && exId === peVarySlot.exerciseId)) peVary = null;
+    else if (exId === peVarySlot.exerciseId) peVary = old;
+    else peVary = { base: exId, mode: old.mode === 'lock' ? 'lock' : 'auto', every: 'week', sel: [exId] };
+    peVaryDraw();
+  }
+
   function openPlanEdit(i) {
     const day = A.ui.planDay;
     const isNew = i === -1;
     const it = isNew ? { group: String(A.db.plan[day].items.length + 1), exerciseId: '', sets: 3, repMin: 8, repMax: 12, restSec: 90, note: '' } : A.db.plan[day].items[i];
     const ex = A.db.exercises[it.exerciseId] || { type: 'machine', increment: 5, substitute: '', notes: '', minRir: 0, rules: {} };
+    peVarySlot = it;
+    peVary = it.exerciseId && !it.role && ex.category !== 'conditioning' ? varietyOf(it) : null;
     const st = it.exerciseId ? getState(A.db, it.exerciseId) : { targetWeight: null };
     const byMuscle = {};
     for (const e of Object.values(A.db.exercises)) (byMuscle[e.primary[0] || '_other'] ||= []).push(e);
@@ -199,15 +229,7 @@ export function createPlanScreens(A) {
       </div>
       <p class="muted small">Measure and target are for conditioning: time, distance or calories per round. Lifts use reps and the rep range above.</p>
       <div class="field"><span>Note for this day</span><input id="pe-note" type="text" value="${A.esc(it.note || '')}"></div>
-      ${it.exerciseId && !it.role ? (() => {
-        const opts = similarExercises(A.db.exercises, it.exerciseId, 12).filter((x) => x.samePattern).slice(0, 8);
-        if (!opts.length) return '';
-        const sel = new Set(it.variants || [it.exerciseId]);
-        return `<div class="field"><span>Variety ${A.helpBtn()}</span><p class="help-text" hidden>Auto follows your variety setting. Keep uses this exact exercise every week. The others rotate through the variations you pick below, on that schedule.</p>
-          <div class="segmented small-seg" role="radiogroup" aria-label="Rotate">${[['auto', 'Auto'], ['lock', 'Keep'], ['week', 'Weekly'], ['block', 'Each block'], ['workout', 'Each workout']].map(([v, l]) => `<button class="${(it.lock ? 'lock' : it.variants && !it.autoVar ? it.rotate : 'auto') === v ? 'on' : ''}" data-a="pe-rot" data-v="${v}" role="radio">${l}</button>`).join('')}</div>
-          <div class="chips wrap" id="pe-variants" aria-label="Variations">${[A.db.exercises[it.exerciseId], ...opts.map((o) => o.ex)].map((e) => `<button class="chip ${sel.has(e.id) ? 'on' : ''}" data-a="pe-var" data-id="${e.id}" aria-pressed="${sel.has(e.id)}">${A.esc(e.name)}</button>`).join('')}</div>
-          <p class="muted small">Each variation keeps its own weights and progress.</p></div>`;
-      })() : ''}
+      <div id="pe-vary">${peVaryHtml()}</div>
       <h3 class="sect">Exercise settings <span class="muted small">(all days)</span></h3>
       <div class="grid2">
         <div class="field"><span>Type</span><select id="pe-type">${Object.entries(TYPES).map(([k, v]) => `<option value="${k}" ${k === ex.type ? 'selected' : ''}>${v}</option>`).join('')}</select></div>
@@ -215,10 +237,8 @@ export function createPlanScreens(A) {
         <div class="field"><span>Target weight</span><input id="pe-weight" type="text" inputmode="decimal" value="${st.targetWeight ?? ''}" placeholder="TBD"></div>
         <div class="field"><span>Reps in reserve needed to progress</span><input id="pe-rir" type="text" inputmode="numeric" value="${ex.minRir || 0}"></div>
       </div>
-      <div class="grid2">
-        <div class="field"><span>Category</span><select id="pe-cat">${Object.entries(CATEGORIES).map(([k, v]) => `<option value="${k}" ${k === (ex.category || 'accessory') ? 'selected' : ''}>${v}</option>`).join('')}</select></div>
-        <div class="field"><span>Movement</span><select id="pe-pattern"><option value="">—</option>${Object.entries(PATTERNS).map(([k, v]) => `<option value="${k}" ${k === ex.pattern ? 'selected' : ''}>${v}</option>`).join('')}</select></div>
-      </div>
+      <div class="field"><span>Category</span><select id="pe-cat">${Object.entries(CATEGORIES).map(([k, v]) => `<option value="${k}" ${k === (ex.category || 'accessory') ? 'selected' : ''}>${v}</option>`).join('')}</select></div>
+      <div class="field"><span>Movement</span><select id="pe-pattern"><option value="">—</option>${Object.entries(PATTERNS).map(([k, v]) => `<option value="${k}" ${k === ex.pattern ? 'selected' : ''}>${v}</option>`).join('')}</select></div>
       <div class="field"><span>Primary muscles</span><div class="chips wrap mus" id="pe-prim">${muscleChips(ex.primary)}</div></div>
       <div class="field"><span>Secondary muscles</span><div class="chips wrap mus" id="pe-sec">${muscleChips(ex.secondary)}</div></div>
       <div class="field"><span>Swap to when it hurts</span><input id="pe-sub" type="text" value="${A.esc(ex.substitute)}"></div>
@@ -293,6 +313,7 @@ export function createPlanScreens(A) {
     const intOr = (id, d) => { const v = parseInt(A.$(`#${id}`).value, 10); return Number.isFinite(v) ? v : d; };
     const repMin = Math.max(1, intOr('pe-min', 8));
     const repMax = Math.max(repMin, intOr('pe-max', 12));
+    let revary = false; // pick the app's own rotation again
     const slot = {
       group: A.$('#pe-group').value.trim() || String(items.length + 1),
       sets: Math.max(1, intOr('pe-sets', 3)),
@@ -300,13 +321,15 @@ export function createPlanScreens(A) {
       restSec: Math.max(0, intOr('pe-rest', 90)),
       note: A.$('#pe-note').value.trim(),
     };
-    // Rotation: chosen variations, in the order shown, starting with this exercise.
-    const rot = document.querySelector('[data-a="pe-rot"].on')?.dataset.v || '';
-    const vars = [...document.querySelectorAll('#pe-variants .chip.on')].map((b) => b.dataset.id);
+    // Variety. An Auto left as it was keeps the rotation the app picked, unless the exercise changed.
     const prevItem = i === -1 ? null : items[i];
-    if (rot === 'lock') Object.assign(slot, { lock: true, rotate: undefined, variants: undefined, autoVar: undefined });
-    else if (rot && rot !== 'auto' && vars.length > 1) Object.assign(slot, { lock: undefined, autoVar: undefined, rotate: rot, variants: vars.includes(exId) ? [exId, ...vars.filter((v) => v !== exId)] : vars });
-    else { slot.lock = undefined; if (!prevItem?.autoVar) { slot.rotate = undefined; slot.variants = undefined; } }
+    const changed = prevItem && exId !== prevItem.exerciseId;
+    if (peVary) {
+      // Switching between fewer than two lifts is the same as Auto.
+      const v = peVary.mode === 'rotate' && peVary.sel.length < 2 ? { ...peVary, mode: 'auto' } : peVary;
+      if (changed || v.mode !== 'auto' || !prevItem?.autoVar) setVariety(slot, v);
+      revary = v.mode === 'auto' && !!prevItem && (changed || varietyOf(prevItem).mode !== 'auto');
+    } else if (changed) setVariety(slot, { mode: 'auto' });
     const metric = A.$('#pe-metric')?.value || 'reps';
     if (metric !== 'reps' || ex.category === 'conditioning') {
       slot.metric = metric;
@@ -331,12 +354,13 @@ export function createPlanScreens(A) {
     const st = A.db.state[exId] || {};
     st.targetWeight = w;
     A.db.state[exId] = st;
+    if (revary) A.reapplyVariety();
     A.persist();
     A.closeSheet();
     A.render();
   }
 
-  return { builderEntry, planViewTabs, subHeader, screenPlan, planWeek, planProgram, planDay, openPlanEdit, muscleChips, chosenMuscles, fillMeta, savePlanEdit };
+  return { builderEntry, planViewTabs, subHeader, screenPlan, planWeek, planProgram, planDay, openPlanEdit, muscleChips, chosenMuscles, fillMeta, savePlanEdit, peVarySet, peVaryFor };
 }
 
 // A weekday in a future week as it will be: the plan, eased or changed by an event that week, and

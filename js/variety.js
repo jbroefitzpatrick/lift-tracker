@@ -23,6 +23,13 @@ export const VARIETY = {
   high: { name: 'High variety', desc: 'Accessories change every week and secondary compounds each block. Focus lifts stay.' },
 };
 
+// Close variations to offer for a lift: the same movement, with equipment at hand, plus any already picked.
+export function variationsFor(db, base, picked = [], n = 8) {
+  const close = similarExercises(db.exercises, base, 400).filter((x) => x.samePattern && isAvailable(db, x.ex)).slice(0, n).map((x) => x.ex);
+  for (const id of picked) if (id !== base && db.exercises[id] && !close.some((e) => e.id === id)) close.push(db.exercises[id]);
+  return close;
+}
+
 function candidates(db, item, taken, n, level) {
   const ex = db.exercises[item.exerciseId];
   return similarExercises(db.exercises, ex.id, 40)
