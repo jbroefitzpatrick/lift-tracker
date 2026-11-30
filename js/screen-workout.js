@@ -484,13 +484,13 @@ export function createWorkoutScreens(A) {
       ${A.ui.heroBig && img ? `<button class="station-big ex-hero big" data-a="hero-toggle" aria-label="Make photo smaller"><img src="${img}" alt="${A.esc(ex.name)}" referrerpolicy="no-referrer"></button>` : ''}
       <div class="station-head">
         ${A.ui.heroBig && img ? '<span></span>' : `<button class="station-pic ex-hero" data-a="hero-toggle" aria-label="Enlarge photo">${thumb(ex)}${familyDisc(ex, 26)}</button>`}
-        <div><h1>${A.esc(ex.name)}</h1>${muscleRow(ex)}
-          <div class="ex-tools">
-            <button class="tool-btn" data-a="ex-info" data-id="${ex.id}" aria-label="How-to">${icon('play')}<span>How-to</span></button>
-            ${A.db.exCues?.[ex.id]?.length && A.db.settings.showCues !== false ? '' : `<button class="tool-btn" data-a="cues-open" data-id="${ex.id}" aria-label="Cues">${icon('bolt')}<span>Cues</span></button>`}
-            ${A.db.exNotes?.[ex.id] ? '' : `<button class="tool-btn" data-a="ex-note" data-id="${ex.id}" aria-label="Note">${icon('note')}<span>Note</span></button>`}
-          </div></div>
+        <div><h1>${A.esc(ex.name)}</h1>${muscleRow(ex)}</div>
         <button class="station-more" data-a="ex-sheet" data-uid="${item.uid}" aria-label="More options">${icon('more')}</button>
+      </div>
+      <div class="ex-tools">
+        <button class="tool-btn" data-a="ex-info" data-id="${ex.id}" aria-label="How-to">${icon('play')}<span>How-to</span></button>
+        ${A.db.exCues?.[ex.id]?.length && A.db.settings.showCues !== false ? '' : `<button class="tool-btn" data-a="cues-open" data-id="${ex.id}" aria-label="Cues">${icon('bolt')}<span>Cues</span></button>`}
+        ${A.db.exNotes?.[ex.id] ? '' : `<button class="tool-btn" data-a="ex-note" data-id="${ex.id}" aria-label="Note">${icon('note')}<span>Note</span></button>`}
       </div>
       ${A.db.exCues?.[ex.id]?.length && A.db.settings.showCues !== false ? `<button class="my-cues" data-a="cues-open" data-id="${ex.id}" aria-label="Your cues. Tap to edit"><ul>${A.db.exCues[ex.id].map((c) => `<li>${A.esc(c)}</li>`).join('')}</ul></button>` : ''}
       ${A.db.exNotes?.[ex.id] ? `<button class="ex-note" data-a="ex-note" data-id="${ex.id}">${icon('note')}<span>${A.esc(A.db.exNotes[ex.id])}</span></button>` : ''}

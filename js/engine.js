@@ -163,6 +163,7 @@ export function getState(db, exId) {
     lastIncreaseDate: st.lastIncreaseDate || null,
     painDates: st.painDates || [],
     last: st.last || null,
+    ...(st.fb ? { fb: st.fb } : {}), // how the last check-ins went (records.js)
     status: st.status || null,
     message: st.message || '',
   };
@@ -285,10 +286,29 @@ export function deloadDose(db, item) {
   return { sets, load: d.style === 'load' ? 0.85 : d.style === 'both' ? 0.9 : 1 };
 }
 
+// Sets chosen to match an earlier day (saved.js), one per planned set. Null when there are none, or
+// when the slot now holds another exercise.
+export function exactSets(item) {
+  const x = item.exact;
+  if (!x?.sets?.length || x.id !== item.exerciseId) return null;
+  return Array.from({ length: item.sets }, (_, i) => x.sets[Math.min(i, x.sets.length - 1)]);
+}
+
 export function targetsFor(db, item, isDeload) {
   const st = getState(db, item.exerciseId);
   const scheme = schemeFor(db, item.exerciseId);
   const base = { scheme, total: null, stalled: false, painWarning: painWarning(st), st };
+  // Repeating an earlier day's weights: those sets as they were, whatever the plan would do.
+  const exact = exactSets(item);
+  if (exact) {
+    const setWeights = exact.map((x) => x.weight);
+    const known = setWeights.filter((w) => w != null);
+    return {
+      ...base, scheme: 'double', exact: true, weight: known.length ? Math.max(...known) : null, reps: exact[0].reps ?? item.repMin, sets: exact.length, rir: null,
+      setWeights, setReps: exact.map((x) => x.reps ?? item.repMin), setTypes: exact.map((x) => x.type), fixedLadder: new Set(setWeights).size > 1,
+      aim: item.exact.date ? `Your sets from ${parseDate(item.exact.date).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}` : 'Your sets from that day',
+    };
+  }
   // A max test or a peaking week replaces the usual progression.
   // A meet plan sets its lifts' weights week by week.
   const mo = maxOverride(db, item, isDeload) || meetOverride(db, item);
@@ -485,6 +505,16 @@ export function evaluate(db, entry, session) {
     return { result: { exerciseId: entry.exerciseId, name: ex.name, status: best ? 'tested' : 'skipped', message: best ? `Tested max: ${wt(best)}` : 'No attempts logged.' }, state: null };
   }
   if (scheme === 'peak') return { result: { exerciseId: entry.exerciseId, name: ex.name, status: 'peak', message: 'Peaking block: next week\'s weights are set by the block.' }, state: null };
+  // Repeating an earlier day's weights never lowers a target or moves a percentage cycle. At or above
+  // the target it counts like any workout.
+  if (entry.exact && !session.isDeload && !entry.pain) {
+    const did = entry.sets.filter((x) => x.done && x.reps > 0 && x.type !== 'd');
+    const own = schemeFor(db, entry.exerciseId);
+    if (did.length && st.targetWeight != null && (!['double', 'linear'].includes(own) || Math.max(...did.map((x) => x.weight)) < st.targetWeight)) {
+      const message = `Repeated an earlier day. Your target stays at ${wt(st.targetWeight)}.`;
+      return { result: { exerciseId: entry.exerciseId, name: ex.name, prevWeight: st.targetWeight, status: 'held', message }, state: { ...st, status: 'held', message, last: lastOf(session, did) } };
+    }
+  }
   if (CYCLES[scheme] && !session.isDeload && !entry.pain) {
     const r = evaluateCycle(db, scheme, entry, session, ex, st);
     if (r) return r;

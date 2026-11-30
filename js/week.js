@@ -280,6 +280,32 @@ export function splitDay(db, day) {
   return true;
 }
 
+// A plan slot changed (after: null when removed) while this week has its own version of the day: make
+// the same change there, so today follows the plan. Parts already changed by hand just for this week
+// stay, unless force.
+export function syncWeekItem(db, before, after, { force = false } = {}) {
+  if (!before || db.week?.start !== mondayOf(todayStr())) return;
+  const was = new Set([before.exerciseId, ...(before.variants || [])]);
+  const mine = (x) => x.uid === before.uid || x.uid === `${before.uid}-w`;
+  const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+  for (const o of Object.values(db.week.days || {})) {
+    const lists = ['items', 'base', 'later'].filter((k) => Array.isArray(o[k]));
+    const hits = lists.flatMap((k) => o[k].filter(mine));
+    if (!hits.length || !(force || before.role || hits.some((x) => was.has(x.exerciseId)))) continue;
+    if (!after) { for (const k of lists) o[k] = o[k].filter((x) => !mine(x)); continue; }
+    for (const x of hits) {
+      const swapped = !same(before.exerciseId, after.exerciseId);
+      if (swapped) { for (const k of ['warm', 'exact']) delete x[k]; if (/^In place of /.test(x.note || '')) delete x.note; }
+      if (swapped || !same(before.variants, after.variants)) x.exerciseId = after.exerciseId;
+      for (const k of ['variants', 'rotate', 'autoVar', 'lock', 'role', 'manual']) { if (after[k] === undefined) delete x[k]; else x[k] = Array.isArray(after[k]) ? [...after[k]] : after[k]; }
+      for (const k of ['sets', 'repMin', 'repMax', 'restSec', 'note', 'metric', 'target']) {
+        if (same(before[k], after[k]) || !same(x[k], before[k])) continue;
+        if (after[k] === undefined) delete x[k]; else x[k] = after[k];
+      }
+    }
+  }
+}
+
 export function clearWeek(db) { db.week = null; }
 
 // ---------- A day that doesn't work, or a missed day ----------

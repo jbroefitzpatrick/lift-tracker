@@ -10,7 +10,7 @@ import { blockInfo, focusFor, liftProgress, checkinDue, planCompounds, adherence
 import { TEMPLATES, TEMPLATE_KINDS, templateItems, fmtTarget, METRIC_FIELDS, condScore, condHistory } from './conditioning.js';
 import { METRICS, MUSCLES, CATEGORIES, PATTERNS, similarExercises, similarity } from './bank.js';
 import { rankOf } from './exercise-rank.js';
-import { DELOAD_ACCESSORIES, DELOAD_STYLES, deloadDose, deloadOf, deloadText, seedFromHistory, DAY_NAMES, dayKeyOf, weekInfo, resolveDay, targetsFor, getState, evaluate, groupNum, e1rm, dayPlan, weekOverride, PROGRESSIONS, recommendScheme, schemeFor } from './engine.js';
+import { DELOAD_ACCESSORIES, DELOAD_STYLES, deloadDose, deloadOf, exactSets, deloadText, seedFromHistory, DAY_NAMES, dayKeyOf, weekInfo, resolveDay, targetsFor, getState, evaluate, groupNum, e1rm, dayPlan, weekOverride, PROGRESSIONS, recommendScheme, schemeFor } from './engine.js';
 import { weekPeek, createPlanScreens } from './screen-plan.js';
 import { TYPES, ROW_ROTATION } from './plan.js';
 import { lineChart } from './chart.js';
@@ -35,7 +35,7 @@ import { goalProgress, goalHit, getGoal } from './big-goal.js';
 import { recordCheck, liftMax, setMax } from './estimate.js';
 import { onFinish as tuneOnFinish, unsent as tuneUnsent } from './tuning.js';
 import { createPeople } from './ui-people.js';
-import { moveDay, copyDayTo, catchUpDay, laggingMuscles, maxDayTo, liftTemplates, adjustDay } from './week.js';
+import { moveDay, copyDayTo, catchUpDay, laggingMuscles, maxDayTo, liftTemplates, adjustDay, syncWeekItem } from './week.js';
 import { estimatedMax, testPlan, PEAKS, peakLength, peakWeek, startPeak, peakTestDate, TEST_REST, MAX_AIM } from './maxes.js';
 import { PROGRAMS, QUICKSTARTS, programPlan } from './programs.js';
 import { scheduleRest, cancelRest } from './push.js';
@@ -65,6 +65,8 @@ import { createProgressScreens } from './screen-progress.js';
 import { createWorkoutScreens } from './screen-workout.js';
 import { createBuilderScreens, MAIN_GOALS, WHERE } from './screen-builder.js';
 import { seg } from './ui-kit.js';
+import { sessionToItems } from './saved.js';
+import { createSaved } from './ui-saved.js';
 import { setVariety, varietyField, varietyOf } from './ui-variety.js';
 
 // ---------- Split modules: live access to app state ----------
@@ -107,12 +109,17 @@ const A = {
   get streak() { return streak; },
   get helpBtn() { return helpBtn; },
   get pickThumb() { return pickThumb; },
+  syncWeekItem: (before, after) => syncWeekItem(db, before, after),
+  get ask() { return ask; },
+  get openPicker() { return openPicker; },
+  get sessionName() { return sessionName; },
   get reapplyVariety() { return reapplyVariety; },
   get isDeloadFor() { return isDeloadFor; },
   get metricOf() { return metricOf; },
   get pain() { return pain; },
   get refChips() { return refChips; },
   get reviewCard() { return reviewCard; },
+  get planNews() { return planNews; },
   get saveBlockedBanner() { return saveBlockedBanner; },
   get screenHistory() { return screenHistory; },
   get sessionFor() { return sessionFor; },
@@ -423,17 +430,23 @@ const DEFAULT_TARGET = { time: 30, reps: 10, distance: 200, cal: 10 };
 // The planned target, unless it was set for a different measure.
 const targetOf = (item, metric) => (item.metric === metric || (!item.metric && metric === (db.exercises[item.exerciseId]?.metric || 'reps')) ? item.target : null) ?? DEFAULT_TARGET[metric];
 
+// One round to repeat from an earlier day: the fields its measure uses.
+const condSet = (x, metric) => Object.fromEntries(METRIC_FIELDS[metric].map(([k]) => [k, x[k] ?? null]));
+// The planned sets of a target that sets each one, at weights this gym can load (an earlier day's as they were).
+const ladderSets = (t, ex, gym) => t.setWeights.map((w, i) => ({ ...newSet(t.exact ? w : roundToGym(ex, w, gym), t.setReps[i]), ...(t.setTypes?.[i] ? { type: t.setTypes[i] } : {}) }));
 function makeEntry(item, isDeload) {
   const metric = metricOf(item);
   if (metric !== 'reps' || db.exercises[item.exerciseId]?.category === 'conditioning') {
     // Conditioning: sets are rounds measured in time, distance, calories or reps.
-    const n = isDeload ? deloadDose(db, item).sets : item.sets;
+    const exact = exactSets(item);
+    const n = exact ? exact.length : isDeload ? deloadDose(db, item).sets : item.sets;
     const key = METRIC_FIELDS[metric][0][0];
     const target = targetOf(item, metric);
     return {
+      ...(isDeload ? { planSets: item.sets } : {}),
       uid: item.uid, exerciseId: item.exerciseId, group: item.group, repMin: item.repMin, repMax: item.repMax,
       restSec: item.restSec, metric, target, phase: item.phase, dropSet: false, pain: false, painFree: false,
-      sets: Array.from({ length: n }, () => ({ [key]: target ?? null, rir: null, done: false, pain: false })),
+      sets: Array.from({ length: n }, (_, i) => ({ ...(exact ? condSet(exact[i], metric) : { [key]: target ?? null }), rir: null, done: false, pain: false })),
     };
   }
   const t = targetsFor(db, item, isDeload);
@@ -451,12 +464,14 @@ function makeEntry(item, isDeload) {
     ...(t.maxTest ? { maxTest: true, warm: t.warm.map((w) => ({ ...w, done: false })) } : {}),
     ...(t.ratios ? { ratios: t.ratios } : {}),
     ...(t.fixedLadder ? { fixedLadder: true } : {}),
+    ...(t.exact ? { exact: true } : {}),
+    ...(isDeload ? { planSets: item.sets } : {}),
     dropSet: false,
     pain: false,
     painFree: false,
     // Percentage cycles, top sets and pyramids plan each set's weight; the other schemes repeat one weight.
     sets: t.setWeights
-      ? t.setWeights.map((w, i) => newSet(roundToGym(db.exercises[item.exerciseId], w, activeGym(db)), t.setReps[i]))
+      ? ladderSets(t, db.exercises[item.exerciseId], activeGym(db))
       : Array.from({ length: t.sets }, () => newSet(weight, t.reps)),
   };
 }
@@ -718,6 +733,7 @@ function finishWorkout() {
         dropSet: e.dropSet || undefined, pain: e.pain || undefined, painFree: e.painFree || undefined,
         excluded: e.pain || (s.isDeload && !e.maxTest) || undefined, sets, metric: e.metric || undefined, target: e.target ?? undefined, rpe: e.rpe ?? undefined,
         feedback: e.feedback || undefined, joint: e.joint || undefined, note: e.note || undefined, maxTest: e.maxTest || undefined,
+        exact: e.exact || undefined, planSets: e.planSets || undefined,
       });
     }
   }
@@ -732,7 +748,9 @@ function finishWorkout() {
   if (o?.from) saved.templates = o.from;
   // Split day: the second half becomes the day's workout.
   if (o?.later?.length) { o.items = o.later; delete o.later; o.name = `${o.name} (part 2)`; }
+  const planBefore = JSON.stringify(db.plan[s.day] || null);
   saved.adjustments = applyCheckins(db, saved, weeklyCapReached);
+  if (JSON.stringify(db.plan[s.day] || null) !== planBefore) db.settings.planNews = [...new Set([...(db.settings.planNews || []), s.day])];
   // Conditioning work counts toward the week's cardio minutes.
   const isCond = (e) => db.exercises[e.exerciseId]?.category === 'conditioning';
   const light = (e) => ['mobility', 'prehab'].includes(db.exercises[e.exerciseId]?.pattern);
@@ -980,6 +998,15 @@ function reviewCard() {
   return `<div class="slim-banner review-card"><button class="grow banner-main" data-a="rv-open"><span class="dot" aria-hidden="true"></span><b>Last week</b> · ${n ? `${n} suggestion${n === 1 ? '' : 's'}` : `${r.lifts ?? r.sessions} of ${r.planned || r.sessions} workouts`}</button><button class="icon-btn subtle" data-a="rv-dismiss" aria-label="Dismiss">${icon('x')}</button></div>`;
 }
 
+// The dot on the Plan tab: last week's review hasn't been opened, or the app changed a plan day (after a
+// check-in) that hasn't been looked at since (settings.planNews).
+const planNews = () => (db.settings.planNews || []).filter((d) => db.plan[d]);
+const planDot = () => (planNews().length ? 'Your plan changed' : reviewCard() ? 'Last week\'s review is ready' : '');
+function seePlanDay(day) {
+  if (!db.settings.planNews?.includes(day)) return;
+  db.settings.planNews = db.settings.planNews.filter((d) => d !== day); persist();
+}
+
 function openReview() {
   const r = weekReview(db);
   ui.rv = r;
@@ -1012,11 +1039,13 @@ function varyField(it) {
 function xvSet(uid, change) {
   const it = db.plan[ui.day]?.items.find((x) => x.uid === uid);
   if (!it) return;
+  const before = JSON.parse(JSON.stringify(it));
   const v = varietyOf(it);
   Object.assign(v, change(v));
   setVariety(it, v);
   it.exerciseId = v.base;
   if (v.mode === 'auto') reapplyVariety();
+  syncWeekItem(db, before, it);
   persist(); openExerciseSheet(uid); render();
 }
 
@@ -1189,9 +1218,10 @@ function cardModel(item, session, isDeload) {
   const metric = metricOf(item);
   if (metric !== 'reps' || ex.category === 'conditioning') {
     const entry = session?.entries[item.uid];
-    const n = entry ? entry.sets.length : isDeload ? deloadDose(db, item).sets : item.sets;
+    const exact = exactSets(item);
+    const n = entry ? entry.sets.length : exact ? exact.length : isDeload ? deloadDose(db, item).sets : item.sets;
     const key = METRIC_FIELDS[metric][0][0];
-    const sets = entry ? entry.sets : Array.from({ length: n }, () => ({ [key]: item.target ?? null, done: false }));
+    const sets = entry ? entry.sets : Array.from({ length: n }, (_, i) => ({ ...(exact ? condSet(exact[i], metric) : { [key]: item.target ?? null }), done: false }));
     const notices = isAvailable(db, ex) ? [] : [['warn', `Not available at ${gym.name}. Swap it.`]];
     const pn = painNotice(ex, entry);
     if (pn) notices.push(pn);
@@ -1200,10 +1230,10 @@ function cardModel(item, session, isDeload) {
   // A lift switched to a max test mid-workout keeps that label, whatever the plan says.
   const t0 = targetsFor(db, item, isDeload);
   const t = entry0MaxTest(session, item) ? { ...t0, aim: MAX_AIM, rir: null } : t0;
-  const target = t.weight == null ? null : roundToGym(ex, t.weight, gym);
+  const target = t.weight == null ? null : t.exact ? t.weight : roundToGym(ex, t.weight, gym);
   const entry = session?.entries[item.uid];
   if (entry) t.sets = entry.sets.length;
-  const sets = entry ? entry.sets : t.setWeights ? t.setWeights.map((w, i) => newSet(roundToGym(ex, w, gym), t.setReps[i])) : Array.from({ length: t.sets }, () => newSet(target, t.reps));
+  const sets = entry ? entry.sets : t.setWeights ? ladderSets(t, ex, gym) : Array.from({ length: t.sets }, () => newSet(target, t.reps));
   const notices = [];
   if (!isAvailable(db, ex)) notices.push(['warn', db.exPrefs[ex.id] === 'never' ? 'Marked "never suggest". Swap it.' : `Not available at ${gym.name}. Swap it.`]);
   if (entry?.pain) notices.push(['bad', `Stopped for pain${ex.substitute ? ` · try ${ex.substitute}` : ''}`]);
@@ -1469,14 +1499,6 @@ function openAddWorkout(day) {
     </div>`);
 }
 
-// Saved workouts, newest used first: start one as today's workout.
-function openSaved() {
-  const list = [...(db.savedWorkouts || [])].sort((a, b) => (b.used || b.created) - (a.used || a.created));
-  openSheet(`<h2>Saved workouts</h2>
-    ${list.length ? `<div class="list-group">${list.map((w) => `<div class="list-row"><button class="grow saved-go" data-a="saved-use" data-id="${w.id}"><b>${esc(w.name)}</b><span class="pick-sub">${w.items.length} exercises · ${esc(w.items.slice(0, 3).map((i) => db.exercises[i.exerciseId]?.name).filter(Boolean).join(', '))}</span></button><button class="icon-btn" data-a="saved-del" data-id="${w.id}" aria-label="Delete ${esc(w.name)}">${icon('trash')}</button></div>`).join('')}</div>` : '<p class="muted small">None yet. Open a past workout and choose Save to my workouts.</p>'}
-    <p class="muted small">Starting one makes it today's workout for this week. Weights come from your own history.</p>`);
-}
-
 // ---------- Max testing ----------
 // Lifts worth testing: loaded compounds with a recent estimate, the big four first, then the rest
 // by how often they're trained.
@@ -1553,19 +1575,6 @@ function openDoubleUp(day) {
 }
 
 // A finished workout as plan items (lifts and conditioning; warm-up sets not counted).
-function sessionToItems(s, prefix) {
-  return s.entries.map((e, i) => {
-    const ex = db.exercises[e.exerciseId];
-    const work = e.sets.filter((x) => x.type !== 'w').length || e.sets.length || 3;
-    const planned = Object.values(db.plan).flatMap((p) => p.items).find((x) => x.uid === e.uid);
-    return {
-      uid: `${prefix}${i + 1}`, exerciseId: e.exerciseId, group: e.group || String(i + 1), sets: work,
-      repMin: e.repMin ?? planned?.repMin ?? 8, repMax: e.repMax ?? planned?.repMax ?? 12,
-      restSec: planned?.restSec ?? (ex?.category === 'compound' ? 120 : 90),
-      ...(e.metric ? { metric: e.metric, target: e.target } : {}), manual: true,
-    };
-  }).filter((it) => db.exercises[it.exerciseId]);
-}
 const sessionName = (s) => (s.freestyle ? 'Workout' : db.plan[s.day]?.name || 'Workout');
 function openSaveToPlan(id) {
   const s = db.sessions.find((x) => x.id === id);
@@ -1889,9 +1898,9 @@ const num = (id) => {
 // ---------- Exercise bank picker ----------
 
 const picker = { mode: null, uid: null, currentId: null, scope: 'today', q: '', cat: 'all', muscle: 'all' };
-const PICKER_TITLES = { 'es-add': 'Add exercise', swap: 'Swap exercise', 'plan-swap': 'Swap in plan', add: 'Add exercise', browse: 'Exercise library', 'session-add': 'Add to today', 'today-add': 'Add exercise' };
+const PICKER_TITLES = { 'saved-add': 'Add exercise', 'saved-swap': 'Swap exercise', 'es-add': 'Add exercise', swap: 'Swap exercise', 'plan-swap': 'Swap in plan', add: 'Add exercise', browse: 'Exercise library', 'session-add': 'Add to today', 'today-add': 'Add exercise' };
 
-const MULTI = ['session-add', 'today-add', 'add', 'es-add'];
+const MULTI = ['session-add', 'today-add', 'add', 'es-add', 'saved-add'];
 function pickerBar() {
   const bar = $('#pk-bar');
   if (!bar) return;
@@ -2047,18 +2056,25 @@ function renderPickerList() {
 }
 
 function planItemFor(day, uid) {
-  return db.plan[day]?.items.find((i) => i.uid === uid);
+  // A workout moved to another day this week still belongs to its own day in the plan.
+  const id = String(uid).replace(/-w$/, '');
+  for (const p of [db.plan[day], ...Object.values(db.plan)]) { const it = p?.items?.find((i) => i.uid === uid || i.uid === id); if (it) return it; }
+  return undefined;
 }
 
-// Point a plan slot at a different exercise. A rotating slot stops rotating.
-function swapInPlan(day, uid, newId) {
+// Point a plan slot at a different exercise, this week's version of the day included. A rotating slot
+// stops rotating. force: the swap was made from the day itself.
+function swapInPlan(day, uid, newId, force = false) {
   const baseUid = db.activeSession?.entries[uid]?.parentUid || uid;
   const it = planItemFor(day, baseUid);
-  if (!it) return;
-  delete it.role;
+  if (!it) return false;
+  const before = JSON.parse(JSON.stringify(it));
+  for (const k of ['role', 'variants', 'rotate', 'autoVar']) delete it[k];
   it.exerciseId = newId;
   it.manual = true; // chosen by hand: kept when the plan is rebuilt
+  syncWeekItem(db, before, it, { force });
   persist();
+  return true;
 }
 
 // Swap within today's workout. If sets were already logged, those stay with the original
@@ -2076,7 +2092,7 @@ function swapInSession(uid, newId) {
   const logged = entry.sets.some((x) => x.done || x.pain);
   if (!logged) {
     const fresh = makeEntry(item, session.isDeload);
-    Object.assign(entry, { exerciseId: newId, sets: fresh.sets, metric: fresh.metric, target: fresh.target, dropSet: false, painFree: false });
+    Object.assign(entry, { exerciseId: newId, exact: fresh.exact, fixedLadder: fresh.fixedLadder, sets: fresh.sets, metric: fresh.metric, target: fresh.target, dropSet: false, painFree: false });
   } else {
     entry.sets = entry.sets.filter((x) => x.done || x.pain);
     const newUid = `${baseUid}-x${Date.now()}`;
@@ -2456,6 +2472,7 @@ const exEditor = createExerciseEditor(ctx);
 const planTools = createPlanTools(ctx);
 const health = createHealth(ctx);
 const goals = createGoals(ctx);
+const saved = createSaved(A);
 const streak = createStreak(ctx);
 const eventUi = createEvent(ctx);
 const tour = createTour(ctx);
@@ -2580,7 +2597,7 @@ function render() {
   const active = { exercise: 'today', summary: ui.summaryFresh ? 'today' : 'progress', builder: 'plan', 'edit-session': 'progress', history: 'progress', body: 'progress', settings: ui.prevTab === 'history' || ui.prevTab === 'body' ? 'progress' : ui.prevTab }[ui.tab] || ui.tab;
   $('#tabs').innerHTML = visibleTabs().map(([k, label, icon]) => `
     <button class="tab ${k === active ? 'on' : ''}" data-a="tab" data-tab="${k}" aria-current="${k === active ? 'page' : 'false'}">
-      <svg viewBox="0 0 24 24" aria-hidden="true">${icon}</svg><span>${label}</span>${k === 'plan' && reviewCard() ? '<span class="tab-dot" aria-label="New: last week\'s review"></span>' : ''}${k === 'people' && people.pendingCount() ? `<span class="tab-badge" aria-label="${people.pendingCount()} new">${people.pendingCount()}</span>` : ''}
+      <svg viewBox="0 0 24 24" aria-hidden="true">${icon}</svg><span>${label}</span>${k === 'plan' && planDot() ? `<span class="tab-dot" role="img" aria-label="${planDot()}"></span>` : ''}${k === 'people' && people.pendingCount() ? `<span class="tab-badge" aria-label="${people.pendingCount()} new">${people.pendingCount()}</span>` : ''}
     </button>`).join('');
   renderRest();
 }
@@ -2589,6 +2606,7 @@ function render() {
 
 const actions = {
   ...builderActions,
+  ...saved.actions,
   tab: (d) => { ui.chartEx = null; ui.chartFrom = null; ui.infoFrom = null; if (d.tab === 'today') ui.peek = false; if (!$('#sheet').hidden) closeSheet(); ui.summaryFresh = false; ui.selecting = false; ui.tab = d.tab === 'progress' ? 'history' : d.tab; if (d.tab === 'progress') { ui.progSub = null; ui.historyEx = null; } if (d.tab === 'plan') ui.planView = 'week'; if (d.tab === 'today') ui.summaryId = null; if (d.tab === 'history') ui.historyEx = null; if (d.tab === 'people') { if (ui.people) { ui.people.client = null; ui.people.edit = null; ui.people.profile = null; } people.refresh(); } window.scrollTo(0, 0); render(); },
   day: (d) => { ui.day = d.day; ui.tab = 'today'; ui.showCardio = false; ui.selecting = false; render(); },
   'open-set': (d) => { if (notStarted()) return toast('Start the workout to change this.', { label: 'Start', a: 'start-workout' }); openSetSheet(d.uid, +d.i); },
@@ -2847,8 +2865,8 @@ const actions = {
   'progress-back': () => { if (ui.tab === 'body') ui.tab = 'history'; ui.progSub = ui.progSub?.startsWith('strength-') ? 'strength' : null; window.scrollTo(0, 0); render(); },
   'ask-yes': () => answerAsk(true),
   'ask-no': () => answerAsk(false),
-  'goto-plan-day': (d) => { closeSheet(); ui.tab = 'plan'; ui.planDay = d.day; ui.planView = 'day'; window.scrollTo(0, 0); render(); },
-  'plan-open-day': (d) => { ui.planDay = d.day; ui.planView = 'day'; window.scrollTo(0, 0); render(); },
+  'goto-plan-day': (d) => { closeSheet(); seePlanDay(d.day); ui.tab = 'plan'; ui.planDay = d.day; ui.planView = 'day'; window.scrollTo(0, 0); render(); },
+  'plan-open-day': (d) => { seePlanDay(d.day); ui.planDay = d.day; ui.planView = 'day'; window.scrollTo(0, 0); render(); },
   'wk-ahead': (d) => { ui.weekAhead = Math.max(0, Math.min(8, (ui.weekAhead || 0) + +d.v)); render(); },
   'wk-peek': (d) => { openSheet(weekPeek(A, d.day, +d.off)); },
   'plan-back': () => { ui.planView = 'week'; window.scrollTo(0, 0); render(); },
@@ -3051,7 +3069,7 @@ const actions = {
     openMuscleWork(ui.volSel);
   },
   'vol-add-today': (d) => { addToSession(d.id); closeSheet(); render(); toast(`Added ${db.exercises[d.id].name} to today's workout.`); },
-  'rv-open': () => openReview(),
+  'rv-open': () => { openReview(); render(); },
   'rv-dismiss': () => { db.settings.reviewSeen = lastWeekStart(); persist(); render(); },
   'rv-apply': (d) => {
     const x = ui.rv?.items[+d.i];
@@ -3117,6 +3135,7 @@ const actions = {
     db.sessions = db.sessions.filter((x) => x.id !== id);
     db.cardio = (db.cardio || []).filter((c) => c.id !== `c${finishedAt}`);
     const a = reopen.active;
+    seePlanDay(a.day); // the plan goes back to how it was
     a.pausedMs = (a.pausedMs || 0) + (Date.now() - finishedAt); // time away doesn't count as workout time
     db.activeSession = a;
     delete db.lastFinish;
@@ -3501,64 +3520,20 @@ const actions = {
   },
   'ex-note-save': (d) => { const v = ($('#ex-note-text')?.value || '').trim(); db.exNotes ||= {}; if (v) db.exNotes[d.id] = v.slice(0, 300); else delete db.exNotes[d.id]; persist(); closeSheet(); render(); },
   'ex-note-clear': (d) => { delete db.exNotes?.[d.id]; persist(); closeSheet(); render(); },
-  // Do a past workout again today (this week only; the plan stays as it is).
-  'repeat-session': async (d) => {
-    const s = db.sessions.find((x) => x.id === d.id);
-    if (!s) return;
-    const today = dayKeyOf(todayStr());
-    if (db.activeSession) return toast('Finish or discard the current workout first.');
-    const planned = dayPlan(db, today)?.items?.some((i) => db.exercises[i.exerciseId]?.category !== 'conditioning');
-    if (planned && !sessionFor(today) && !(await ask(`Replace today's workout with ${sessionName(s)}? This week only.`, 'Replace'))) return;
-    const items = sessionToItems(s, `${today}-r`);
-    if (!db.week || db.week.start !== mondayOf(todayStr())) db.week = { start: mondayOf(todayStr()), avail: {}, days: {} };
-    db.week.days[today] = { name: sessionName(s), mode: 'lift', from: [], base: items.map((x) => ({ ...x })), items };
-    persist(); ui.summaryFresh = false; ui.tab = 'today'; ui.day = today; window.scrollTo(0, 0); render();
-    closeSheet(); toast(`${sessionName(s)} is today.`);
-  },
   'save-session-plan': (d) => openSaveToPlan(d.id),
-  // Saved workouts: any past workout kept by name, to start again on any day.
-  'save-session-saved': (d) => {
-    const s = db.sessions.find((x) => x.id === d.id);
-    if (!s) return;
-    const items = sessionToItems(s, 'sv-').filter((i) => db.exercises[i.exerciseId]);
-    if (!items.length) return toast('Nothing to save in that workout.');
-    const base = sessionName(s) === 'Workout' ? `Workout, ${fmtDate(s.date).replace(/^w+,s*/, '')}` : sessionName(s);
-    const names = new Set((db.savedWorkouts || []).map((w) => w.name));
-    let name = base; for (let n = 2; names.has(name); n++) name = `${base} ${n}`;
-    (db.savedWorkouts ||= []).push({ id: `sw${Date.now().toString(36)}`, name, items, created: Date.now() });
-    persist(); closeSheet(); toast(`Saved as ${name}.`);
-  },
-  'saved-open': () => openSaved(),
   // Plan day editor: one set fewer on a suggested accessory, to fit the session length.
   'plan-trim': (d) => {
     const it = db.plan[ui.planDay]?.items?.[+d.i];
     if (!it || it.sets <= 1) return;
-    it.sets -= 1; persist(); render(); toast(`${db.exercises[it.exerciseId]?.name || 'Exercise'}: ${it.sets} sets.`);
-  },
-  'saved-use': async (d) => {
-    const w = (db.savedWorkouts || []).find((x) => x.id === d.id);
-    if (!w) return;
-    const today = dayKeyOf(todayStr());
-    if (db.activeSession) return toast('Finish or discard the current workout first.');
-    const planned = dayPlan(db, today)?.items?.some((i) => db.exercises[i.exerciseId]?.category !== 'conditioning');
-    if (planned && !sessionFor(today) && !(await ask(`Replace today's workout with ${w.name}? This week only.`, 'Replace'))) return;
-    const items = w.items.filter((i) => db.exercises[i.exerciseId]).map((i, k) => ({ ...i, uid: `${today}-s${k + 1}` }));
-    if (!db.week || db.week.start !== mondayOf(todayStr())) db.week = { start: mondayOf(todayStr()), avail: {}, days: {} };
-    db.week.days[today] = { name: w.name, mode: 'lift', from: [], base: items.map((x) => ({ ...x })), items };
-    w.used = Date.now();
-    persist(); closeSheet(); ui.tab = 'today'; ui.day = today; window.scrollTo(0, 0); render(); toast(`${w.name} is today.`);
-  },
-  'saved-del': async (d) => {
-    const w = (db.savedWorkouts || []).find((x) => x.id === d.id);
-    if (!w || !(await ask(`Delete ${w.name} from your saved workouts?`, 'Delete', true))) return;
-    db.savedWorkouts = db.savedWorkouts.filter((x) => x.id !== d.id); persist(); openSaved();
+    const before = { ...it };
+    it.sets -= 1; syncWeekItem(db, before, it); persist(); render(); toast(`${db.exercises[it.exerciseId]?.name || 'Exercise'}: ${it.sets} sets.`);
   },
   'save-session-plan-go': async (d) => {
     const s = db.sessions.find((x) => x.id === d.id);
     if (!s) return;
     if (db.plan[d.day] && !(await ask(`Replace ${db.plan[d.day].name} on ${FULL_DAY[d.day]}s?`, 'Replace'))) return;
     safetySnapshot(db, 'Before saving a workout to the plan');
-    db.plan[d.day] = { name: sessionName(s) === 'Workout' ? `${FULL_DAY[d.day]} workout` : sessionName(s), items: sessionToItems(s, `${d.day}-`) };
+    db.plan[d.day] = { name: sessionName(s) === 'Workout' ? `${FULL_DAY[d.day]} workout` : sessionName(s), items: sessionToItems(db, s, `${d.day}-`, { logged: false }) };
     db.settings.dayModes = { ...(db.settings.dayModes || {}), [d.day]: 'lift' };
     persist(); closeSheet(); render(); toast(`Saved as your ${FULL_DAY[d.day]} workout.`);
   },
@@ -3634,7 +3609,7 @@ const actions = {
   'bw-range': (d) => { ui.bwRange = +d.v; render(); },
   'bw-all': () => { ui.bwAll = !ui.bwAll; render(); },
   'bw-del': (d) => { db.bodyweight = db.bodyweight.filter((b) => b.date !== d.date); persist(); render(); },
-  'plan-day': (d) => { ui.planDay = d.day; render(); },
+  'plan-day': (d) => { seePlanDay(d.day); ui.planDay = d.day; render(); },
   'plan-up': (d) => {
     if (!$('#sheet').hidden) closeSheet();
     const it = db.plan[ui.planDay].items; const i = +d.i;
@@ -3650,7 +3625,8 @@ const actions = {
     const it = db.plan[ui.planDay].items;
     const ex = db.exercises[it[+d.i].exerciseId];
     if (!(await ask(`Remove ${ex?.name} from ${DAY_NAMES[ui.planDay]}? Its history is kept.`, 'Remove', true))) return;
-    it.splice(+d.i, 1); persist(); render();
+    const [gone] = it.splice(+d.i, 1);
+    syncWeekItem(db, gone, null); persist(); render();
   },
   'plan-edit': (d) => openPlanEdit(+d.i),
   'plan-link-next': (d) => {
@@ -3683,6 +3659,7 @@ const actions = {
   'pk-add-sel': () => {
     const ids = [...picker.sel];
     if (!ids.length) return;
+    if (picker.mode === 'saved-add') return saved.add(ids);
     const day = ui.day;
     const started = !!sessionFor(day);
     if (picker.mode === 'add') { for (const id of ids) addPlanItemQuiet(id); closeSheet(); render(); }
@@ -3728,6 +3705,7 @@ const actions = {
   pick: async (d) => {
     const ex = db.exercises[d.id];
     if (MULTI.includes(picker.mode)) { picker.sel = [d.id]; return actions['pk-add-sel'](); }
+    if (picker.mode === 'saved-swap') return saved.swap(d.id);
     if (picker.mode === 'es-add') {
       const sx = db.sessions.find((x) => x.id === ui.editId);
       const st = getState(db, d.id);
@@ -3747,15 +3725,15 @@ const actions = {
     }
     // From today's workout
     const entry = sessionFor(ui.day)?.entries[picker.uid];
-    if (picker.scope === 'plan') swapInPlan(ui.day, picker.uid, d.id);
-    if (picker.scope === 'today' && notStarted()) {
+    const inPlan = picker.scope === 'plan' && swapInPlan(ui.day, picker.uid, d.id, true);
+    if (!inPlan && notStarted()) {
       const drill = (it) => { it.exerciseId = d.id; const m = ex.metric === 'time' ? 'time' : 'reps'; if (m !== it.metric) { it.metric = m; it.target = m === 'time' ? 30 : 10; it.repMin = it.repMax = m === 'reps' ? it.target : 1; } };
       if (!draftEdit(ui.day, picker.uid, extraPhase(picker.uid) ? drill : (it) => { it.exerciseId = d.id; delete it.role; delete it.variants; it.manual = true; })) return;
       closeSheet(); render(); return toast(`Swapped to ${ex.name} for this ${FULL_DAY[ui.day]}.`);
     }
     if (picker.scope === 'today' || sessionFor(ui.day)) swapInSession(picker.uid, d.id);
     closeSheet(); render();
-    toast(`Swapped to ${ex.name}.`);
+    toast(inPlan ? `Swapped to ${ex.name} in your plan.` : `Swapped to ${ex.name}.`);
   },
 
   'pe-save': (d) => savePlanEdit(+d.i),
@@ -3900,6 +3878,7 @@ document.addEventListener('change', (e) => {
   if (a === 'week-start') { db.settings.weekStart = el.value; setWeekStart(el.value); persist(); render(); toast(`Weeks now start on ${FULL_DAY[el.value]}.`); return; }
   if (a === 'pk-muscle') { picker.muscle = el.value; renderPickerList(); return; }
   if (a === 'pe-ex') { $('#pe-new').hidden = el.value !== '__new'; fillMeta(el.value); peVaryFor(el.value); return; }
+  if (a === 'sw-name') { saved.rename(el.dataset.id, el.value); return; }
   if (a === 'plan-name') { db.plan[ui.planDay].name = el.value.trim() || db.plan[ui.planDay].name; persist(); return; }
   if (a === 'def-inc') { const v = fromDisp(parseFloat(el.value)); if (v > 0) { db.settings.defaultIncrements[el.dataset.k] = v; persist(); } return; }
   if (el.type === 'checkbox' && actions[a]) actions[a](el.dataset, el);

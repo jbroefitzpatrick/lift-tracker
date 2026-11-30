@@ -7,6 +7,7 @@ import { DAY_KEYS, RECOVERY_GROUPS, resolveDay, weekOverride, groupOf } from './
 import { todayStr, mondayOf, addDays, weekOrder } from './store.js';
 import { estimateMinutes } from './builder.js';
 import { weekShapes, composeWeek, adjustDay, splitDay, liftTemplates, doneTemplates, missedTemplates, todayKey, dayIndex, shiftWeek, moveDay, skipDay, planSpread, previewSpread } from './week.js';
+import { applyMakeUp, logOff, makeUpChoices, missedLastWeek } from './makeup.js';
 import { dueChecks, record, notReady, learnSlowRecovery, RATINGS, groupSets } from './recovery.js';
 import { TEMPLATES, buildFinisher, condHistory, condTarget, fmtTarget } from './conditioning.js';
 import { liftLoads } from './fatigue.js';
@@ -107,6 +108,27 @@ export function createTrain(ctx) {
       <p class="muted small">Changes this week only. Reset it any time in Plan.</p>`);
   }
 
+  // Last week's most recent missed lift: do it today, on a free day, or not at all.
+  function openLastMissed() {
+    const db = ctx.db;
+    const t = missedLastWeek(db);
+    if (!t) return ctx.closeSheet();
+    const c = makeUpChoices(db, t);
+    const name = esc(t.name);
+    const row = (how, title, sub, to = '') => `<button class="list-row" data-a="makeup" data-v="${how}"${to ? ` data-to="${to}"` : ''}><span class="grow"><b>${title}</b>${how === c.best ? '<span class="tag pick">Suggested</span>' : ''}<span class="pick-sub">${sub}</span></span>${icon('right', 'chev')}</button>`;
+    const moved = c.shift?.moves.map((m) => `${esc(m.name)} ${SHORT[m.to]}`).join(', ');
+    ctx.openSheet(`<h2>Missed ${FULL[t.day]}'s ${name}</h2>
+      <p class="muted small">From last week. ${c.trained ? 'You trained most of these muscles in the last two days, so skipping it is fine.' : `It takes about ${estimateMinutes(t.items)} min. It doesn't replace this week's ${name}.`}</p>
+      <div class="list-group menu">
+        ${c.canToday && !c.todayLift ? row('today', 'Do it today', 'The rest of the week stays as planned') : ''}
+        ${c.shift ? row('shift', 'Do it today and move the week back a day', `Then ${moved || 'nothing else moves'}${c.shift.dropped ? `. ${esc(c.shift.dropped)} drops off this week` : ''}`) : ''}
+        ${c.canToday && c.todayLift ? row('replace', `Do it instead of ${esc(c.todayLift)}`, c.overlap ? 'They train similar muscles' : `${esc(c.todayLift)} is skipped this week`) : ''}
+        ${c.free.length ? `<div class="makeup-free"><b>Add it on a free day</b>${c.best === 'free' ? '<span class="tag pick">Suggested</span>' : ''}<div class="chips wrap">${c.free.map((d) => `<button class="chip" data-a="makeup" data-v="free" data-to="${d}" aria-label="${FULL[d]}">${SHORT[d]}</button>`).join('')}</div></div>` : ''}
+        ${row('skip', 'Skip it', 'Carry on with the plan')}
+      </div>
+      <p class="muted small">Changes this week only. Reset it any time in Plan. Weekly sets matter more than which day they're on. ${ctx.refChips(['schoenfeld2019freq', 'grgic2018freq'])}</p>`);
+  }
+
   // A day this week that won't work: move it, spread its exercises over the other days, or skip it.
   function openDayOff(day) {
     const db = ctx.db;
@@ -127,7 +149,7 @@ export function createTrain(ctx) {
       </div>
       ${sp ? `<p class="muted small">Each exercise goes where it fits best: a day that already trains those muscles, not one with the same kind of big lift, and within the day's time. Weekly sets matter more than which day they're on. ${ctx.refChips(['schoenfeld2016freq'])}</p>` : ''}`);
   }
-  const done = (msg) => { ctx.persist(); ctx.closeSheet(); ctx.render(); ctx.toast(`${msg} Reset in Plan to undo.`); };
+  const done = (msg) => { logOff(ctx.db); ctx.persist(); ctx.closeSheet(); ctx.render(); ctx.toast(`${msg} Reset in Plan to undo.`); };
 
   function refreshPlanner() { const el = $('#wk-body'); if (el) el.innerHTML = plannerBody(); }
 
@@ -143,6 +165,8 @@ export function createTrain(ctx) {
       const what = missed.length === 1 ? `${FULL[missed[0].day]}'s ${esc(missed[0].name)}` : `${missed.length} workouts`;
       return `<div class="slim-banner review-card"><button class="grow banner-main" data-a="missed-open"><span class="dot" aria-hidden="true"></span><span><b>Missed ${what}</b> · catch up</span></button><button class="icon-btn subtle" data-a="wk-dismiss" aria-label="Dismiss">${icon('x')}</button></div>`;
     }
+    const lastMissed = db.activeSession ? null : missedLastWeek(db);
+    if (lastMissed) return `<div class="slim-banner review-card"><button class="grow banner-main" data-a="makeup-open"><span class="dot" aria-hidden="true"></span><span><b>Missed ${FULL[lastMissed.day]}'s ${esc(lastMissed.name)}</b> last week</span></button><button class="icon-btn subtle" data-a="wk-dismiss" aria-label="Dismiss">${icon('x')}</button></div>`;
     if (!planned && dayIndex(todayKey()) <= 1 && liftTemplates(db).length) {
       const left = 7 - dayIndex(todayKey());
       return `<div class="notice-card week-prompt"><div class="row between"><b>How many days can you train this week?</b><button class="icon-btn subtle" data-a="wk-dismiss" aria-label="Dismiss">${icon('x')}</button></div>
@@ -336,6 +360,16 @@ export function createTrain(ctx) {
 
   const actions = {
     'missed-open': () => openMissed(),
+    'makeup-open': () => openLastMissed(),
+    makeup: (d) => {
+      const t = missedLastWeek(ctx.db);
+      if (!t) return ctx.closeSheet();
+      if (ctx.db.activeSession) return ctx.toast('Finish or discard the current workout first.');
+      const msg = applyMakeUp(ctx.db, t, d.v, d.to || null);
+      if (d.v !== 'skip' && d.v !== 'free') ctx.ui.day = todayKey();
+      if (d.v !== 'skip') return done(msg);
+      ctx.persist(); ctx.closeSheet(); ctx.render(); ctx.toast(msg);
+    },
     'wk-shift': () => {
       const r = shiftWeek(ctx.db);
       if (!r) return;
@@ -357,10 +391,11 @@ export function createTrain(ctx) {
       const { week, summary } = composeWeek(db, st.avail, undefined, { shape: st.shape });
       db.week = week;
       db.settings.weekPromptDismissed = `${week.start}:${todayStr()}`;
+      logOff(db);
       ctx.persist(); ctx.closeSheet(); ctx.render();
       ctx.toast(summary[0] || 'This week is set.');
     },
-    'wk-reset': () => { ctx.db.week = null; ctx.persist(); ctx.closeSheet(); ctx.render(); ctx.toast('Back to your normal plan.'); },
+    'wk-reset': () => { ctx.db.week = null; delete ctx.db.settings.madeUp; logOff(ctx.db); ctx.persist(); ctx.closeSheet(); ctx.render(); ctx.toast('Back to your normal plan.'); },
     'wk-dismiss': () => { ctx.db.settings.weekPromptDismissed = `${mondayOf(todayStr())}:${todayStr()}`; ctx.persist(); ctx.render(); },
     'adj-open': (d) => openAdjust(d.day || ctx.ui.day),
     'adj-min': (d) => { st.adjust.minutes = +d.v; document.querySelectorAll('[data-a="adj-min"]').forEach((b) => b.classList.toggle('on', b.dataset.v === d.v)); },

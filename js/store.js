@@ -19,7 +19,7 @@ import { markFamiliar } from './exercise-rank.js';
 import { CARDIO } from './cardio-bank.js';
 
 const KEY = 'lift.db';
-export const SCHEMA_VERSION = 6;
+export const SCHEMA_VERSION = 7;
 
 // ---------- Dates ----------
 
@@ -129,6 +129,7 @@ export function freshDb() {
     profile: null, // plan builder answers + prescription summary
     regulars: [], // regular activities outside the app: { id, kind, name, days, effort, minutes } (activities.js)
     about: null, // quick-start answers: { age, sex, exp, weightLb }, for starting weights
+    savedWorkouts: [], // past workouts kept by name, to start again (saved.js)
     previousPlan: null, // last plan replaced by the builder, for undo
   };
 }
@@ -174,6 +175,13 @@ const MIGRATIONS = {
   },
   // v6: training blocks (focus lifts, check-ins) and more training settings; defaults fill in below.
   5: (db) => { db.blocks = db.blocks || { focus: {}, reviews: {} }; db.schemaVersion = 6; return db; },
+  // v7: saved workouts can keep that day's sets (older ones have none) and a date. Default names lose the weekday.
+  6: (db) => {
+    db.savedWorkouts = db.savedWorkouts || [];
+    for (const w of db.savedWorkouts) if (w?.name) w.name = w.name.replace(/^Workout, \p{L}+\.?, /u, 'Workout, ');
+    db.schemaVersion = 7;
+    return db;
+  },
 };
 
 export function migrate(db) {

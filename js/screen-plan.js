@@ -82,6 +82,7 @@ export function createPlanScreens(A) {
     const ahead = A.ui.weekAhead || 0;
     const today = dayKeyOf(todayStr());
     const adjusted = A.db.week?.start === mondayOf(todayStr());
+    const news = A.planNews();
     const rows = weekOrder().map((d) => {
       const mode = dayMode(A.db, d);
       const p = dayPlan(A.db, d);
@@ -94,7 +95,7 @@ export function createPlanScreens(A) {
       const note = weekOverride(A.db, d)?.note;
       const sub = lift && acts ? `${p.items.length} exercises, plus ${acts.toLowerCase()}` : lift ? `${p.items.length} exercises · ~${estimateMinutes(p.items)} min${mode === 'both' ? ` + ${evText ? evText.toLowerCase() : 'cardio'}` : ''}${moved}` : moved ? moved.slice(3) : note ? A.esc(note) : '';
       const off = lift && A.train.canTakeOff(d) ? `data-swipe="day-off" data-swipe-label="Can't make it"` : '';
-      return `<button class="list-row week-row ${d === today ? 'is-today' : ''}" data-a="plan-open-day" data-day="${d}" ${off}><span class="wd">${DAY_NAMES[d]}</span><span class="grow"><b>${name}</b>${sub ? `<span class="pick-sub">${sub}</span>` : ''}</span>${icon('right', 'chev')}</button>`;
+      return `<button class="list-row week-row ${d === today ? 'is-today' : ''}" data-a="plan-open-day" data-day="${d}" ${off}><span class="wd">${DAY_NAMES[d]}</span><span class="grow"><b>${name}</b>${news.includes(d) ? '<span class="new-dot" role="img" aria-label="Changed"></span>' : ''}${sub ? `<span class="pick-sub">${sub}</span>` : ''}</span>${icon('right', 'chev')}</button>`;
     }).join('');
     const b = blockInfo(A.db);
     const rv = weekReview(A.db);
@@ -109,7 +110,7 @@ export function createPlanScreens(A) {
       <h2 class="group-title">Program</h2>
       <div class="list-group">
         <button class="list-row" data-a="plan-view" data-v="program"><span class="grow"><b>Block ${b.index} · week ${b.weekInBlock} of ${b.n}</b><span class="pick-sub">Focus lifts, deloads, progression</span></span>${icon('right', 'chev')}</button>
-        <button class="list-row" data-a="rv-open"><span class="grow"><b>Last week</b><span class="pick-sub">${rv.sessions ? (nSug ? (nSug > 3 ? `Top 3 of ${nSug} suggestions` : `${nSug} suggestion${nSug === 1 ? '' : 's'}`) : 'Nothing to change') : 'No workouts logged'}</span></span>${icon('right', 'chev')}</button>
+        <button class="list-row" data-a="rv-open"><span class="grow"><b>Last week</b>${A.reviewCard() ? '<span class="new-dot" role="img" aria-label="New"></span>' : ''}<span class="pick-sub">${rv.sessions ? (nSug ? (nSug > 3 ? `Top 3 of ${nSug} suggestions` : `${nSug} suggestion${nSug === 1 ? '' : 's'}`) : 'Nothing to change') : 'No workouts logged'}</span></span>${icon('right', 'chev')}</button>
         <button class="list-row" data-a="plan-view" data-v="year"><span class="grow"><b>Goals and year</b><span class="pick-sub">Race or meet, training phases</span></span>${icon('right', 'chev')}</button>
         <button class="list-row" data-a="plan-change"><span class="grow"><b>Change plan</b><span class="pick-sub">Rebuild from goals or start a known program</span></span>${icon('right', 'chev')}</button>
       </div>`;
@@ -313,6 +314,7 @@ export function createPlanScreens(A) {
     const intOr = (id, d) => { const v = parseInt(A.$(`#${id}`).value, 10); return Number.isFinite(v) ? v : d; };
     const repMin = Math.max(1, intOr('pe-min', 8));
     const repMax = Math.max(repMin, intOr('pe-max', 12));
+    const before = i === -1 ? null : JSON.parse(JSON.stringify(items[i]));
     let revary = false; // pick the app's own rotation again
     const slot = {
       group: A.$('#pe-group').value.trim() || String(items.length + 1),
@@ -355,6 +357,7 @@ export function createPlanScreens(A) {
     st.targetWeight = w;
     A.db.state[exId] = st;
     if (revary) A.reapplyVariety();
+    if (before) A.syncWeekItem(before, items[i]);
     A.persist();
     A.closeSheet();
     A.render();
