@@ -135,6 +135,44 @@ export const WARM_DRILLS = () => [...DRILLS.mobilize, ...DRILLS.prime];
 export function warmupItems(db, day, liftItems) {
   const kept = stored(db, day, 'warmup');
   if (kept) return kept;
+  const fresh = freshWarmup(db, day, liftItems);
+  const before = db.dayExtras?.[dateOf(day)]?.warmKeep;
+  return build(db, day, before && stillFits(db, before, fresh, liftItems) ? before : fresh, 'warmup');
+}
+
+// A lift swapped before the workout shouldn't change a warm-up that still suits the day: every drill
+// is available, the day's main muscles are warmed up as well as a new one would, and nothing in it is
+// for muscles the day no longer trains (one at most).
+const isRehab = (r) => /^Rehab/.test(r[4] || '');
+function stillFits(db, rows, fresh, liftItems) {
+  const drills = rows.filter((r) => r[0] !== 'warmup-cardio');
+  if (!drills.every(([id]) => db.exercises[id] && isAvailable(db, db.exercises[id]) && db.exPrefs?.[id] !== 'never')) return false;
+  const rehab = (list) => list.filter(isRehab).map((r) => r[0]).join();
+  if (rehab(rows) !== rehab(fresh)) return false;
+  const cover = (list, m) => list.reduce((a, [id]) => { const e = db.exercises[id]; return a + (e.primary.includes(m) ? 1 : e.secondary.includes(m) ? 0.4 : 0); }, 0);
+  if (focusMuscles(liftItems).slice(0, 3).some((m) => cover(rows, m) < Math.min(1, cover(fresh, m)))) return false;
+  const trained = new Set(liftItems.flatMap((i) => [...(i.ex?.primary || []), ...(i.ex?.secondary || [])]));
+  return drills.filter((r) => !isRehab(r) && !db.exercises[r[0]].primary.some((m) => trained.has(m))).length <= 1;
+}
+
+// Make a change to the plan and keep this week's warm-ups that still fit it. liftsOf: a day's lifts.
+export function keepWarmups(db, liftsOf, change) {
+  const days = DAY_KEYS.filter((d) => dateOf(d) >= todayStr() && dayExtras(db, d).warm && !extraStored(db, d, 'warmup'));
+  const rows = (d) => { const l = liftsOf(d); return l.length ? warmupItems(db, d, l).map((i) => [i.exerciseId, i.sets, i.metric, i.target, i.note]) : null; };
+  const ids = (list) => list.map((r) => r[0]).join();
+  const before = new Map(days.map((d) => [d, rows(d)]));
+  const out = change();
+  for (const [d, was] of before) {
+    const now = was && !extraStored(db, d, 'warmup') && rows(d);
+    if (!now || ids(now) === ids(was)) continue;
+    db.dayExtras ||= {};
+    const date = dateOf(d);
+    db.dayExtras[date] = { ...(db.dayExtras[date] || {}), warmKeep: was };
+  }
+  return out;
+}
+
+function freshWarmup(db, day, liftItems) {
   const date = dateOf(day);
   const rand = rng(`${date}:${day}:${db.dayExtras?.[date]?.warmSeed || 0}`);
   const focus = focusMuscles(liftItems);
@@ -144,8 +182,9 @@ export function warmupItems(db, day, liftItems) {
   const rows = [['warmup-cardio', 1, 'time', 180, 'Raise: bike, rower or brisk walk, easy pace']];
   // PT drills for logged pain (not sharp pain), most relevant to today's muscles first.
   const trained = new Set(liftItems.flatMap((i) => [...(i.ex?.primary || []), ...(i.ex?.secondary || [])]));
-  const pains = activePain(db).filter((r) => r.level < 3)
-    .sort((a, b) => (JOINTS[b.area]?.muscles || [b.area]).some((m) => trained.has(m)) - (JOINTS[a.area]?.muscles || [a.area]).some((m) => trained.has(m)));
+  // Only for a sore area that today's lifts load: knee drills on a leg day, not on a push day.
+  const loads = (r) => (JOINTS[r.area]?.muscles || [r.area]).some((m) => trained.has(m));
+  const pains = activePain(db).filter((r) => r.level < 3 && loads(r));
   const rehab = [];
   for (const r of pains) {
     const set = PREHAB[AREA_SET[r.area]];
@@ -159,7 +198,8 @@ export function warmupItems(db, day, liftItems) {
   for (const id of rehab.map((r) => r[0])) for (const m of focus) covered.set(m, covered.get(m) + covers(id, m));
   const limit = { mobilize: 3, prime: 3 };
   const pick = (kind, need) => {
-    const pool = DRILLS[kind].filter((id) => ok(id) && !chosen.mobilize.includes(id) && !chosen.prime.includes(id) && !rehab.some((r) => r[0] === id));
+    // Every drill warms up something today's lifts use.
+    const pool = DRILLS[kind].filter((id) => ok(id) && db.exercises[id].primary.some((m) => trained.has(m)) && !chosen.mobilize.includes(id) && !chosen.prime.includes(id) && !rehab.some((r) => r[0] === id));
     const score = (id) => (need ? covers(id, need) * 3 : 0) + focus.reduce((acc, m) => acc + (covered.get(m) < 1 ? covers(id, m) : covers(id, m) * 0.2), 0)
       - (recent.get(id) || 0) * 0.8 + (db.exPrefs?.[id] === 'prefer' ? 0.6 : 0) - (db.exPrefs?.[id] === 'avoid' ? 2 : 0);
     const ranked = pool.map((id) => ({ id, sc: score(id) })).filter((x) => x.sc > 0 && (!need || covers(x.id, need) > 0)).sort((p, q) => q.sc - p.sc);
@@ -190,7 +230,7 @@ export function warmupItems(db, day, liftItems) {
       kind === 'prime' ? 'Prime: light, stop well short of tired' : 'Mobilize: smooth, through the full range'];
   };
   rows.push(...chosen.mobilize.map((id) => target(id, 'mobilize')), ...rehab, ...chosen.prime.map((id) => target(id, 'prime')));
-  return build(db, day, rows.slice(0, 8), 'warmup');
+  return rows.filter(([id]) => db.exercises[id]).slice(0, 8);
 }
 
 // Which focus muscles a warm-up covers (for the "why" line).
@@ -199,7 +239,7 @@ export function warmupFocus(liftItems) { return focusMuscles(liftItems); }
 export function shuffleWarmup(db, day) {
   db.dayExtras ||= {};
   const date = dateOf(day);
-  const { warmList, coolList, ...rest } = db.dayExtras[date] || {};
+  const { warmList, coolList, warmKeep, ...rest } = db.dayExtras[date] || {};
   db.dayExtras[date] = { ...rest, warmSeed: (rest.warmSeed || 0) + 1 };
 }
 

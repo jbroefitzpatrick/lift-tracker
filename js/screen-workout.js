@@ -11,10 +11,10 @@ import { EX_INFO } from './exercise-info.js';
 import { bodyPair, muscleIcon, MUSCLE_NAMES } from './body.js';
 import { PHASE_TYPES, activePhase } from './year.js';
 import { icon } from './icons.js';
-import { estimateMinutes, volumeTarget } from './builder.js';
+import { estimateMinutes, volumeTarget, WARMUP_ALLOWANCE } from './builder.js';
 import { activeGym, isAvailable, plateText, roundToGym, warmupSets } from './gym.js';
 import { GROUPS, groupById, groupFreshness, groupOfMuscle, weeklySets as setsByPart } from './groups.js';
-import { METRIC_FIELDS, fmtTarget } from './conditioning.js';
+import { fieldsFor, fmtTarget } from './conditioning.js';
 import { VARIETY } from './variety.js';
 import { CATEGORIES, METRICS, MUSCLES, sideNote, loadNote } from './bank.js';
 import { fromDisp, toDisp, wUnit } from './units.js';
@@ -219,7 +219,10 @@ export function createWorkoutScreens(A) {
     const allCond = items.length > 0 && items.every((i) => A.db.exercises[i.exerciseId]?.category === 'conditioning');
     const total = counts.reduce((a, c) => a + c.total, 0);
     const done = counts.reduce((a, c) => a + c.done, 0);
-    const est = estimateMinutes(items.map((i, k) => ({ group: i.group, sets: counts[k].total || i.sets, restSec: i.restSec, metric: i.metric, target: i.target, paceSec: i.paceSec })));
+    // The estimate already allows a few minutes to warm up; a warm-up routine takes the place of that.
+    const warmIdx = items.map((i, k) => (i.phase === 'warmup' ? k : -1)).filter((k) => k >= 0);
+    const est = estimateMinutes(items.map((i, k) => ({ group: i.group, sets: counts[k].total || i.sets, restSec: i.restSec, metric: i.metric, target: i.target, paceSec: i.paceSec })).filter((_, k) => !warmIdx.includes(k)))
+      + (warmIdx.length ? warmupMinutes(warmIdx.map((k) => items[k])) - WARMUP_ALLOWANCE : 0);
     const left = Math.max(0, Math.round(est * (1 - (total ? done / total : 0))));
     if (items.length) {
       html += session
@@ -234,7 +237,7 @@ export function createWorkoutScreens(A) {
     const selecting = !!A.ui.selecting;
     const sel = A.ui.selected || new Set();
     html += `<div class="list-head">
-      <h2>${items.length} exercise${items.length === 1 ? '' : 's'}</h2>
+      <h2>${items.filter((i) => !i.phase).length} exercise${items.filter((i) => !i.phase).length === 1 ? '' : 's'}</h2>
       <div class="row">
         ${items.length > 1 ? `<button class="link-btn" data-a="select-mode">${selecting ? 'Done' : 'Arrange'}</button>` : ''}
         <button class="icon-btn accent" data-a="today-add" aria-label="Add exercise">${icon('plus')}</button>
@@ -366,7 +369,7 @@ export function createWorkoutScreens(A) {
     const ex = item.ex;
     const { t, entry, sets, notices, conditioning, metric } = A.cardModel(item, session, isDeload);
     const ended = entry?.pain;
-    const fields = conditioning ? METRIC_FIELDS[metric] : null;
+    const fields = conditioning ? fieldsFor(ex, metric) : null;
     const doneN = sets.filter((s) => s.done).length;
     return `<section class="ex-full ${doneN === sets.length && entry ? 'is-done' : ''}" aria-label="${A.esc(ex.name)}">
       <div class="ex-full-head">
@@ -430,6 +433,8 @@ export function createWorkoutScreens(A) {
       ${row('Stop short of failure', 'Most sets end with a few reps in reserve. That builds as much muscle as going to failure with less fatigue, so you recover for the next session.', ['refalo2023'])}
       ${row('Add reps, then weight', 'Hit the top of the rep range on every set, then the weight goes up and reps reset. Small steady jumps beat big ones.', ['nsca2016'])}
       ${row('Enough weekly sets', 'Each muscle aims for roughly 10–20 hard sets a week, spread over the days you train.', ['schoenfeld2017vol'])}
+      ${row('A balanced week', 'Pressing and pulling stay within 1.5 to 1 of each other, and so do quads and hamstrings. Big imbalances are linked to shoulder and hamstring injuries.', ['kolber2010', 'croisier2008'])}
+      ${row('Supersets', 'Accessories pair with an opposing or unrelated muscle, never the same one. That saves time with no loss of strength or growth.', ['zhang2025', 'robbins2010'])}
       ${row(`Variety: ${VARIETY[v].name.toLowerCase()}`, `${VARIETY[v].desc} Rotating exercises can match fixed ones for growth and is more enjoyable, but constant change slows strength on specific lifts, so focus lifts never rotate. Change it in Settings → Training.`, ['fonseca2014', 'bazvalle2019', 'kassiano2022'])}
       <button class="btn block" data-a="close-sheet">Close</button>`);
   }
@@ -447,7 +452,7 @@ export function createWorkoutScreens(A) {
     const { ex, gym, t, target, entry, sets, notices, conditioning, metric } = A.cardModel(item, session, isDeload);
     const info = EX_INFO[ex.id] || {};
     const ended = entry?.pain;
-    const fields = conditioning ? METRIC_FIELDS[metric] : null;
+    const fields = conditioning ? fieldsFor(ex, metric) : null;
     const barbell = ex.type?.startsWith('barbell');
     const grp = groupsOf(items).find((g) => g.items.includes(item));
     const firstCompound = items.find((i) => i.ex.category === 'compound' && i.ex.type !== 'bodyweight');
@@ -509,7 +514,7 @@ export function createWorkoutScreens(A) {
       ${notices.filter((n) => n[2] !== 'pain').map(([c, m]) => `<p class="notice ${c}">${A.esc(m)}</p>`).join('')}
       ${A.pain.exerciseCard(ex, item, entry, t, (e) => isAvailable(A.db, e))}
       ${warmBlock(item, entry, warm, ex, gym, barbell)}
-      ${!warm.length && !conditioning && !ended && !prep ? `<button class="text-btn warm-make" data-a="warm-make" data-uid="${item.uid}">${icon('plus')} Ramp-up sets</button>` : ''}
+      ${!warm.length && !conditioning && !ended && !prep && (ex.category === 'compound' || ex.type !== 'bodyweight') ? `<button class="text-btn warm-make" data-a="warm-make" data-uid="${item.uid}">${icon('plus')} Ramp-up sets</button>` : ''}
       <div class="set-table" role="group" aria-label="Sets">
         ${setHead(conditioning, fields, ex)}
         ${rows}
@@ -637,7 +642,7 @@ export function createWorkoutScreens(A) {
       return `<div class="set-row ${s.done ? 'done' : ''} ${disabled ? 'disabled' : ''}">
         <button class="set-badge" data-a="open-set" data-uid="${item.uid}" data-i="${i}" aria-label="Round ${i + 1} options">${i + 1}</button>
         <input class="cell" type="text" inputmode="${m1}" data-set="${item.uid}:${i}:${k1}" value="${s[k1] ?? ''}" aria-label="Round ${i + 1} ${l1}" ${disabled ? 'disabled' : ''}>
-        <input class="cell" type="text" inputmode="${m2}" data-set="${item.uid}:${i}:${k2}" value="${s[k2] ?? ''}" placeholder="${ph2 || '—'}" aria-label="Round ${i + 1} ${l2}" ${disabled ? 'disabled' : ''}>
+        <input class="cell" type="text" inputmode="${m2}" data-set="${item.uid}:${i}:${k2}" value="${s[k2] == null ? '' : k2 === 'weight' ? toDisp(s[k2]) : s[k2]}" placeholder="${ph2 || '—'}" aria-label="Round ${i + 1} ${l2}" ${disabled ? 'disabled' : ''}>
         ${timed
           ? `<button class="check play" data-a="work-start" data-uid="${item.uid}" data-i="${i}" aria-label="Start round ${i + 1} timer">${icon('play')}</button>`
           : `<button class="check" data-a="check-inline" data-uid="${item.uid}" data-i="${i}" ${disabled ? 'disabled' : ''} aria-pressed="${s.done}" aria-label="${s.done ? 'Undo' : 'Complete'} round ${i + 1}">${icon('check')}</button>`}

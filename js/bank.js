@@ -5,6 +5,8 @@
 //    (compound = multi-joint / core lift; accessory = single-joint or assistance exercise).
 //  - Primary vs secondary muscles: ExRx.net exercise directory ("target" and "synergist" muscles),
 //    simplified to the muscle groups below.
+// Bridge or thrust: a glute bridge has the upper back on the floor, a hip thrust has it raised (bench
+// or ball). "Hip bridge" is another name for the glute bridge, so names only say glute bridge.
 // Hip thrusts, pull-throughs and back extensions move one joint, so they're listed as accessories.
 
 import { EXTRA_RAW, EXTRA_NEEDS } from './bank-extra.js';
@@ -616,6 +618,7 @@ const NEEDS = {
 };
 // Old names, so exercises keep up with renames unless the user renamed them.
 const RENAMED = {
+  'ball-hip-bridge': ['Stability ball hip bridge'], 'single-leg-ball-bridge': ['Single-leg ball hip bridge'], 'elevated-hip-bridge': ['Elevated hip bridge'],
   'hip-thrust': ['Barbell hip thrust (Smith bar + bench)'], 'iso-row': ['Hammer Strength iso row'], 'machine-pulldown': ['Machine pulldown (Hammer Strength)'],
   'hammer-curl': ['Hammer curl / cross-body hammer curl'], 'machine-fly': ['Machine fly'], 'rear-delt-fly': ['Machine rear delt fly'], 'calf-press': ['Calf press'],
   'preacher-curl': ['Preacher curl'], 'vertical-leg-raise': ['Vertical leg raise'], 'assisted-pullup': ['Assisted pullup machine'],
@@ -640,6 +643,9 @@ const MODES = {
   'assault-bike-cal': 'cal time', 'bike-sprint': 'time cal', 'bike-interval': 'time cal distance', 'row-interval': 'distance time cal',
   'ski-interval': 'time cal distance', 'elliptical-interval': 'time distance', 'stair-climber': 'time', 'incline-walk': 'time distance',
 };
+// Bridges and bodyweight drills done for reps or for time, and holds and rolling that can be counted.
+for (const id of 'glute-bridge glute-bridge-march single-leg-glute-bridge db-glute-bridge bb-glute-bridge elevated-hip-bridge ball-hip-bridge single-leg-ball-bridge single-leg-hip-thrust band-hip-thrust frog-pump donkey-kick bw-split-squat clamshell calf-raise-slow wall-slide side-plank-dip body-saw stir-the-pot russian-twist bicycle-crunch v-up flutter-kick scissor-kick leg-pull-in heel-touch toe-touch-crunch oblique-crunch jump-lunge bosu-squat bosu-lunge bosu-pushup bosu-glute-raise lunge-twist duck-walk butt-scoot prone-hip-circle'.split(' ')) MODES[id] = 'reps time';
+for (const id of 'crab-pose kneeling-hip-flexor copenhagen-plank wrist-circle heel-press squat-rotation chest-expansion roll-quads roll-hamstrings roll-glutes roll-upper-back roll-lats roll-adductors roll-chest roll-calves roll-hip-flexors roll-abductors roll-lower-back'.split(' ')) MODES[id] = 'time reps';
 const modesOf = (id, metric) => {
   const m = MODES[id] ? MODES[id].split(' ') : [metric || 'reps'];
   if (m.includes('distance') && !m.includes('time')) m.push('time');

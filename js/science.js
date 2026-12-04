@@ -4,6 +4,16 @@
 const search = (title) => `https://pubmed.ncbi.nlm.nih.gov/?term=${encodeURIComponent(title)}`;
 
 export const REFS = {
+  zhang2025: {
+    cite: 'Zhang X, Weakley J, Li H, Li Z, García-Ramos A (2025). Superset versus traditional resistance training prescriptions: a systematic review and meta-analysis exploring acute and chronic effects on mechanical, metabolic, and perceptual variables. Sports Med 55:953–975.',
+    finding: 'Supersets saved time with no loss of strength or muscle growth over weeks. Pairing opposing muscles kept or raised the reps done; pairing similar movements cut the volume lifted.',
+    url: 'https://pmc.ncbi.nlm.nih.gov/articles/PMC12011898/',
+  },
+  robbins2010: {
+    cite: 'Robbins DW, Young WB, Behm DG, Payne WR (2010). Agonist-antagonist paired set resistance training: a brief review. J Strength Cond Res 24(10):2873–2882.',
+    finding: 'Alternating sets for opposing muscles (chest and back, for example) keeps performance up while roughly halving the time between sets.',
+    url: search('Agonist-antagonist paired set resistance training: a brief review'),
+  },
   tabata1996: {
     cite: 'Tabata I, et al. (1996). Effects of moderate-intensity endurance and high-intensity intermittent training on anaerobic capacity and VO2max. Med Sci Sports Exerc 28(10):1327–1330.',
     finding: '8 × 20 sec all-out with 10 sec rest, 5 days a week for 6 weeks, raised both VO₂max and anaerobic capacity.',
@@ -293,6 +303,21 @@ export const REFS = {
     cite: 'Travis SK, Mujika I, Gentles JA, Stone MH, Bazyler CD (2020). Tapering and peaking maximal strength for powerlifting performance: a review. Sports 8(9):125.',
     finding: 'Before a max test or meet, strength athletes raise intensity and cut volume; a taper of about 1–2 weeks with volume cut by roughly half, while keeping heavy singles, appears to work best. The evidence base is still small.',
     url: 'https://doi.org/10.3390/sports8090125',
+  },
+  kolber2010: {
+    cite: 'Kolber MJ, Beekhuizen KS, Cheng MS, Hellman MA (2010). Shoulder injuries attributed to resistance training: a brief review. J Strength Cond Res 24(6):1696–1704.',
+    finding: 'Up to 36% of lifting injuries are at the shoulder. Muscle imbalance, such as pressing far more than pulling, is one of the risk factors.',
+    url: 'https://doi.org/10.1519/JSC.0b013e3181dc4330',
+  },
+  croisier2008: {
+    cite: 'Croisier JL, Ganteaume S, Binet J, Genty M, Ferret JM (2008). Strength imbalances and prevention of hamstring injury in professional soccer players: a prospective study. Am J Sports Med 36(8):1469–1475.',
+    finding: 'Players whose hamstrings were weak next to their quads had more hamstring injuries. Fixing the imbalance brought the risk back to normal.',
+    url: search('Strength imbalances and prevention of hamstring injury in professional soccer players: a prospective study'),
+  },
+  plotkin2023: {
+    cite: 'Plotkin DL, Rodas MA, Vigotsky AD, et al. (2023). Hip thrust and back squat training elicit similar gluteus muscle hypertrophy and transfer similarly to the deadlift. Front Physiol 14:1279170.',
+    finding: 'Nine weeks of squats grew the glutes about as much as nine weeks of hip thrusts, and squats grew the quads more.',
+    url: 'https://doi.org/10.3389/fphys.2023.1279170',
   },
   nsca2016: {
     cite: 'Haff GG, Triplett NT, eds. (2016). Essentials of Strength Training and Conditioning, 4th ed. NSCA / Human Kinetics.',

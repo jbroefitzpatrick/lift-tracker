@@ -7,7 +7,7 @@ import { EX_INFO } from './exercise-info.js';
 import { CUE_PRESETS, GENERAL_CUES } from './exercise-info-extra.js';
 import { createEvent } from './ui-event.js';
 import { blockInfo, focusFor, liftProgress, checkinDue, planCompounds, adherence } from './blocks.js';
-import { TEMPLATES, TEMPLATE_KINDS, templateItems, fmtTarget, METRIC_FIELDS, condScore, condHistory } from './conditioning.js';
+import { TEMPLATES, TEMPLATE_KINDS, templateItems, fmtTarget, METRIC_FIELDS, fieldsFor, condScore, condHistory } from './conditioning.js';
 import { METRICS, MUSCLES, CATEGORIES, PATTERNS, similarExercises, similarity } from './bank.js';
 import { rankOf } from './exercise-rank.js';
 import { DELOAD_ACCESSORIES, DELOAD_STYLES, deloadDose, deloadOf, exactSets, deloadText, seedFromHistory, DAY_NAMES, dayKeyOf, weekInfo, resolveDay, targetsFor, getState, evaluate, groupNum, e1rm, dayPlan, weekOverride, PROGRESSIONS, recommendScheme, schemeFor } from './engine.js';
@@ -52,7 +52,7 @@ import { initSwipe, initPullDown, initSideSwipe } from './swipe.js';
 import { createFocus } from './ui-focus.js';
 import { createExerciseEditor } from './ui-exercise.js';
 import { CORE_PLACEMENTS, applyCore, coreCircuit } from './core.js';
-import { dayExtras, setDayExtra, shuffleWarmup, editExtraList, WARM_DRILLS } from './warmcool.js';
+import { dayExtras, setDayExtra, shuffleWarmup, editExtraList, keepWarmups, WARM_DRILLS } from './warmcool.js';
 import { weekReview, applySuggestion, lastWeekStart } from './review.js';
 import { createTour } from './tour.js';
 import { initGestures } from './gestures.js';
@@ -116,6 +116,7 @@ const A = {
   get reapplyVariety() { return reapplyVariety; },
   get isDeloadFor() { return isDeloadFor; },
   get metricOf() { return metricOf; },
+  get keepWarm() { return keepWarm; },
   get pain() { return pain; },
   get refChips() { return refChips; },
   get reviewCard() { return reviewCard; },
@@ -431,7 +432,7 @@ const DEFAULT_TARGET = { time: 30, reps: 10, distance: 200, cal: 10 };
 const targetOf = (item, metric) => (item.metric === metric || (!item.metric && metric === (db.exercises[item.exerciseId]?.metric || 'reps')) ? item.target : null) ?? DEFAULT_TARGET[metric];
 
 // One round to repeat from an earlier day: the fields its measure uses.
-const condSet = (x, metric) => Object.fromEntries(METRIC_FIELDS[metric].map(([k]) => [k, x[k] ?? null]));
+const condSet = (x, metric, ex) => Object.fromEntries(fieldsFor(ex, metric).map(([k]) => [k, x[k] ?? null]));
 // The planned sets of a target that sets each one, at weights this gym can load (an earlier day's as they were).
 const ladderSets = (t, ex, gym) => t.setWeights.map((w, i) => ({ ...newSet(t.exact ? w : roundToGym(ex, w, gym), t.setReps[i]), ...(t.setTypes?.[i] ? { type: t.setTypes[i] } : {}) }));
 function makeEntry(item, isDeload) {
@@ -446,7 +447,7 @@ function makeEntry(item, isDeload) {
       ...(isDeload ? { planSets: item.sets } : {}),
       uid: item.uid, exerciseId: item.exerciseId, group: item.group, repMin: item.repMin, repMax: item.repMax,
       restSec: item.restSec, metric, target, phase: item.phase, dropSet: false, pain: false, painFree: false,
-      sets: Array.from({ length: n }, (_, i) => ({ ...(exact ? condSet(exact[i], metric) : { [key]: target ?? null }), rir: null, done: false, pain: false })),
+      sets: Array.from({ length: n }, (_, i) => ({ ...(exact ? condSet(exact[i], metric, db.exercises[item.exerciseId]) : { [key]: target ?? null }), rir: null, done: false, pain: false })),
     };
   }
   const t = targetsFor(db, item, isDeload);
@@ -460,6 +461,7 @@ function makeEntry(item, isDeload) {
     repMax: item.repMax,
     restSec: t.restSec ?? item.restSec,
     scheme: t.scheme !== 'double' ? t.scheme : undefined,
+    ...(item.phase ? { phase: item.phase } : {}),
     ...(item.warm?.length ? { warm: item.warm.map((w) => ({ ...w, done: false })) } : {}),
     ...(t.maxTest ? { maxTest: true, warm: t.warm.map((w) => ({ ...w, done: false })) } : {}),
     ...(t.ratios ? { ratios: t.ratios } : {}),
@@ -476,11 +478,16 @@ function makeEntry(item, isDeload) {
   };
 }
 
-// Add entries for exercises added to the plan after the workout started.
+// Add entries for exercises added to the plan after the workout started. The warm-up and cool-down are
+// set once they're in the workout: a swap can pick different drills for the day, and those must not
+// land on top of the ones being done. One removed by hand stays removed.
 function syncSession(session, items) {
   if (session.freestyle) return;
   let changed = false;
+  const settled = new Set(['warmup', 'cooldown'].filter((ph) => Object.values(session.entries).some((e) => e.phase === ph)
+    || session.removed?.some((u) => extraPhase(u) === ph)));
   for (const item of items) {
+    if (settled.has(item.phase)) continue;
     if (session.entries[item.uid] || session.removed?.includes(item.uid)) continue;
     session.entries[item.uid] = makeEntry(item, session.isDeload);
     // A warm-up added mid-workout goes first (after any warm-up already there); the rest go last.
@@ -667,7 +674,7 @@ function logSet(uid, idx, vals) {
 
 function saveEntrySets(e) {
   return e.sets.filter((x) => x.done || x.pain).map((x) => {
-    const o = { weight: x.weight, reps: x.reps };
+    const o = { weight: x.weight, reps: x.reps ?? (x.time > 0 && x.weight > 0 ? 0 : undefined) }; // a weighted hold has no reps
     for (const k of ['time', 'dist', 'cal']) if (x[k] != null) o[k] = x[k];
     if (x.rir != null) o.rir = x.rir;
     if (x.type) o.type = x.type;
@@ -1042,10 +1049,12 @@ function xvSet(uid, change) {
   const before = JSON.parse(JSON.stringify(it));
   const v = varietyOf(it);
   Object.assign(v, change(v));
-  setVariety(it, v);
-  it.exerciseId = v.base;
-  if (v.mode === 'auto') reapplyVariety();
-  syncWeekItem(db, before, it);
+  keepWarm(() => {
+    setVariety(it, v);
+    it.exerciseId = v.base;
+    if (v.mode === 'auto') reapplyVariety();
+    syncWeekItem(db, before, it);
+  });
   persist(); openExerciseSheet(uid); render();
 }
 
@@ -1221,7 +1230,7 @@ function cardModel(item, session, isDeload) {
     const exact = exactSets(item);
     const n = entry ? entry.sets.length : exact ? exact.length : isDeload ? deloadDose(db, item).sets : item.sets;
     const key = METRIC_FIELDS[metric][0][0];
-    const sets = entry ? entry.sets : Array.from({ length: n }, (_, i) => ({ ...(exact ? condSet(exact[i], metric) : { [key]: item.target ?? null }), done: false }));
+    const sets = entry ? entry.sets : Array.from({ length: n }, (_, i) => ({ ...(exact ? condSet(exact[i], metric, ex) : { [key]: item.target ?? null }), done: false }));
     const notices = isAvailable(db, ex) ? [] : [['warn', `Not available at ${gym.name}. Swap it.`]];
     const pn = painNotice(ex, entry);
     if (pn) notices.push(pn);
@@ -1274,11 +1283,11 @@ function openExerciseSheet(uid, focus) {
   const items = todayItems(day);
   const item = items.find((i) => i.uid === uid);
   if (!item) return;
-  const { ex, gym, t, target, entry, notices } = cardModel(item, session, isDeload);
+  const { ex, gym, t, target: targetW, entry, notices } = cardModel(item, session, isDeload);
   const info = EX_INFO[ex.id] || {};
   const barbell = ex.type?.startsWith('barbell');
   const firstCompound = items.find((i) => i.ex.category === 'compound' && i.ex.type !== 'bodyweight');
-  const warm = t.warm || (db.settings.warmups && item === firstCompound && target ? warmupSets(ex, target, gym) : []);
+  const warm = t.warm || (db.settings.warmups && item === firstCompound && targetW ? warmupSets(ex, targetW, gym) : []);
   const rir = rirTarget(weekInfo(db));
   const i = session ? session.order.indexOf(uid) : items.indexOf(item);
   const count = session ? session.order.length : items.length;
@@ -1290,48 +1299,48 @@ function openExerciseSheet(uid, focus) {
   const planIt = db.plan[day]?.items.find((x) => x.uid === uid);
   const curGoal = planIt?.goal || '';
   const grpGoal = db.muscleGoals?.[groupOfMuscle(ex.primary[0])?.id];
+  // Recent workouts with this exercise, newest first (the full list is on its own page).
+  const recent = exerciseHistory(ex.id).filter((h) => !h.logged).reverse().slice(0, 3);
+  const setsText = (h) => h.sets.filter((x) => x.done !== false && !x.pain && (x.reps > 0 || x.time > 0)).map((x) => (x.time > 0 && !x.reps ? `${x.time} sec${x.weight > 0 ? ` at ${fmtW(x.weight, ex).replace(` ${wUnit()}`, '')}` : ''}` : `${x.weight > 0 ? `${fmtW(x.weight, ex).replace(` ${wUnit()}`, '')} × ` : ''}${x.reps}`)).join(', ');
+  const best = exerciseHistory(ex.id).filter((h) => !h.isDeload && !h.excluded && h.best1rm > 0).reduce((a, h) => Math.max(a, h.best1rm), 0);
+  const settingsOn = [curGoal && MGOALS[curGoal]?.name, ex.progression && PROGRESSIONS[ex.progression]?.name].filter(Boolean);
+  const target = `${t.sets} × ${item.repMin === item.repMax ? item.repMin : `${item.repMin}–${item.repMax}`}${targetW != null ? ` at ${fmtW(targetW, ex)}` : ''}`;
   openSheet(`<h2>${esc(ex.name)}</h2>
-    <p class="muted">${CATEGORIES[ex.category]} · ${TYPES[ex.type] || ex.type}${ex.needs?.length ? ` · needs ${ex.needs.map((k) => (GEAR_NAMES[k] || k).toLowerCase()).join(", ")}` : ""}</p>
     <p class="muted small">${esc(muscleLine(ex))}</p>
-    ${planIt && ex.category !== 'conditioning' ? `<div class="field"><span>Goal ${helpBtn()}</span><p class="help-text" hidden>Strength: 3–6 reps on compounds, long rests. Size: 6–15 reps. Endurance: 15–25 reps, short rests. "Auto" follows ${grpGoal ? `your ${groupOfMuscle(ex.primary[0]).name.toLowerCase()} goal (${MGOALS[grpGoal].name.toLowerCase()})` : 'your plan'}.</p>
-      <div class="segmented small-seg" role="radiogroup" aria-label="Goal for this exercise">${[['', 'Auto'], ...Object.entries(MGOALS).map(([k, v]) => [k, v.name])].map(([k, l]) => `<button class="${curGoal === k ? 'on' : ''}" data-a="set-exgoal" data-uid="${uid}" data-v="${k}" role="radio" aria-checked="${curGoal === k}">${l}</button>`).join('')}</div></div>` : ''}
-    ${planIt && ex.category !== 'conditioning' ? varyField(planIt) : ''}
-    ${ex.category !== 'conditioning' && (ex.metric || 'reps') === 'reps' ? `<div class="field"><span>Progression ${helpBtn()}</span><p class="help-text" hidden>How this lift moves forward. "Plan default" uses your plan's setting${ex.category === 'compound' ? ' (it applies to focus lifts)' : ''}. Anything else here applies to this lift wherever it appears.</p>
-      <select data-a="set-exprog" data-id="${ex.id}" aria-label="Progression for this exercise"><option value="">Plan default: ${esc(PROGRESSIONS[schemeFor(db, ex.id)]?.name && !ex.progression ? PROGRESSIONS[schemeFor(db, ex.id)].name : PROGRESSIONS[db.settings.progression || 'double'].name)}</option>${Object.entries(PROGRESSIONS).map(([k, v]) => `<option value="${k}" ${ex.progression === k ? 'selected' : ''}>${v.name}</option>`).join('')}</select>
-      ${ex.progression ? `<p class="muted small">${PROGRESSIONS[ex.progression].desc}</p>` : ''}</div>` : ''}
     ${notices.map(([c, m]) => `<p class="notice ${c}">${esc(m)}</p>`).join('')}
 
-    <h3 class="sheet-h">Today</h3>
     <div class="kv-list">
-      ${row('Target', `${t.sets} × ${item.repMin}–${item.repMax}${target != null ? ` at ${fmtW(target, ex)}` : ''}`)}
+      ${row('Today', target)}
       ${row('Aim', aim)}
-      ${row('Effort', t.rir || rir ? effort(t.rir || rir, 'done') : '')}
-      ${row('Rest', item.restSec ? fmtRest(item.restSec) : '')}
-      ${row('Plates', barbell && target ? plateText(target, gym) : '')}
-      ${row('Last time', t.st.last ? fmtLast(t.st.last, ex) : '')}
+      ${row('Rest', [item.restSec ? fmtRest(item.restSec) : '', t.rir || rir ? effort(t.rir || rir, 'done') : ''].filter(Boolean).join(', '))}
+      ${row('Plates', barbell && targetW ? plateText(targetW, gym) : '')}
     </div>
     ${[item.swappedFrom ? `Swapped in for ${esc(item.swappedFrom)} today.` : '', esc(item.note || ''), esc(ex.notes || '')].filter(Boolean).map((n) => `<p class="muted small">${n}</p>`).join('')}
+    ${warm.length ? `<details class="sub-details" id="warmup" ${focus === 'warmup' ? 'open' : ''}><summary>Ramp-up sets (${warm.length})</summary><div class="kv-list">${warm.map((w) => row(`${fmtW(w.weight, ex)} × ${w.reps}`, barbell ? plateText(w.weight, gym) : '&nbsp;')).join('')}</div></details>` : ''}
 
-    ${warm.length ? `<h3 class="sheet-h" id="warmup">Ramp-up sets</h3><div class="kv-list">${warm.map((w) => row(`${fmtW(w.weight, ex)} × ${w.reps}`, barbell ? plateText(w.weight, gym) : '&nbsp;')).join('')}</div>` : ''}
+    <h3 class="sheet-h">History</h3>
+    ${recent.length ? `<div class="kv-list">${recent.map((h) => row(fmtDate(h.date), esc(setsText(h)) || '&nbsp;')).join('')}${best && ex.category !== 'conditioning' && !ex.noLoad ? row('Best estimated max', fmtW(Math.round(best), ex)) : ''}</div>` : '<p class="muted small">No workouts with this exercise yet.</p>'}
+    <button class="list-row plain-row" data-a="ex-info-close" data-id="${ex.id}"><span class="grow">All history, photos and how-to</span>${icon('right', 'chev')}</button>
 
     ${info.cues ? `<h3 class="sheet-h">Form</h3><ul class="cues">${info.cues.split(' · ').map((c) => `<li>${esc(c)}</li>`).join('')}</ul>` : ''}
-    <button class="list-row plain-row" data-a="ex-info" data-id="${ex.id}"><span class="grow">Photos, instructions and records</span>${icon('right', 'chev')}</button>
 
     <h3 class="sheet-h">Note for today</h3>
     <textarea id="ex-note" rows="2" placeholder="Seat height, grip, how it felt">${esc(entry?.note || '')}</textarea>
     <button class="btn block" data-a="ex-note-save" data-uid="${uid}">Save note</button>
 
-    <div class="list-group">
-      <button class="list-row" data-a="swap" data-uid="${uid}">${icon('swap')}<span class="grow">Swap exercise</span>${icon('right', 'chev')}</button>
-      ${groupsOf(items).find((g) => g.items.includes(item))?.linked
-        ? `<button class="list-row" data-a="unlink-one" data-uid="${uid}">${icon('x')}<span class="grow">Unlink</span></button>`
-        : i < count - 1 ? `<button class="list-row" data-a="link-next" data-uid="${uid}">${icon('plus')}<span class="grow">Superset with next</span></button>` : ''}
-      <button class="list-row" data-a="ex-move" data-uid="${uid}" data-v="-1" ${i <= 0 ? 'disabled' : ''}>${icon('up')}<span class="grow">Move up</span></button>
-      <button class="list-row" data-a="ex-move" data-uid="${uid}" data-v="1" ${i >= count - 1 ? 'disabled' : ''}>${icon('arrowDown')}<span class="grow">Move down</span></button>
+    ${lastUndone || ex.rules?.dropSet ? `<div class="list-group">
       ${lastUndone ? `<button class="list-row" data-a="remove-set" data-uid="${uid}">${icon('minus')}<span class="grow">Remove last set</span></button>` : ''}
       ${ex.rules?.dropSet ? `<label class="list-row toggle"><span class="grow">Drop sets<span class="pick-sub">Each set about ${wt(10)} lighter</span></span><input type="checkbox" data-a="dropset" data-uid="${uid}" ${entry?.dropSet ? 'checked' : ''}></label>` : ''}
-      <button class="list-row danger-row" data-a="ex-remove" data-uid="${uid}">${icon('trash')}<span class="grow">Remove from today</span></button>
-    </div>`);
+    </div>` : ''}
+
+    ${planIt && ex.category !== 'conditioning' ? `<details class="sub-details" ${focus === 'settings' ? 'open' : ''}><summary><span class="grow">Settings for this lift<span class="pick-sub">${esc(settingsOn.length ? settingsOn.join(', ') : 'Following your plan')}</span></span></summary>
+      <div class="field"><span>Goal ${helpBtn()}</span><p class="help-text" hidden>Strength: 3–6 reps on compounds, long rests. Size: 6–15 reps. Endurance: 15–25 reps, short rests. "Auto" follows ${grpGoal ? `your ${groupOfMuscle(ex.primary[0]).name.toLowerCase()} goal (${MGOALS[grpGoal].name.toLowerCase()})` : 'your plan'}.</p>
+      <div class="segmented small-seg" role="radiogroup" aria-label="Goal for this exercise">${[['', 'Auto'], ...Object.entries(MGOALS).map(([k, v]) => [k, v.name])].map(([k, l]) => `<button class="${curGoal === k ? 'on' : ''}" data-a="set-exgoal" data-uid="${uid}" data-v="${k}" role="radio" aria-checked="${curGoal === k}">${l}</button>`).join('')}</div></div>
+      ${varyField(planIt)}
+      ${(ex.metric || 'reps') === 'reps' ? `<div class="field"><span>Progression ${helpBtn()}</span><p class="help-text" hidden>How this lift moves forward. "Plan default" uses your plan's setting${ex.category === 'compound' ? ' (it applies to focus lifts)' : ''}. Anything else here applies to this lift wherever it appears.</p>
+      <select data-a="set-exprog" data-id="${ex.id}" aria-label="Progression for this exercise"><option value="">Plan default: ${esc(PROGRESSIONS[schemeFor(db, ex.id)]?.name && !ex.progression ? PROGRESSIONS[schemeFor(db, ex.id)].name : PROGRESSIONS[db.settings.progression || 'double'].name)}</option>${Object.entries(PROGRESSIONS).map(([k, v]) => `<option value="${k}" ${ex.progression === k ? 'selected' : ''}>${v.name}</option>`).join('')}</select>
+      ${ex.progression ? `<p class="muted small">${PROGRESSIONS[ex.progression].desc}</p>` : ''}</div>` : ''}
+    </details>` : ''}`);
   if (focus) requestAnimationFrame(() => document.getElementById(focus)?.scrollIntoView({ block: 'start' }));
 }
 
@@ -1758,7 +1767,7 @@ function openSetSheet(uid, idx) {
   const s = entry.sets[idx];
   if (entry.metric || ex.category === 'conditioning') {
     const metric = entry.metric || ex.metric || 'reps';
-    const [[k1, l1], [k2, l2]] = METRIC_FIELDS[metric];
+    const [[k1, l1], [k2, l2]] = fieldsFor(ex, metric);
     openSheet(`
       <h2>${esc(ex.name)}</h2>
       <p class="muted small">Round ${idx + 1} of ${entry.sets.length}${entry.target ? ` · target ${fmtTarget(metric, entry.target)}` : ''}</p>
@@ -1958,6 +1967,8 @@ function pickRow(ex, why) {
 const prefRank = (db, id) => ({ prefer: 0, avoid: 2 }[db.exPrefs?.[id]] ?? 1);
 
 // The lifts most programs are built on, roughly in the order people learn them.
+// Searching "hip bridge" finds glute bridges and the stability ball hip thrust, which some apps call that.
+const searchName = (ex) => `${ex.name}${/glute bridge|ball hip thrust/i.test(ex.name) ? ' hip bridge' : ''}`.toLowerCase();
 const COMMON_LIFTS = ['back-squat', 'bench-press', 'deadlift', 'ohp', 'bb-row', 'lat-pulldown', 'pullup', 'rdl', 'leg-press', 'db-bench', 'db-shoulder-press', 'db-row', 'goblet-squat', 'hip-thrust', 'walking-lunge', 'db-curl', 'cable-pushdown', 'db-lat-raise', 'leg-extension', 'lying-ham-curl', 'plank'];
 
 function renderPickerList() {
@@ -1969,7 +1980,7 @@ function renderPickerList() {
   const match = (ex) => (picker.showHidden || picker.mode === 'browse' || isAvailable(db, ex))
     && (picker.cat === 'all' || ex.category === picker.cat)
     && (picker.muscle === 'all' || ex.primary.includes(picker.muscle) || ex.secondary.includes(picker.muscle))
-    && (!q || q.split(/\s+/).every((w) => ex.name.toLowerCase().includes(w)
+    && (!q || q.split(/\s+/).every((w) => searchName(ex).includes(w)
       || [...ex.primary, ...ex.secondary].some((m) => (MUSCLES[m] || '').toLowerCase().includes(w))
       || (PATTERNS[ex.pattern] || '').toLowerCase().includes(w)));
   let html = '';
@@ -2062,6 +2073,9 @@ function planItemFor(day, uid) {
   return undefined;
 }
 
+// Change the plan without changing a warm-up that still suits the day.
+const keepWarm = (fn) => keepWarmups(db, (d) => resolveDay(db, d).filter((i) => i.ex.category !== 'conditioning'), fn);
+
 // Point a plan slot at a different exercise, this week's version of the day included. A rotating slot
 // stops rotating. force: the swap was made from the day itself.
 function swapInPlan(day, uid, newId, force = false) {
@@ -2069,10 +2083,12 @@ function swapInPlan(day, uid, newId, force = false) {
   const it = planItemFor(day, baseUid);
   if (!it) return false;
   const before = JSON.parse(JSON.stringify(it));
-  for (const k of ['role', 'variants', 'rotate', 'autoVar']) delete it[k];
-  it.exerciseId = newId;
-  it.manual = true; // chosen by hand: kept when the plan is rebuilt
-  syncWeekItem(db, before, it, { force });
+  keepWarm(() => {
+    for (const k of ['role', 'variants', 'rotate', 'autoVar']) delete it[k];
+    it.exerciseId = newId;
+    it.manual = true; // chosen by hand: kept when the plan is rebuilt
+    syncWeekItem(db, before, it, { force });
+  });
   persist();
   return true;
 }
@@ -2087,11 +2103,12 @@ function swapInSession(uid, newId) {
   const planned = resolveDay(db, session.day).find((i) => i.uid === baseUid);
   const item = {
     uid, exerciseId: newId, group: entry.group, repMin: entry.repMin, repMax: entry.repMax,
-    restSec: entry.restSec, sets: planned?.sets ?? entry.sets.length,
+    restSec: entry.restSec, sets: planned?.sets ?? entry.sets.length, phase: entry.phase,
   };
   const logged = entry.sets.some((x) => x.done || x.pain);
   if (!logged) {
     const fresh = makeEntry(item, session.isDeload);
+    if (!entry.maxTest && !entry.warm?.some((w) => w.done)) delete entry.warm; // ramp-up weights were for the old lift
     Object.assign(entry, { exerciseId: newId, exact: fresh.exact, fixedLadder: fresh.fixedLadder, sets: fresh.sets, metric: fresh.metric, target: fresh.target, dropSet: false, painFree: false });
   } else {
     entry.sets = entry.sets.filter((x) => x.done || x.pain);
@@ -2965,7 +2982,16 @@ const actions = {
       // Undone rounds switch over to the new measure; logged ones keep what was logged.
       const key = METRIC_FIELDS[d.v][0][0];
       const target = DEFAULT_TARGET[d.v];
+      // A lift going back to reps gets its usual sets (weight and reps), unless timed ones are logged.
+      if (d.v === 'reps' && ex.category !== 'conditioning' && !e.sets.some((x) => x.done)) {
+        const { uid, sets, scheme, ratios, fixedLadder } = makeEntry({ ...item, metric: undefined, target: undefined, sets: e.sets.length }, sessionFor(ui.day).isDeload);
+        delete e.metric; delete e.target;
+        Object.assign(e, { uid, sets, scheme, ratios, fixedLadder });
+        persist(); render();
+        return toast(`${ex.name}: by ${METRICS[d.v].toLowerCase()}.`);
+      }
       e.metric = d.v; e.target = target;
+      for (const k of ['scheme', 'ratios', 'fixedLadder', 'exact']) delete e[k];
       for (const x of e.sets) if (!x.done) { for (const k of ['reps', 'time', 'dist', 'cal', 'weight']) delete x[k]; x[key] = target; }
     }
     persist(); render();
@@ -3728,7 +3754,7 @@ const actions = {
     const inPlan = picker.scope === 'plan' && swapInPlan(ui.day, picker.uid, d.id, true);
     if (!inPlan && notStarted()) {
       const drill = (it) => { it.exerciseId = d.id; const m = ex.metric === 'time' ? 'time' : 'reps'; if (m !== it.metric) { it.metric = m; it.target = m === 'time' ? 30 : 10; it.repMin = it.repMax = m === 'reps' ? it.target : 1; } };
-      if (!draftEdit(ui.day, picker.uid, extraPhase(picker.uid) ? drill : (it) => { it.exerciseId = d.id; delete it.role; delete it.variants; it.manual = true; })) return;
+      if (!keepWarm(() => draftEdit(ui.day, picker.uid, extraPhase(picker.uid) ? drill : (it) => { it.exerciseId = d.id; delete it.role; delete it.variants; it.manual = true; }))) return;
       closeSheet(); render(); return toast(`Swapped to ${ex.name} for this ${FULL_DAY[ui.day]}.`);
     }
     if (picker.scope === 'today' || sessionFor(ui.day)) swapInSession(picker.uid, d.id);
@@ -3736,7 +3762,7 @@ const actions = {
     toast(inPlan ? `Swapped to ${ex.name} in your plan.` : `Swapped to ${ex.name}.`);
   },
 
-  'pe-save': (d) => savePlanEdit(+d.i),
+  'pe-save': (d) => { keepWarm(() => savePlanEdit(+d.i)); persist(); render(); },
   'pev-mode': (d) => peVarySet(() => ({ mode: d.v })),
   'pev-every': (d) => peVarySet(() => ({ every: d.v })),
   'pev-pick': (d) => peVarySet((v) => ({ sel: v.sel.includes(d.id) ? v.sel.filter((x) => x !== d.id) : [...v.sel, d.id] })),

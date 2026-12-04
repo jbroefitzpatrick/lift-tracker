@@ -1,6 +1,7 @@
 // Plan builder: turns a person's profile and goals into a training prescription and a weekly plan.
 // Every number traces back to a reference in science.js (ids in `refs`).
-import { MUSCLES } from './bank.js';
+import { MUSCLES, BANK } from './bank.js';
+import { pairFit } from './engine.js';
 import { hasGear } from './gym.js';
 import { autoPick, rankOf } from './exercise-rank.js';
 import { pickLiftDays, nearCompetition, ACT_KINDS } from './activities.js';
@@ -391,16 +392,14 @@ function pickExercise(db, p, slotKey, variant, usedToday, role) {
   const ok = canDo(db, p);
   const prefs = db.exPrefs || {};
   const blocked = new Set([...(activeGymOf(db)?.unavailable || []), ...Object.keys(prefs).filter((k) => prefs[k] === 'never')]);
-  const cands = Object.values(db.exercises).filter((e) => slot.patterns.includes(e.pattern)
-    && ok(e) && !blocked.has(e.id) && !usedToday.has(e.id) && autoPick(db, e));
-  if (!cands.length) return null;
   const easier = p.experience === 'beginner' || (+p.age || 30) >= 65;
+  // A hard isolation move is not worth it for a beginner or older lifter; an easier one takes the slot.
+  const cands = Object.values(db.exercises).filter((e) => slot.patterns.includes(e.pattern)
+    && ok(e) && !blocked.has(e.id) && !usedToday.has(e.id) && autoPick(db, e) && !(easier && role === 'iso' && DEMANDING.includes(e.id)));
+  if (!cands.length) return null;
   const rank = (e) => { const i = slot.prefer.indexOf(e.id); return (i < 0 ? 100 + rankOf(db, e) * 15 : i) + (easier && DEMANDING.includes(e.id) ? 50 : 0) - (prefs[e.id] === 'prefer' ? 30 : 0) + (prefs[e.id] === 'avoid' ? 60 : 0); };
   cands.sort((a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name));
-  const pick = cands[Math.min(variant, cands.length - 1)];
-  // A hard isolation move is not worth it for a beginner or older lifter; the slot is skipped.
-  if (easier && role === 'iso' && DEMANDING.includes(pick.id)) return null;
-  return pick;
+  return cands[Math.min(variant, cands.length - 1)];
 }
 
 function roleRx(rx, role) {
@@ -459,7 +458,7 @@ const inDayOrder = (items) => items.map((it, i) => ({ it, i })).sort((a, b) => (
 const fitsTime = (rx, minutes, items) => estimateMinutes(groupDay(inDayOrder(items), rx)) <= minutes + 3;
 
 // Add one isolation exercise for muscle m to the lightest day that already trains that region and
-// has time for it. With no time anywhere, it takes the place of a nice-to-have accessory (shrugs,
+// has time for it, or else to any day with time (lateral raises after legs). With no time anywhere, it takes the place of a nice-to-have accessory (shrugs,
 // a second curl) whose muscles already reach their weekly minimum without it.
 function addFiller(db, p, plan, rx, m, minutes, ws = {}) {
   const slotKey = FILL_SLOT[m];
@@ -475,6 +474,13 @@ function addFiller(db, p, plan, rx, m, minutes, ws = {}) {
     if (!ex) continue;
     const item = { slotKey, role: 'iso', prio: 2, exerciseId: ex.id, ...roleRx(rx, 'iso'), sets: 2 };
     if (fitsTime(rx, minutes, [...d.items, item])) { d.items.push(item); return true; }
+  }
+  const est = (d) => estimateMinutes(groupDay(inDayOrder(d.items), rx));
+  for (const d of Object.values(plan).filter((x) => x.items.length && !days.includes(x)).sort((a, b) => est(a) - est(b))) {
+    if (d.items.some((it) => SLOTS[slotKey].patterns.includes(db.exercises[it.exerciseId].pattern))) continue;
+    const ex = pickExercise(db, p, slotKey, 0, new Set(d.items.map((it) => it.exerciseId)), 'iso');
+    const item = ex && { slotKey, role: 'iso', prio: 2, exerciseId: ex.id, ...roleRx(rx, 'iso'), sets: 2 };
+    if (item && fitsTime(rx, minutes, [...d.items, item])) { d.items.push(item); return true; }
   }
   for (const d of days) {
     if (d.items.some((it) => SLOTS[slotKey].patterns.includes(db.exercises[it.exerciseId].pattern))) continue;
@@ -519,6 +525,7 @@ function balanceVolume(db, plan, rx, p, extraAbs = 0) {
       }
     }
     if (changed) continue;
+    if (trimGlutes(db, plan, rx)) { items = Object.values(plan).flatMap((d) => d.items); continue; }
     // Trim the most over-trained muscle.
     const over = VOLUME_MUSCLES.map((m) => ({ m, extra: (ws[m] || 0) - volumeTarget(rx, m)[1] * 1.2 }))
       .filter((x) => x.extra > 0).sort((a, b) => b.extra - a.extra);
@@ -527,10 +534,10 @@ function balanceVolume(db, plan, rx, p, extraAbs = 0) {
         .sort((a, b) => (a.role === 'iso' ? -1 : 1) - (b.role === 'iso' ? -1 : 1) || b.sets - a.sets)[0];
       if (it) { it.sets -= 1; changed = true; break; }
       // Still over by 3+ sets: drop the lowest-priority extra exercise for it, if nothing it trains
-      // falls below its own minimum.
+      // falls below its own minimum. A day's core lifts (priority 1, like the leg day's hinge) stay.
       if ((ws[m] || 0) - volumeTarget(rx, m)[1] < 3) continue;
       for (const d of Object.values(plan)) {
-        const drop = d.items.filter((y) => y.role !== 'main' && y.role !== 'plyo' && !y.focus2 && (y.prio === 3 || y.prio === 'p' || y.role === 'iso' || (y.role === 'comp' && (ws[m] || 0) - volumeTarget(rx, m)[1] >= 5)) && db.exercises[y.exerciseId].primary.includes(m))
+        const drop = d.items.filter((y) => y.role !== 'main' && y.role !== 'plyo' && !y.focus2 && y.prio !== 1 && (y.prio === 3 || y.prio === 'p' || y.role === 'iso' || (y.role === 'comp' && (ws[m] || 0) - volumeTarget(rx, m)[1] >= 5)) && db.exercises[y.exerciseId].primary.includes(m))
           .sort((a, b) => (b.prio === 3) - (a.prio === 3))[0];
         if (!drop) continue;
         const after = weeklySets(db, { x: { items: Object.values(plan).flatMap((dd) => dd.items).filter((y) => y !== drop) } });
@@ -544,20 +551,127 @@ function balanceVolume(db, plan, rx, p, extraAbs = 0) {
     }
     if (!changed) break;
   }
+  balanceSides(db, plan, rx, minutes);
+}
+
+// Glutes: squats, lunges and hinges already grow them about as well as hip thrusts (plotkin2023), so
+// direct glute work (hip thrusts, bridges, kickbacks) gives way, one set at a time, once glutes are over
+// their weekly range or 3+ sets ahead of both quads and hamstrings. A picked lift or a day's core lift
+// stays, and glutes never go below their minimum. Returns whether it changed anything.
+function trimGlutes(db, plan, rx) {
+  const ws = weeklySets(db, plan);
+  const [lo, hi] = volumeTarget(rx, 'glutes');
+  const g = ws.glutes || 0;
+  const cap = Math.min(hi, Math.max(lo, ws.quads || 0, ws.hamstrings || 0) + 3);
+  if (g <= cap) return false;
+  const day = Object.values(plan).map((d) => ({ d, it: d.items.filter((x) => x.role !== 'main' && !x.focus2 && x.prio !== 1 && db.exercises[x.exerciseId].pattern === 'hip-extension').sort((a, b) => b.sets - a.sets)[0] }))
+    .filter((x) => x.it).sort((a, b) => b.it.sets - a.it.sets)[0];
+  if (!day) return false;
+  if (day.it.sets > 2) { if (g - 1 < lo) return false; day.it.sets -= 1; return true; }
+  if (g - day.it.sets < Math.max(lo, cap - 2)) return false;
+  day.d.items = day.d.items.filter((y) => y !== day.it);
+  return true;
+}
+
+// Opposing sides within 1.5:1 a week: presses against rows and pulldowns (kolber2010), quads against
+// hamstrings (croisier2008). The short side gets a set where its day has time and its muscles aren't
+// already over; otherwise the long side gives up an extra set, if its muscles stay at their minimum.
+const PRESSES = ['horizontal-push', 'incline-push', 'dip', 'vertical-push'];
+const PULLS = ['horizontal-pull', 'vertical-pull'];
+function balanceSides(db, plan, rx, minutes) {
+  const items = Object.values(plan).flatMap((d) => d.items);
+  const dayOf = (it) => Object.values(plan).find((d) => d.items.includes(it));
+  const roomFor = (it) => fitsTime(rx, minutes, dayOf(it).items.map((x) => (x === it ? { ...x, sets: x.sets + 1 } : x)));
+  const cap = { comp: 4, iso: 4 };
+  const exOf = (it) => db.exercises[it.exerciseId];
+  const byPattern = (ps) => ({ has: (it) => ps.includes(exOf(it).pattern), amount: () => items.filter((it) => ps.includes(exOf(it).pattern)).reduce((a, it) => a + it.sets, 0) });
+  const byMuscle = (m) => ({ has: (it) => exOf(it).primary.includes(m), amount: () => weeklySets(db, plan)[m] || 0 });
+  const pairs = [[byPattern(PRESSES), byPattern(PULLS)], [byMuscle('quads'), byMuscle('hamstrings')]];
+  const within = (ws, it, d) => exOf(it).primary.every((m) => !VOLUME_MUSCLES.includes(m) || ((ws[m] || 0) + d >= volumeTarget(rx, m)[0] && (ws[m] || 0) + d <= volumeTarget(rx, m)[1] * 1.2));
+  for (const [a, b] of pairs) {
+    for (let i = 0; i < 20; i++) {
+      const x = a.amount();
+      const y = b.amount();
+      if (!x || !y || (x <= y * 1.5 && y <= x * 1.5)) break;
+      const [long, short] = x > y ? [a, b] : [b, a];
+      const ws = weeklySets(db, plan);
+      const up = items.filter((it) => short.has(it) && it.role !== 'main' && it.role !== 'plyo' && it.sets < cap[it.role] && within(ws, it, 1) && roomFor(it))
+        .sort((p, q) => p.sets - q.sets)[0];
+      if (up) { up.sets += 1; continue; }
+      const down = items.filter((it) => long.has(it) && it.role !== 'main' && it.role !== 'plyo' && !it.focus2 && it.sets > 2 && within(ws, it, -1))
+        .sort((p, q) => (p.role === 'iso' ? -1 : 1) - (q.role === 'iso' ? -1 : 1) || q.sets - p.sets)[0];
+      if (down) { down.sets -= 1; continue; }
+      break;
+    }
+  }
+}
+
+// Strength goals and short sessions: at most two exercises for one main muscle in a day. A third
+// moves its sets to the other two (the focus lift first, one set, for strength), so the week's volume
+// stays and the time goes to practicing the main lift (acsm2009, pelland2026).
+function twoPerMuscle(db, day, rx, strength) {
+  // Jumps and other conditioning moves don't count: they aren't hard sets for the muscle.
+  const main = (it) => (db.exercises[it.exerciseId]?.category === 'conditioning' ? null : db.exercises[it.exerciseId]?.primary[0]);
+  for (let guard = 0; guard < 6; guard++) {
+    const counts = {};
+    for (const it of day.items) counts[main(it)] = (counts[main(it)] || 0) + 1;
+    const m = Object.keys(counts).find((k) => k !== 'null' && counts[k] > 2);
+    if (!m) return;
+    const same = day.items.filter((it) => main(it) === m);
+    const drop = [...same].reverse().find((it) => it.role !== 'main' && !it.focus2 && it.role !== 'plyo');
+    if (!drop) return;
+    day.items.splice(day.items.indexOf(drop), 1);
+    let left = drop.sets;
+    const keep = same.filter((it) => it !== drop);
+    const lead = keep.find((it) => it.role === 'main');
+    if (strength && lead && lead.sets < (rx.mainSets || 3) + 1) { lead.sets += 1; left -= 1; }
+    for (const it of keep.filter((x) => x.role !== 'main')) { const add = Math.min(left, Math.max(0, 5 - it.sets)); it.sets += add; left -= add; }
+  }
 }
 
 // ---------- Supersets & session length ----------
 
+// Accessories pair up so the day's pairs are the best they can be together: opposing muscles first,
+// then unrelated ones, never two for the same muscle (pairFit). Compounds stay on their own.
+function bestPairs(items, rx) {
+  const pool = items.map((it, i) => i).filter((i) => rx.pairIso && items[i].role === 'iso' && BANK[items[i].exerciseId]?.category !== 'compound');
+  const fit = (i, j) => pairFit(BANK[items[i].exerciseId], BANK[items[j].exerciseId]);
+  const memo = new Map();
+  // Best total for the accessories left (a bitmask over pool), and the pairs that make it.
+  const solve = (mask) => {
+    if (!mask) return { score: 0, pairs: [] };
+    if (memo.has(mask)) return memo.get(mask);
+    const a = Math.clz32(0) - 1 - Math.clz32(mask & -mask); // lowest set bit
+    let best = solve(mask & ~(1 << a)); // a stays on its own
+    for (let k = a + 1; k < pool.length; k++) {
+      if (!(mask & (1 << k))) continue;
+      const s = fit(pool[a], pool[k]);
+      if (!s) continue;
+      const rest = solve(mask & ~(1 << a) & ~(1 << k));
+      if (rest.score + s > best.score) best = { score: rest.score + s, pairs: [[pool[a], pool[k]], ...rest.pairs] };
+    }
+    memo.set(mask, best);
+    return best;
+  };
+  const partner = new Map();
+  if (pool.length > 1 && pool.length <= 16) for (const [x, y] of solve((1 << pool.length) - 1).pairs) { partner.set(x, y); partner.set(y, x); }
+  return partner;
+}
+
 function groupDay(items, rx) {
   let n = 0;
   const out = [];
+  const used = new Set();
+  const partner = bestPairs(items, rx);
   for (let i = 0; i < items.length; i++) {
+    if (used.has(i)) continue;
     const it = items[i];
-    const next = items[i + 1];
-    if (rx.pairIso && it.role === 'iso' && next && next.role === 'iso') {
+    const best = partner.get(i) ?? -1;
+    if (best >= 0) {
+      const next = items[best];
+      used.add(best);
       n += 1;
       out.push({ ...it, group: `${n}a`, restSec: 0 }, { ...next, group: `${n}b`, restSec: Math.max(it.restSec, next.restSec) });
-      i += 1;
     } else {
       n += 1;
       out.push({ ...it, group: String(n) });
@@ -568,6 +682,7 @@ function groupDay(items, rx) {
 
 const WORK_MIN = 0.75; // ~45 s per set including setup
 const WARMUP_MIN = 8;
+export const WARMUP_ALLOWANCE = WARMUP_MIN;
 
 export function estimateMinutes(items) {
   let total = WARMUP_MIN;
@@ -784,8 +899,14 @@ export function generatePlan(db, p, rx, liftDays, cardioDays, splitId) {
   // A competition in the next two days: one set less on everything, so you arrive fresh.
   const acts = p.regulars || [];
   for (const [day, d] of Object.entries(plan)) if (nearCompetition(acts, day)) { d.light = true; for (const it of d.items) it.sets = Math.max(2, it.sets - 1); }
-  const ORDER = { plyo: 0, main: 1, comp: 2, iso: 3 };
-  const rankIt = (it) => (it.focus2 ? 1.5 : ORDER[it.role]);
+  if (goalFocus(rx).strength || (+p.sessionMin || 60) <= 45) {
+    for (const d of Object.values(plan)) twoPerMuscle(db, d, rx, goalFocus(rx).strength);
+    balanceSides(db, plan, rx, +p.sessionMin || 60); // moved sets can tip pressing past pulling
+    for (let i = 0; i < 10 && trimGlutes(db, plan, rx); i++);
+  }
+  // Multi-joint lifts before single-joint ones (simao2012): plyos, the focus lifts, then compounds, then the rest.
+  const ORDER = { plyo: 0, main: 1 };
+  const rankIt = (it) => (it.focus2 ? 1.5 : ORDER[it.role] ?? (db.exercises[it.exerciseId]?.category === 'compound' ? 2 : 3));
   for (const d of Object.values(plan)) d.items = d.items.map((it, i) => ({ it, i })).sort((a, b) => rankIt(a.it) - rankIt(b.it) || a.i - b.i).map((x) => x.it);
   const minutes = {};
   for (const [day, d] of Object.entries(plan)) {

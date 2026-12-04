@@ -30,6 +30,18 @@ function reduceBy(w, pct, step) {
   return Math.max(0, r);
 }
 
+// How well two exercises go together as a superset (zhang2025, robbins2010): opposing muscles best
+// (chest and back, biceps and triceps), then unrelated ones. Two that share a main muscle never pair:
+// the second one starts tired and the reps drop. Unknown exercises count as a fair pair.
+const OPPOSED = [['chest', 'lats'], ['chest', 'upper-back'], ['front-delts', 'lats'], ['front-delts', 'rear-delts'], ['side-delts', 'lats'], ['biceps', 'triceps'], ['quads', 'hamstrings'], ['abs', 'lower-back'], ['hip-flexors', 'glutes'], ['adductors', 'abductors']];
+export function pairFit(a, b) {
+  if (!a || !b) return 1;
+  const share = (x, y) => x.some((m) => y.includes(m));
+  if (share(a.primary, b.primary)) return 0;
+  if (OPPOSED.some(([x, y]) => (a.primary.includes(x) && b.primary.includes(y)) || (a.primary.includes(y) && b.primary.includes(x)))) return 3;
+  return share(a.primary, b.secondary) || share(b.primary, a.secondary) ? 1 : 2;
+}
+
 export function groupNum(group) {
   const m = String(group || '').match(/^\d+/);
   return m ? m[0] : String(group);

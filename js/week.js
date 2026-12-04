@@ -10,7 +10,7 @@
 //   fewer accessories, then fewer compound sets. Extra time adds work for muscles that are
 //   behind on weekly sets.
 // - A day at a different gym swaps exercises that gym can't do for the closest ones it can.
-import { DAY_KEYS, resolveDay, groupNum, groupOf } from './engine.js';
+import { DAY_KEYS, resolveDay, groupNum, groupOf, pairFit } from './engine.js';
 import { autoPick, rankOf } from './exercise-rank.js';
 import { mondayOf, todayStr, addDays, weekPos, weekOrder } from './store.js';
 import { estimateMinutes } from './builder.js';
@@ -103,14 +103,25 @@ export function fitItems(db, items, minutes, { focus = [], extraFor = null } = {
   if (before > minutes + 2) {
     // 1) Pair up accessories that aren't linked yet (less rest time).
     const solo = out.filter((it) => prio(db, it, focus) === 2 && out.filter((x) => groupNum(x.group) === groupNum(it.group)).length === 1);
-    for (let i = 0; i + 1 < solo.length && est() > minutes + 2; i += 2) {
-      solo[i + 1].group = `${groupNum(solo[i].group)}b`;
-      solo[i].group = `${groupNum(solo[i].group)}a`;
-      const at = out.indexOf(solo[i]);
-      out.splice(out.indexOf(solo[i + 1]), 1);
-      out.splice(at + 1, 0, solo[i + 1]);
+    // Each one takes the best partner left after it, and never one for the same muscle.
+    const exOf = (it) => db.exercises[it.exerciseId];
+    while (est() > minutes + 2) {
+      let pick = null;
+      let score = 0;
+      for (let i = 0; i < solo.length; i++) for (let j = i + 1; j < solo.length; j++) {
+        const s = solo[i] && solo[j] ? pairFit(exOf(solo[i]), exOf(solo[j])) : 0;
+        if (s > score) { score = s; pick = [i, j]; }
+      }
+      if (!pick) break;
+      const a = solo[pick[0]];
+      const b = solo[pick[1]];
+      solo[pick[0]] = solo[pick[1]] = null;
+      b.group = `${groupNum(a.group)}b`;
+      a.group = `${groupNum(a.group)}a`;
+      out.splice(out.indexOf(b), 1);
+      out.splice(out.indexOf(a) + 1, 0, b);
       relabelGroups(out);
-      notes.push('paired accessories into supersets');
+      if (!notes.includes('paired accessories into supersets')) notes.push('paired accessories into supersets');
     }
     // 2) Accessories down to 2 sets, from the end.
     for (let j = out.length - 1; j >= 0 && est() > minutes + 2; j--) {

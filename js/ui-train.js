@@ -160,7 +160,10 @@ export function createTrain(ctx) {
     if (db.settings.weekPromptDismissed === `${start}:${todayStr()}`) return '';
     const missed = missedTemplates(db);
     const planned = db.week?.start === start;
-    if (missed.length && !planned) {
+    // A week laid out in the planner already places every workout. Editing one day (a swap, less
+    // time) also makes this week's copy, but a missed day before it still needs flagging.
+    const composed = planned && Object.keys(db.week.avail || {}).length > 0;
+    if (missed.length && !composed) {
       // One line: what was missed, and a way to fit it in.
       const what = missed.length === 1 ? `${FULL[missed[0].day]}'s ${esc(missed[0].name)}` : `${missed.length} workouts`;
       return `<div class="slim-banner review-card"><button class="grow banner-main" data-a="missed-open"><span class="dot" aria-hidden="true"></span><span><b>Missed ${what}</b> · catch up</span></button><button class="icon-btn subtle" data-a="wk-dismiss" aria-label="Dismiss">${icon('x')}</button></div>`;

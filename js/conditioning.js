@@ -259,6 +259,9 @@ export function fmtTarget(metric, v) {
 }
 
 // Which set fields each metric logs: [primary, secondary (optional)].
+// A timed hold on an exercise that can be loaded (a dumbbell glute bridge, a weighted plank) logs the weight.
+export const fieldsFor = (ex, metric) => (metric === 'time' && ex && ex.category !== 'conditioning' && !ex.noLoad
+  ? [METRIC_FIELDS.time[0], ['weight', 'Weight (opt.)', 'decimal']] : METRIC_FIELDS[metric]);
 export const METRIC_FIELDS = {
   reps: [['reps', 'Reps', 'numeric'], ['weight', 'Weight (lb)', 'decimal']],
   time: [['time', 'Seconds', 'numeric'], ['reps', 'Reps (opt.)', 'numeric']],

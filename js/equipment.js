@@ -3,7 +3,7 @@
 
 import { platesFor, weightStep } from './gym.js';
 import { PLATE_PER_SIDE } from './bank.js';
-import { toDisp, smithBar } from './units.js';
+import { toDisp, smithBar, wUnit } from './units.js';
 
 // Machines loaded with plates by hand; every other machine has a pin stack.
 const LOADED = /plate|leverage|iso-|hack|leg press|t-bar|landmine|belt squat|pendulum|v-squat/i;
@@ -118,7 +118,14 @@ export function loadSetup(ex, lb, gym) {
   if (k === 'db') return { art: drawDumbbell(lb) };
   if (k === 'kb') return { art: drawBell(lb) };
   if (k === 'stack' || k === 'cable') return { art: drawStack(lb, weightStep(ex, gym) >= 5 ? Math.max(weightStep(ex, gym), 5) : 10, k === 'cable') };
-  if (k === 'bw' && lb > 0) return { art: drawBelt(lb), line: `+ ${toDisp(lb)} on a belt` };
+  // Added weight: a belt for pull-ups and dips, a vest or plate on the back for pushups, otherwise held
+  // (a Russian twist, sit-up or back extension with a plate, dumbbell or kettlebell).
+  if (k === 'bw' && lb > 0) {
+    const n = `${ex.id} ${ex.name}`;
+    if (/pull-?up|chin-?up|muscle-?up|\bdips?\b/i.test(n) && !/bench|scap/i.test(n)) return { art: drawBelt(lb), line: `+ ${toDisp(lb)} ${wUnit()} on a belt` };
+    if (/push-?up/i.test(n)) return { art: '', line: `+ ${toDisp(lb)} ${wUnit()} on your back`, sub: 'Vest or plate' };
+    return { art: drawBell(lb), line: `+ ${toDisp(lb)} ${wUnit()} held`, sub: 'Plate, dumbbell or kettlebell' };
+  }
   return null;
 }
 // For the friends feed: a record's weight, drawn the same way.
