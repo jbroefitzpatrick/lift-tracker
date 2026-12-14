@@ -339,6 +339,11 @@ export const REFS = {
     finding: 'Across 25 studies, when weekly volume was matched, training a muscle more or less often made no significant difference to growth.',
     url: 'https://pubmed.ncbi.nlm.nih.gov/30558493/',
   },
+  warhol1985: {
+    cite: 'Warhol MJ, Siegel AJ, Evans WJ, Silverman LM (1985). Skeletal muscle injury and repair in marathon runners after competition. Am J Pathol 118(2):331–339.',
+    finding: 'Calf muscle taken from runners in the days after a marathon showed fiber damage that took weeks to fully repair.',
+    url: 'https://pubmed.ncbi.nlm.nih.gov/3970143/',
+  },
   spiering2021: {
     cite: 'Spiering BA, et al. (2021). Maintaining physical performance: the minimal dose of exercise needed to preserve endurance and strength over time. J Strength Cond Res 35(5):1449–1458.',
     finding: 'Strength and size can be held for months on far less training, as long as the load stays heavy.',

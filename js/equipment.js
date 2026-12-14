@@ -1,7 +1,7 @@
 // What kind of equipment an exercise uses, its colored family plate, and a drawing of the load:
 // plates on a bar, a pair of dumbbells, a pinned stack, a cable, a machine horn, a belt or a bell.
 
-import { platesFor, weightStep } from './gym.js';
+import { platesFor, weightStep, gymFor, isEz } from './gym.js';
 import { PLATE_PER_SIDE } from './bank.js';
 import { toDisp, smithBar, wUnit } from './units.js';
 
@@ -62,6 +62,13 @@ function drawBar(list) {
   let knurl = ''; for (let i = 4; i < 54; i += 3) knurl += `<path d="M${i} 52l3 8M${i + 3} 52l-3 8" stroke="var(--text)" stroke-width=".5" opacity=".55"/>`;
   return svg(`<rect x="0" y="52.5" width="58" height="7" fill="var(--bar)"/>${knurl}<rect x="56" y="43" width="12" height="26" rx="2" fill="var(--steel)" stroke="var(--edge)"/>${sleeve(68)}${r.out}${list.length ? `<rect x="${r.x}" y="47" width="7" height="18" rx="2" fill="var(--steel)" stroke="var(--edge)"/>` : ''}${eachSide}`, `One side of a barbell${list.length ? ` with ${list.map(toDisp).join(', ')} on it` : ', empty'}`);
 }
+// An EZ bar: the cambered middle, then a short sleeve (or a fixed bar's welded end).
+function drawEz(list, fixed, lb) {
+  const r = run(70, list);
+  const bend = '<path d="M0 56 l8 -5 l8 10 l8 -10 l8 10 l8 -5 l18 0" fill="none" stroke="var(--bar)" stroke-width="6" stroke-linejoin="round"/>';
+  if (fixed) return svg(`${bend}<rect x="56" y="34" width="26" height="44" rx="4" fill="var(--iron)" stroke="var(--edge)"/>${T(69, 60, toDisp(lb), { z: 11, f: '#fff', w: 800 })}`, `Fixed EZ bar, ${toDisp(lb)} ${wUnit()}`);
+  return svg(`${bend}<rect x="56" y="43" width="12" height="26" rx="2" fill="var(--steel)" stroke="var(--edge)"/>${sleeve(68)}${r.out}${list.length ? `<rect x="${r.x}" y="47" width="7" height="18" rx="2" fill="var(--steel)" stroke="var(--edge)"/>` : ''}${eachSide}`, `One side of an EZ bar${list.length ? ` with ${list.map(toDisp).join(', ')} on it` : ', empty'}`);
+}
 function drawSmith(list) {
   const r = run(70, list);
   return svg(`<rect x="22" y="0" width="7" height="112" fill="var(--steel)" stroke="var(--edge)"/><rect x="14" y="44" width="24" height="24" rx="3" fill="var(--iron)" stroke="var(--edge)"/><rect x="0" y="52.5" width="60" height="7" fill="var(--bar)"/><rect x="56" y="43" width="12" height="26" rx="2" fill="var(--steel)" stroke="var(--edge)"/>${sleeve(68)}${r.out}${eachSide}`, `Smith machine${list.length ? ` with ${list.map(toDisp).join(', ')} each side` : ', empty'}`);
@@ -104,6 +111,7 @@ function beltPlates(lb) { const out = []; let left = lb; for (const p of [45, 35
 function sides(kind, lb, gym, perSide = false) {
   if (kind === 'peg') return platesFor((perSide ? lb * 2 : lb) + gym.barWeight, gym).perSide;
   const g = kind === 'smith' ? { ...gym, barWeight: smithBar(gym) } : gym;
+  if (g.fixedBar) return [];
   return lb > g.barWeight ? platesFor(lb, g).perSide : [];
 }
 
@@ -111,6 +119,12 @@ function sides(kind, lb, gym, perSide = false) {
 export function loadSetup(ex, lb, gym) {
   if (lb == null) return null;
   const k = kindOf(ex);
+  if (k === 'bar' && isEz(ex)) {
+    const g = gymFor(ex, gym);
+    if (g.fixedBar) return { art: drawEz([], true, lb), line: `Fixed ${toDisp(lb)} ${wUnit()} EZ bar` };
+    const list = sides(k, lb, g);
+    return { art: drawEz(list), line: list.length ? list.map(toDisp).join(' + ') : 'Empty EZ bar', sub: list.length ? 'on each side' : '' };
+  }
   if (k === 'bar' || k === 'smith' || k === 'peg') {
     const list = sides(k, lb, gym, PLATE_PER_SIDE.has(ex.id));
     return { art: k === 'bar' ? drawBar(list) : k === 'smith' ? drawSmith(list) : drawPeg(list), line: list.length ? list.map(toDisp).join(' + ') : (k === 'peg' ? 'Empty machine' : 'Empty bar'), sub: list.length ? 'on each side' : '' };

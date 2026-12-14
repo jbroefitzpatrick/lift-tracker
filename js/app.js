@@ -1313,7 +1313,7 @@ function openExerciseSheet(uid, focus) {
       ${row('Today', target)}
       ${row('Aim', aim)}
       ${row('Rest', [item.restSec ? fmtRest(item.restSec) : '', t.rir || rir ? effort(t.rir || rir, 'done') : ''].filter(Boolean).join(', '))}
-      ${row('Plates', barbell && targetW ? plateText(targetW, gym) : '')}
+      ${row('Plates', barbell && targetW ? plateText(targetW, gym, ex) : '')}
     </div>
     ${[item.swappedFrom ? `Swapped in for ${esc(item.swappedFrom)} today.` : '', esc(item.note || ''), esc(ex.notes || '')].filter(Boolean).map((n) => `<p class="muted small">${n}</p>`).join('')}
     ${warm.length ? `<details class="sub-details" id="warmup" ${focus === 'warmup' ? 'open' : ''}><summary>Ramp-up sets (${warm.length})</summary><div class="kv-list">${warm.map((w) => row(`${fmtW(w.weight, ex)} × ${w.reps}`, barbell ? plateText(w.weight, gym) : '&nbsp;')).join('')}</div></details>` : ''}

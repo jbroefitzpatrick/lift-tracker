@@ -178,6 +178,8 @@ export function createWorkoutScreens(A) {
     const planDay0 = A.db.settings.planSince === todayStr() && day === dayKeyOf(todayStr());
     const banner = !session && !planDay0 ? [A.peopleOn() ? A.people.togetherBanner(dateOfDay(day)) : '', A.seasonBanner(), A.train.recoveryCheck(), A.skippedPrompt(day), A.train.weekPrompt(), A.extras.backupBanner(), A.db.settings.welcomed ? A.train.installHint() : ''].filter(Boolean)[0] || '' : '';
     html += banner;
+    // Near a race or meet: what that does to today's lifting, with the option to do it all anyway.
+    if (!session) html += A.eventUi.trainCard(day, !!dayPlan(A.db, day) && (mode === 'lift' || mode === 'both'));
     html += A.blockCheckinBanner();
     if (needsRotationPrompt(A.db)) {
       const nextId = nextRowCompound(A.db);
@@ -236,6 +238,11 @@ export function createWorkoutScreens(A) {
     // Exercise list
     const selecting = !!A.ui.selecting;
     const sel = A.ui.selected || new Set();
+    if (!session && !items.length && dayPlan(A.db, day)) {
+      html += `<p class="muted small center pad">Nothing to lift today.</p>`;
+      html += `<div class="quick-log"><button class="chip" data-a="quick-log" data-day="${day}">${icon('plus')} Log cardio, yoga or mobility</button></div>`;
+      return html;
+    }
     html += `<div class="list-head">
       <h2>${items.filter((i) => !i.phase).length} exercise${items.filter((i) => !i.phase).length === 1 ? '' : 's'}</h2>
       <div class="row">
@@ -573,7 +580,7 @@ export function createWorkoutScreens(A) {
         <input class="cell" type="text" inputmode="decimal" data-warm="${item.uid}:${i}:weight" value="${toDisp(w.weight) ?? ''}" aria-label="Ramp-up set ${i + 1} weight">
         <input class="cell" type="text" inputmode="numeric" data-warm="${item.uid}:${i}:reps" value="${w.reps}" aria-label="Ramp-up set ${i + 1} reps">
         <button class="check" data-a="warm-check" data-uid="${item.uid}" data-i="${i}" aria-pressed="${!!w.done}" aria-label="${w.done ? 'Undo' : 'Complete'} ramp-up set ${i + 1}">${icon('check')}</button>
-        ${barbell ? `<span class="wu-plates">${plateText(w.weight, gym)}</span>` : ''}
+        ${barbell ? `<span class="wu-plates">${plateText(w.weight, gym, ex)}</span>` : ''}
       </div>`).join('')}
       <button class="text-btn small-text" data-a="warm-add" data-uid="${item.uid}">${icon('plus')} Add ramp-up set</button>
     </details>`;

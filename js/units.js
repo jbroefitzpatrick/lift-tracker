@@ -39,6 +39,12 @@ export const LB_GYM = { barWeight: 45, plates: [45, 35, 25, 10, 5, 2.5], dbStep:
 export const SMITH_CHOICES = () => (unit === 'kg' ? [5, 7.5, 10, 12.5, 15].map(lbOfKg) : [10, 15, 20, 25, 30, 35]);
 // The usual Smith bar when a gym hasn't said: 25 lb, or 10 kg.
 export const smithBar = (gym) => gym?.smithBar ?? (unit === 'kg' ? lbOfKg(10) : 25);
+// EZ bars: most loadable ones weigh 15–25 lb (about 10 kg). Many gyms instead have fixed-weight EZ
+// bars, usually every 10 lb (5 kg); 'fixed' means those.
+export const ezBar = (gym) => (gym?.ezBar > 0 ? gym.ezBar : unit === 'kg' ? lbOfKg(10) : 25);
+export const ezFixed = (gym) => gym?.ezBar === 'fixed';
+export const FIXED_BAR_STEP = () => (unit === 'kg' ? lbOfKg(5) : 10);
+export const EZ_CHOICES = () => (unit === 'kg' ? [7, 8, 10, 12].map(lbOfKg) : [15, 20, 25, 30]);
 export const BAR_CHOICES = () => (unit === 'kg' ? [20, 15, 10].map(lbOfKg) : [45, 35, 33, 25, 20, 15]);
 export const PLATE_CHOICES = () => (unit === 'kg' ? [25, 20, 15, 10, 5, 2.5, 2, 1.25, 0.5].map(lbOfKg) : [55, 45, 35, 25, 15, 10, 5, 2.5, 1.25]);
 export const DB_STEP_CHOICES = () => (unit === 'kg' ? [1, 2, 2.5, 5].map(lbOfKg) : [2.5, 5, 10]);

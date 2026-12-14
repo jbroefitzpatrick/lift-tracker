@@ -14,7 +14,7 @@
 
 import { e1rm } from './engine.js';
 import { liftMax } from './estimate.js';
-import { roundToGym, activeGym } from './gym.js';
+import { roundToGym, activeGym, gymFor } from './gym.js';
 import { todayStr, addDays, mondayOf, daysBetween } from './store.js';
 
 export const WARM = [[0.4, 5], [0.6, 3], [0.75, 2], [0.85, 1]];
@@ -42,7 +42,8 @@ export function estimatedMax(db, exId, date = todayStr()) {
 export function testPlan(ex, est, gym) {
   const r = (p) => roundToGym(ex, est * p, gym);
   const warm = [];
-  if (ex.type?.startsWith('barbell') && gym.barWeight < est * 0.35) warm.push({ weight: gym.barWeight, reps: 10 });
+  const bar = gymFor(ex, gym).barWeight;
+  if (ex.type?.startsWith('barbell') && bar && bar < est * 0.35) warm.push({ weight: bar, reps: 10 });
   for (const [p, reps] of WARM) { const w = r(p); if (w > (warm[warm.length - 1]?.weight || 0)) warm.push({ weight: w, reps }); }
   const attempts = ATTEMPTS.map(r);
   for (let i = 1; i < attempts.length; i++) if (attempts[i] <= attempts[i - 1]) attempts[i] = roundToGym(ex, attempts[i - 1] + (Number(ex.increment) || 5), gym);

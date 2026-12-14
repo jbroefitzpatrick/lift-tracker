@@ -1,12 +1,13 @@
 // Setting up a race or a powerlifting meet, and the card that shows where you are in the plan.
 
-import { todayStr, addDays, mondayOf, daysBetween, safetySnapshot } from './store.js';
+import { todayStr, addDays, mondayOf, daysBetween, dateOfDay, safetySnapshot } from './store.js';
 import { wUnit, toDisp, fromDisp } from './units.js';
 import { estimatedMax } from './maxes.js';
 import {
   SPORTS, DISTANCES, LIFT_LEVELS, RECOMMENDED_WEEKS, MEET_FORMATS, MEET_LIFTS, TRI_LEGS,
   eventLabel, eventDistance, planWeeks, weekIndex, raceWeeks, raceWeekPlan, vdotOf, predictSec, runPaces,
   fmtDur, parseDur, fmtPace, fmtDist, raceCheck, recoveryDay, recoveryDays, estMaxHr, meetWeeks, meetDays, attemptsFor, suggestedGoal, goalCheck, enduranceStrengthDays, planLiftDays, fitMeetIntoPlan,
+  eventLiftRule, eventUnconfirmed, liftAnyway,
 } from './event-plan.js';
 
 const DAY_KEYS = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'];
@@ -249,11 +250,35 @@ export function createEvent(ctx) {
     if (!ev) return;
     if (!finished && !(await ctx.ask(`Remove the plan for ${eventLabel(ev).toLowerCase()}?${ev.prev ? ' Your previous lifting plan comes back.' : ''} Logged workouts stay in your history.`, 'Remove', true))) return;
     if (ev.prev) { db.plan = ev.prev.plan; db.settings.dayModes = ev.prev.dayModes; }
-    if (finished || ev.date < todayStr()) (db.eventHistory ||= []).push({ type: ev.type, label: eventLabel(ev), date: ev.date });
+    if ((finished || ev.date < todayStr()) && ev.raced !== false) (db.eventHistory ||= []).push({ type: ev.type, label: eventLabel(ev), date: ev.date });
     delete db.event;
     db.week = null;
     ctx.persist(); ctx.closeSheet(); ctx.render();
     ctx.toast(finished ? 'Your previous plan is back.' : 'Event removed.');
+  }
+
+  // ---------- Did it go ahead? ----------
+  const nameOf = (ev) => (ev.type === 'meet' ? 'meet' : ev.customLabel ? `${ev.customLabel} ${ev.sport === 'bike' ? 'ride' : 'race'}` : eventLabel(ev));
+  const racedQuestion = (ev) => `<div class="notice-card ev-raced">
+      <p><b>Did the ${esc(nameOf(ev))} on ${ctx.fmtDate(ev.date)} go ahead?</b></p>
+      <p class="small muted">If it did, the next few days ease off so you can recover. If not, your regular plan carries on.</p>
+      <div class="row"><button class="btn primary grow" data-a="ev-raced" data-v="1">Yes, it did</button><button class="btn grow" data-a="ev-raced" data-v="0">No</button></div>
+    </div>`;
+
+  // ---------- The note on Train: what the event does to today's lifting ----------
+  function trainCard(day, hasPlan) {
+    const ev = ctx.db.event;
+    if (!ev) return '';
+    if (eventUnconfirmed(ev)) return racedQuestion(ev);
+    if (!hasPlan) return '';
+    const d = dateOfDay(day);
+    if (liftAnyway(ev, d)) {
+      const was = eventLiftRule({ ...ctx.db, event: { ...ev, liftAnyway: [] } }, day);
+      return was ? `<div class="notice-card"><p>Full workout today, as you asked.</p><div class="row"><button class="btn" data-a="ev-lift-undo" data-day="${day}">Ease off instead</button></div></div>` : '';
+    }
+    const rule = eventLiftRule(ctx.db, day);
+    if (!rule) return '';
+    return `<div class="notice-card"><p>${esc(rule.text)}</p><div class="row"><button class="btn" data-a="ev-lift-anyway" data-day="${day}">Do the full workout</button></div></div>`;
   }
 
   // ---------- The card on Plan ----------
@@ -263,10 +288,15 @@ export function createEvent(ctx) {
     if (!ev) return `<button class="card ev-card ev-empty" data-a="ev-choose"><span class="grow"><b>Training for a race or meet?</b><span class="muted small">Running, cycling, triathlon or powerlifting: set a date and a target</span></span></button>`;
     const label = ev.customLabel ? `${ev.customLabel} ${ev.sport === 'bike' ? 'ride' : 'race'}` : eventLabel(ev);
     const left = daysBetween(todayStr(), ev.date);
+    if (eventUnconfirmed(ev)) return racedQuestion(ev);
     const recN = recoveryDay(ev, todayStr());
     if (recN) {
-      return `<section class="card ev-card"><h3>${esc(label)} · recovery</h3><p class="small">Day ${recN} of ${recoveryDays(ev)}: ${ev.type === 'meet' ? 'lifting at half the sets, moderate weights' : 'easy sessions only and lifting at half the sets'}. Then your regular plan picks back up.</p>
+      return `<section class="card ev-card"><h3>${esc(label)} · recovery</h3><p class="small">Day ${recN} of ${recoveryDays(ev)}: ${ev.type === 'meet' ? 'lifting at half the sets, moderate weights' : recN <= 3 ? 'easy sessions, and upper body only at half the sets' : 'easy sessions, and lifting at half the sets'}. Then your regular plan picks back up.</p>
         <div class="row"><button class="btn grow" data-a="ev-finish">${ev.prev ? 'Restore my plan now' : 'Finish now'}</button><button class="btn grow" data-a="ev-choose">Plan the next one</button></div></section>`;
+    }
+    if (left < 0 && ev.raced === false) {
+      return `<section class="card ev-card"><h3>${esc(label)}</h3><p class="small muted">${ctx.fmtDate(ev.date)}. It didn't go ahead, so your regular plan carries on. Set a new date, or finish with this one.</p>
+        <div class="row"><button class="btn primary grow" data-a="ev-edit">Set a new date</button><button class="btn grow" data-a="ev-finish">${ev.prev ? 'Restore my lifting plan' : 'Finish'}</button></div></section>`;
     }
     if (left < 0) {
       return `<section class="card ev-card"><h3>${esc(label)} · done</h3><p class="small muted">${ctx.fmtDate(ev.date)}. How did it go? Log the result as a workout, then go back to your regular plan.</p>
@@ -309,6 +339,25 @@ export function createEvent(ctx) {
     'ev-start': () => start(),
     'ev-remove': () => remove(false),
     'ev-finish': () => remove(true),
+    'ev-raced': (d) => {
+      const ev = ctx.db.event;
+      if (!ev) return;
+      ev.raced = d.v === '1';
+      ctx.persist(); ctx.render();
+      ctx.toast(ev.raced ? 'Recovery days are on. Easy does it.' : 'Your regular plan carries on. Change the date in Plan.');
+    },
+    'ev-lift-anyway': (d) => {
+      const ev = ctx.db.event;
+      if (!ev) return;
+      ev.liftAnyway = [...(ev.liftAnyway || []).filter((x) => x >= todayStr()), dateOfDay(d.day)];
+      ctx.persist(); ctx.render();
+    },
+    'ev-lift-undo': (d) => {
+      const ev = ctx.db.event;
+      if (!ev) return;
+      ev.liftAnyway = (ev.liftAnyway || []).filter((x) => x !== dateOfDay(d.day));
+      ctx.persist(); ctx.render();
+    },
   };
   // Typing in a field updates the preview without redrawing the form.
   function onInput(e) {
@@ -323,5 +372,5 @@ export function createEvent(ctx) {
     refreshPreview();
     return true;
   }
-  return { card, openChooser, actions, onInput };
+  return { card, trainCard, openChooser, actions, onInput };
 }

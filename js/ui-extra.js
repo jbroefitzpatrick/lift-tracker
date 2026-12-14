@@ -10,7 +10,7 @@ import { EX_INFO, stepsFor } from './exercise-info.js';
 import { EXTRA_STEPS } from './exercise-info-extra.js';
 import { bestRecords } from './records.js';
 import { activeGym, GEAR } from './gym.js';
-import { wt, wtEst, toDisp, wUnit, SMITH_CHOICES, smithBar, BAR_CHOICES, PLATE_CHOICES, DB_STEP_CHOICES, MACHINE_STEP_CHOICES, fromDisp } from './units.js';
+import { wt, wtEst, toDisp, wUnit, SMITH_CHOICES, smithBar, EZ_CHOICES, ezBar, ezFixed, BAR_CHOICES, PLATE_CHOICES, DB_STEP_CHOICES, MACHINE_STEP_CHOICES, fromDisp } from './units.js';
 import { MUSCLES } from './bank.js';
 import { chips as kitChips } from './ui-kit.js';
 import { muscleIcon } from './body.js';
@@ -181,6 +181,7 @@ export function createExtras(ctx) {
           <div class="row gear-all"><button class="text-btn" data-a="gym-gear-all" data-g="${gk}" data-v="1">Select all</button><button class="text-btn" data-a="gym-gear-all" data-g="${gk}" data-v="0">Select none</button></div></details>`; }).join('')}</div></div>
       <div class="field"><span>Barbell weight (${wUnit()})</span>${chips('barWeight', BAR_CHOICES(), g.barWeight)}</div>
       <div class="field"><span>Smith machine bar (${wUnit()})</span>${chips('smithBar', SMITH_CHOICES(), smithBar(g))}<p class="small muted">Most weigh 15–25 lb. A counterbalanced bar feels lighter. The label on the machine has the number.</p></div>
+      <div class="field"><span>EZ bar (${wUnit()})</span>${kitChips('gym-set', 'ezBar', [...EZ_CHOICES().map((v) => [v, toDisp(v)]), ['fixed', 'Fixed bars']], ezFixed(g) ? 'fixed' : ezBar(g), { match: same })}<p class="small muted">Most loadable EZ bars weigh 15–25 lb. Pick fixed bars if the gym has a rack of preset ones.</p></div>
       <div class="field"><span>Plates available (${wUnit()})</span>${chips('plates', PLATE_CHOICES(), g.plates, true)}</div>
       <div class="grid2">
         <div class="field"><span>Dumbbell jumps (${wUnit()})</span>${chips('dbStep', DB_STEP_CHOICES(), g.dbStep)}</div>

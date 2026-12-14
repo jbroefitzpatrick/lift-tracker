@@ -11,7 +11,10 @@
 //   volume by roughly half while keeping some intensity (bosquet2007).
 // - Lifting: none, minimal (1 session), supportive (2 sessions of heavy and explosive work, which
 //   improves running and cycling economy: ronnestad2014, blagrove2018) or hybrid (your own lifting
-//   plan, eased off near the race). The last heavy leg session is at least a week before the race.
+//   plan, eased off near the race). The last week keeps lifting at half the sets and the same
+//   weights, since heavy loads hold strength on far less volume (bosquet2007, spiering2021); legs
+//   stop 3 days out and all lifting 1 day out. After the race, legs rest for 3 days while the
+//   damage running does to them repairs (warhol1985); upper body carries on at half the sets.
 // - The plan adjusts as you go: a missed key session moves to the next suitable easy day (never
 //   crammed next to another hard one); a week with less than half the plan done holds volume back
 //   the next week instead of jumping ahead; and optional 5K time trials in easier weeks, or a race
@@ -80,7 +83,7 @@ const RECOVERY = { '5k': 4, '10k': 7, half: 10, marathon: 14, '40k': 4, '100k': 
 export const recoveryDays = (ev) => (ev?.type === 'meet' ? 7 : RECOVERY[ev?.distance] || 7);
 // Day n of the recovery (1 = the day after), or null.
 export function recoveryDay(ev, date = todayStr()) {
-  if (!ev?.date) return null;
+  if (!ev?.date || ev.raced === false) return null; // the event didn't go ahead
   const n = daysBetween(ev.date, date);
   return n >= 1 && n <= recoveryDays(ev) ? n : null;
 }
@@ -507,43 +510,78 @@ export function enduranceStrengthDays(db, ev, plan = null) {
   return [A.filter(Boolean), B.filter(Boolean)];
 }
 
-// Lifting near the race: fewer sets in the peak, half the sets in the taper, and nothing heavy in
-// the last week. Applied on top of whatever the day's plan is.
+// Lifting near the race: fewer sets in the peak, half the sets in the taper and the last week, legs
+// off from 3 days out and no lifting the last day. Applied on top of whatever the day's plan is.
 // The meet itself: a lifting day whatever the plan says (warm-ups to the openers, then attempts).
 export const isMeetDay = (db, day, date = todayStr()) => db.event?.type === 'meet' && dateOfDay(day, date) === db.event.date;
 
+const LEG_MUSCLES = ['quads', 'hamstrings', 'glutes', 'calves', 'adductors', 'abductors'];
+const isLift = (it) => it.ex?.category !== 'conditioning';
+const isLegs = (it) => it.ex?.primary?.some((m) => LEG_MUSCLES.includes(m));
+const halfSets = (it, note) => ({ ...it, sets: Math.max(1, Math.ceil(it.sets / 2)), note: it.note || note });
+// The day after the event date asks whether it went ahead; until then nothing about lifting changes.
+export const eventUnconfirmed = (ev, date = todayStr()) => !!ev?.date && ev.raced == null && date > ev.date && daysBetween(ev.date, date) <= recoveryDays(ev);
+export const liftAnyway = (ev, d) => !!ev?.liftAnyway?.includes(d);
+
+// What the event does to lifting on a date: { kind, text }, or null when the plan stands.
+// kind: 'none' (no lifting), 'upper' (upper body only, half the sets), 'half', 'singles' (meet week).
+export function eventLiftRule(db, day, date = todayStr()) {
+  const ev = db.event;
+  if (!ev) return null;
+  const d = dateOfDay(day, date);
+  if (liftAnyway(ev, d)) return null;
+  const race = ev.type === 'race';
+  const recN = eventUnconfirmed(ev, d) ? null : recoveryDay(ev, d);
+  if (recN) {
+    const of = `day ${recN} of ${recoveryDays(ev)}`;
+    if (race && recN <= 3) return { kind: 'upper', text: `Race recovery, ${of}: upper body only at half the sets while your legs recover.` };
+    return { kind: 'half', text: `${race ? 'Race' : 'Meet'} recovery, ${of}: half the sets${race ? '' : ' at moderate weights'}.` };
+  }
+  const i = weekIndex(ev, d);
+  if (i == null) return null;
+  const n = daysBetween(d, ev.date);
+  if (ev.type === 'meet') {
+    if (meetWeeks(ev)[i].block !== 'meet' || n === 0) return null;
+    if (n < 3) return { kind: 'none', text: `Meet in ${n} day${n === 1 ? '' : 's'}: rest so you're fresh for it.` };
+    return { kind: 'singles', text: 'Meet week: light singles on the competition lifts to stay sharp.' };
+  }
+  if (!race) return null;
+  const when = n === 0 ? 'Race day' : n === 1 ? 'Race tomorrow' : `Race in ${n} days`;
+  if (n <= 1) return { kind: 'none', text: `${when}: no lifting so you start fresh.` };
+  if (n <= 3) return { kind: 'upper', text: `${when}: upper body only at half the sets. Legs rest until the race.` };
+  if (n < 7 || raceWeeks(ev)[i].raceWeek) return { kind: 'half', text: `${when}: half the sets at the same weights.` };
+  return null;
+}
+
 export function eventLiftAdjust(db, day, items, date = todayStr()) {
   const ev = db.event;
-  const recN = ev ? recoveryDay(ev, dateOfDay(day, date)) : null;
-  if (recN) {
-    const liftIt = (it) => it.ex?.category !== 'conditioning';
-    if (ev.type === 'race' && recN <= 3) return items.filter((it) => !liftIt(it));
-    return items.map((it) => (liftIt(it) ? { ...it, sets: Math.max(1, Math.ceil(it.sets / 2)), note: it.note || (ev.type === 'meet' ? 'Week after the meet: half the sets, moderate weights' : 'Recovering from the race: half the sets') } : it));
-  }
-  if (ev?.type === 'meet') {
-    const d = dateOfDay(day, date);
-    const i = weekIndex(ev, d);
-    if (i == null) return items;
-    const w = meetWeeks(ev)[i];
-    if (w.block !== 'meet') return w.deload ? items.map((it) => (!it.meet && it.ex?.category !== 'conditioning' && it.sets > 2 ? { ...it, sets: it.sets - 1 } : it)) : items;
-    if (d === ev.date) {
-      const lifts = MEET_FORMATS[ev.format || 'full'][1];
-      return lifts.map((l, k) => ({ uid: `meet-${l}`, exerciseId: MEET_LIFTS[l], group: String(k + 1), sets: 3, repMin: 1, repMax: 1, restSec: 600, meet: { lift: l, kind: 'comp' }, note: 'Meet day', ex: db.exercises[MEET_LIFTS[l]] })).filter((it) => it.ex);
-    }
-    if (d > ev.date || daysBetween(d, ev.date) < 3) return [];
-    return items.filter((it) => it.meet?.kind === 'comp' && it.meet.lift !== 'deadlift').map((it) => ({ ...it, note: 'Meet week: light singles to stay sharp' }));
-  }
-  if (!ev || ev.type !== 'race') return items;
+  if (!ev) return items;
   const d = dateOfDay(day, date);
+  if (ev.type === 'meet' && d === ev.date && !liftAnyway(ev, d)) {
+    const lifts = MEET_FORMATS[ev.format || 'full'][1];
+    return lifts.map((l, k) => ({ uid: `meet-${l}`, exerciseId: MEET_LIFTS[l], group: String(k + 1), sets: 3, repMin: 1, repMax: 1, restSec: 600, meet: { lift: l, kind: 'comp' }, note: 'Meet day', ex: db.exercises[MEET_LIFTS[l]] })).filter((it) => it.ex);
+  }
+  const rule = eventLiftRule(db, day, date);
+  if (rule) {
+    const recovering = !!recoveryDay(ev, d);
+    const note = recovering ? (ev.type === 'meet' ? 'Week after the meet: half the sets, moderate weights' : 'Recovering from the race: half the sets') : 'Race week: half the sets, same weights';
+    if (rule.kind === 'none') return items.filter((it) => !isLift(it));
+    if (rule.kind === 'upper') return items.filter((it) => !isLift(it) || !isLegs(it)).map((it) => (isLift(it) ? halfSets(it, note) : it));
+    if (rule.kind === 'half') return items.map((it) => (isLift(it) ? halfSets(it, note) : it));
+    if (rule.kind === 'singles') return items.filter((it) => it.meet?.kind === 'comp' && it.meet.lift !== 'deadlift').map((it) => ({ ...it, note: 'Meet week: light singles to stay sharp' }));
+  }
+  if (liftAnyway(ev, d) || recoveryDay(ev, d)) return items;
   const i = weekIndex(ev, d);
   if (i == null) return items;
+  if (ev.type === 'meet') {
+    const w = meetWeeks(ev)[i];
+    return w.deload ? items.map((it) => (!it.meet && isLift(it) && it.sets > 2 ? { ...it, sets: it.sets - 1 } : it)) : items;
+  }
+  if (ev.type !== 'race') return items;
   const w = raceWeeks(ev)[i];
-  const lift = (it) => it.ex?.category !== 'conditioning';
-  if (w.raceWeek || daysBetween(d, ev.date) < 7) return items.filter((it) => !lift(it));
-  if (w.phase === 'taper') return items.map((it) => (lift(it) ? { ...it, sets: Math.max(1, Math.ceil(it.sets / 2)), note: it.note || 'Taper: half the sets, same weights' } : it));
-  const legs = (it) => it.ex?.primary?.some((m) => ['quads', 'hamstrings', 'glutes', 'calves'].includes(m));
-  if (ev.lifting === 'hybrid' && (w.phase === 'base' || w.phase === 'build')) return items.map((it) => (lift(it) && it.ex?.category === 'accessory' && legs(it) && it.sets > 2 ? { ...it, sets: it.sets - 1 } : it));
-  if (w.phase === 'peak' && (ev.lifting === 'hybrid' || ev.lifting === 'support')) return items.map((it) => (lift(it) && it.ex?.category === 'accessory' && it.sets > 2 ? { ...it, sets: it.sets - 1 } : it));
+  if (w.phase === 'taper') return items.map((it) => (isLift(it) ? halfSets(it, 'Taper: half the sets, same weights') : it));
+  if (ev.lifting === 'hybrid' && (w.phase === 'base' || w.phase === 'build')) return items.map((it) => (isLift(it) && it.ex?.category === 'accessory' && isLegs(it) && it.sets > 2 ? { ...it, sets: it.sets - 1 } : it));
+  if (w.phase === 'peak' && (ev.lifting === 'hybrid' || ev.lifting === 'support')) return items.map((it) => (isLift(it) && it.ex?.category === 'accessory' && it.sets > 2 ? { ...it, sets: it.sets - 1 } : it));
   return items;
 }
 
