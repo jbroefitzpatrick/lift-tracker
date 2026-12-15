@@ -234,6 +234,7 @@ function toast(msg, act = null) {
   if (act) {
     const b = document.createElement('button');
     b.className = 'toast-act'; b.dataset.a = act.a; b.textContent = act.label;
+    for (const [k, v] of Object.entries(act.data || {})) b.dataset[k] = v;
     t.append(' ', b);
   }
   t.classList.toggle('has-act', !!act);
@@ -1244,13 +1245,22 @@ function cardModel(item, session, isDeload) {
   if (entry) t.sets = entry.sets.length;
   const sets = entry ? entry.sets : t.setWeights ? ladderSets(t, ex, gym) : Array.from({ length: t.sets }, () => newSet(target, t.reps));
   const notices = [];
-  if (!isAvailable(db, ex)) notices.push(['warn', db.exPrefs[ex.id] === 'never' ? 'Marked "never suggest". Swap it.' : `Not available at ${gym.name}. Swap it.`]);
+  if (!isAvailable(db, ex)) notices.push(['warn', db.exPrefs[ex.id] === 'never' ? 'Set to never suggest. Swap it.' : `Not available at ${gym.name}. Swap it.`]);
   if (entry?.pain) notices.push(['bad', `Stopped for pain${ex.substitute ? ` · try ${ex.substitute}` : ''}`]);
   else if (t.painWarning) notices.push(['bad', 'Two pain flags in two weeks']);
   const pn = painNotice(ex, entry);
   if (pn) notices.push(pn);
   if (t.stalled) notices.push(['warn', 'No progress in 3 workouts']);
   return { ex, gym, t, target, entry, sets, notices };
+}
+
+// How often the app picks an exercise when it builds plans, swaps, rotates or picks warm-ups.
+const SUGGEST = [['prefer', 'More'], ['', 'Normal'], ['avoid', 'Less'], ['never', 'Never']];
+const SUGGEST_TOAST = { prefer: 'comes up more often', '': 'comes up as usual', avoid: 'comes up less often', never: "won't be suggested" };
+function setPref(id, v) {
+  if (v) db.exPrefs[id] = v; else delete db.exPrefs[id];
+  persist();
+  toast(`${db.exercises[id].name} ${SUGGEST_TOAST[v || '']}.`);
 }
 
 // Details & options for one exercise: kept off the card so the card stays simple.
@@ -1273,6 +1283,7 @@ function openExMenu(uid) {
       ${row('ex-details', 'info', 'More info')}
       ${row('ex-remove', 'trash', 'Delete', '', 'danger-row')}
     </div>
+    <div class="field"><span>Suggest this exercise</span>${seg('ex-pref', null, SUGGEST, db.exPrefs[item.ex.id] || '', { label: 'Suggest this exercise', cls: 'small-seg', data: { id: item.ex.id, uid } })}</div>
     <button class="btn plain block" data-a="close-sheet">Cancel</button>`);
 }
 
@@ -1429,10 +1440,10 @@ function openBlockReview(index) {
     ${focus.map((id) => { const ex = db.exercises[id]; const p = liftProgress(db, id, blk); return ex ? `<div class="list-row focus-row"><span class="thumb sm">${thumb(ex)}</span><span class="grow"><b>${esc(ex.name)}</b><span class="pick-sub">${progressText(p)} · ${p.sessions} sessions</span></span></div>` : ''; }).join('')}
     <h3 class="sheet-h">How did the block feel?</h3>
     <div class="seg-mini wide" role="group" aria-label="How did the block feel">${['Too easy', 'About right', 'Too much'].map((l, i) => `<button data-a="block-feel" data-v="${i}" class="${ui.blockFeel === i ? 'on' : ''}">${l}</button>`).join('')}</div>
-    <p class="muted small">Block ${index + 1} keeps the same focus lifts. To change them, use Edit focus on the Plan tab after saving.</p>
+    <p class="muted small">Block ${index + 1} keeps the same focus lifts. You can change them after saving.</p>
     <div class="field"><span>Notes</span><textarea id="block-note" rows="2" placeholder="What worked, what to change"></textarea></div>
     <button class="btn primary block big" data-a="block-save" data-i="${index}">Save check-in</button>
-    <p class="muted small">Want different exercises or rep ranges next block? Rebuild your plan from Training goals, or edit days in Plan.</p>`);
+    <button class="btn plain block" data-a="build-choose">Rebuild my plan</button>`);
 }
 
 // ---------- Cardio ----------
@@ -3239,7 +3250,7 @@ const actions = {
     db.blocks.focus[index + 1] = [...ui.focusDraft];
     if (db.blocks.byDay?.[index]) db.blocks.byDay[index + 1] = JSON.parse(JSON.stringify(db.blocks.byDay[index]));
     ui.blockFeel = undefined;
-    persist(); closeSheet(); render(); toast(`Block ${index} saved. Block ${index + 1} focus is set.`);
+    persist(); closeSheet(); render(); toast(`Block ${index} saved.`, { a: 'block-focus', label: 'Change focus', data: { i: index + 1 } });
   },
   'deload-weeks': (d) => { db.settings.deloadEvery = Math.max(3, Math.min(8, db.settings.deloadEvery + +d.v)); persist(); render(); },
   'deload-style': (d) => { db.settings.deload = { ...deloadOf(db), style: d.v }; persist(); render(); },
@@ -3248,6 +3259,8 @@ const actions = {
   'ramp-start': (d) => { db.settings.rampStart = +d.v; persist(); render(); },
   'ramp-end': (d) => { db.settings.rampEnd = +d.v; persist(); render(); },
   'ex-sheet': (d) => openExMenu(d.uid),
+  'ex-pref': (d) => { setPref(d.id, d.v); openExMenu(d.uid); render(); },
+  'ex-pref-set': (d) => { setPref(d.id, d.v); render(); },
   'ex-details': (d) => openExerciseSheet(d.uid, d.focus),
   'xv-mode': (d) => xvSet(d.uid, () => ({ mode: d.v })),
   'xv-every': (d) => xvSet(d.uid, () => ({ every: d.v })),
@@ -3566,10 +3579,11 @@ const actions = {
   'explain-week': () => {
     const wi = weekInfo(db);
     openSheet(`<h2>${db.settings.deloadOff ? `Week ${wi.week}` : `Week ${wi.cyclePos} of ${wi.cycleLen}`}</h2>
-      <p class="small">Training runs in blocks of a few weeks. Each week asks a little more (you stop a rep or so closer to failure), and ${db.settings.deloadOff ? 'you take a lighter week when you choose' : 'the last week is a lighter deload'} so your body catches up and you come back stronger.</p>
+      <p class="small">Training runs in blocks of a few weeks. Each week asks a little more (you stop a rep or so closer to failure), and ${db.settings.deloadOff ? 'you take a lighter week when you choose' : 'the last week is a lighter deload'} so you recover and come back stronger.</p>
       ${wi.isDeload ? '<p class="small"><b>This is a deload week:</b> ' + esc(deloadText(db).toLowerCase()) + '.</p>' : ''}
-      <p class="muted small">Block length and deloads: Settings → Training → Advanced. ${refChips(['bell2022'])}</p>
-      <button class="btn block" data-a="close-sheet">Got it</button>`);
+      <p class="muted small">${refChips(['bell2022'])}</p>
+      <button class="btn block" data-a="open-settings" data-page="training">Change blocks and deloads</button>
+      <button class="btn plain block" data-a="close-sheet">Done</button>`);
   },
   'set-effort-scale': (d) => { db.settings.effortScale = d.v; persist(); render(); },
   // During a workout the photo is a strip; tap it for the full picture.
@@ -3744,9 +3758,10 @@ const actions = {
     if (picker.mode === 'add') { closeSheet(); setTimeout(() => addPlanItem(d.id), 200); return; }
     if (picker.mode === 'session-add' || (picker.mode === 'today-add' && sessionFor(ui.day))) { addToSession(d.id); closeSheet(); render(); toast(`Added ${ex.name}.`); return; }
     if (picker.mode === 'today-add') { addToPlanDay(ui.day, d.id); closeSheet(); render(); toast(`Added ${ex.name} to ${FULL_DAY[ui.day]}s.`); return; }
+    const less = picker.currentId && picker.currentId !== d.id && !db.exPrefs[picker.currentId] ? { a: 'ex-pref-set', label: 'Suggest less', data: { id: picker.currentId, v: 'avoid' } } : null;
     if (picker.mode === 'plan-swap') {
       swapInPlan(ui.planDay, picker.uid, d.id);
-      closeSheet(); render(); toast(`${DAY_NAMES[ui.planDay]} plan now uses ${ex.name}.`);
+      closeSheet(); render(); toast(`${DAY_NAMES[ui.planDay]} plan now uses ${ex.name}.`, less);
       return;
     }
     // From today's workout
@@ -3755,11 +3770,11 @@ const actions = {
     if (!inPlan && notStarted()) {
       const drill = (it) => { it.exerciseId = d.id; const m = ex.metric === 'time' ? 'time' : 'reps'; if (m !== it.metric) { it.metric = m; it.target = m === 'time' ? 30 : 10; it.repMin = it.repMax = m === 'reps' ? it.target : 1; } };
       if (!keepWarm(() => draftEdit(ui.day, picker.uid, extraPhase(picker.uid) ? drill : (it) => { it.exerciseId = d.id; delete it.role; delete it.variants; it.manual = true; }))) return;
-      closeSheet(); render(); return toast(`Swapped to ${ex.name} for this ${FULL_DAY[ui.day]}.`);
+      closeSheet(); render(); return toast(`Swapped to ${ex.name} for this ${FULL_DAY[ui.day]}.`, less);
     }
     if (picker.scope === 'today' || sessionFor(ui.day)) swapInSession(picker.uid, d.id);
     closeSheet(); render();
-    toast(inPlan ? `Swapped to ${ex.name} in your plan.` : `Swapped to ${ex.name}.`);
+    toast(inPlan ? `Swapped to ${ex.name} in your plan.` : `Swapped to ${ex.name}.`, less);
   },
 
   'pe-save': (d) => { keepWarm(() => savePlanEdit(+d.i)); persist(); render(); },
@@ -3903,7 +3918,7 @@ document.addEventListener('change', (e) => {
   if (a === 'set-exprog') { actions[a](el.dataset, el); return; }
   if (a === 'week-start') { db.settings.weekStart = el.value; setWeekStart(el.value); persist(); render(); toast(`Weeks now start on ${FULL_DAY[el.value]}.`); return; }
   if (a === 'pk-muscle') { picker.muscle = el.value; renderPickerList(); return; }
-  if (a === 'pe-ex') { $('#pe-new').hidden = el.value !== '__new'; fillMeta(el.value); peVaryFor(el.value); return; }
+  if (a === 'pe-ex') { $('#pe-new').hidden = el.value !== '__new'; const ce = db.exercises[el.value]; document.querySelectorAll('.pe-cond').forEach((f) => { f.hidden = !!ce && ce.category !== 'conditioning' && (ce.metric || 'reps') === 'reps'; }); fillMeta(el.value); peVaryFor(el.value); return; }
   if (a === 'sw-name') { saved.rename(el.dataset.id, el.value); return; }
   if (a === 'plan-name') { db.plan[ui.planDay].name = el.value.trim() || db.plan[ui.planDay].name; persist(); return; }
   if (a === 'def-inc') { const v = fromDisp(parseFloat(el.value)); if (v > 0) { db.settings.defaultIncrements[el.dataset.k] = v; persist(); } return; }

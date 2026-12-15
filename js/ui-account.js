@@ -80,7 +80,7 @@ export function createAccountUi(ctx) {
         <p class="small">Your account already has workouts and this phone has its own. Combine them, or replace this phone's data with the account's.</p>
         <button class="btn primary block big" data-a="acct-link" data-v="merge">Combine both</button>
         <button class="btn block" data-a="acct-link" data-v="replace">Use the account's data</button>
-        <p class="muted small">Either way, a snapshot of this phone's data is kept first (Settings → Backup and data → Restore an automatic snapshot).</p>`);
+        <p class="muted small">Either way, a snapshot of this phone's data is kept first.</p>`);
       return;
     }
     await finishLink(remote.count && !hasOwnData(ctx.db) ? 'replace' : 'merge');

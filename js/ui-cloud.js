@@ -184,7 +184,7 @@ export function createCloud(ctx) {
     if (link) {
       setCloudConfig({ ...link, fromLink: true });
       history.replaceState(null, '', location.pathname + location.search);
-      setTimeout(() => ctx.toast('Backup server added. Turn on cloud backup in Settings → Backup and data.'), 600);
+      setTimeout(() => ctx.toast('Backup server added.', { a: 'open-settings', label: 'Turn on backup', data: { page: 'backup' } }), 600);
     }
     auto('open');
     document.addEventListener('visibilitychange', () => { if (document.hidden) auto('hide'); });

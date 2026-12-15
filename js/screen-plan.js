@@ -213,6 +213,7 @@ export function createPlanScreens(A) {
     const opts = [...Object.keys(MUSCLES), '_other'].filter((k) => byMuscle[k]).map((k) =>
       `<optgroup label="${MUSCLES[k] || 'Other'}">${byMuscle[k].sort((a, b) => a.name.localeCompare(b.name))
         .map((e) => `<option value="${e.id}" ${e.id === it.exerciseId ? 'selected' : ''}>${A.esc(e.name)}</option>`).join('')}</optgroup>`).join('');
+    const condFields = isNew || ex.category === 'conditioning' || (it.metric || ex.metric || 'reps') !== 'reps';
     A.openSheet(`
       <h2>${isNew ? 'Add exercise' : 'Edit slot'}</h2>
       ${it.role ? `<p class="muted small">This slot rotates: ${ROW_ROTATION.map((id) => A.esc(A.db.exercises[id].name)).join(' → ')}. Choosing a different exercise stops the rotation.</p>` : ''}
@@ -225,10 +226,9 @@ export function createPlanScreens(A) {
         <div class="field"><span>Rep min</span><input id="pe-min" type="text" inputmode="numeric" value="${it.repMin}"></div>
         <div class="field"><span>Rep max</span><input id="pe-max" type="text" inputmode="numeric" value="${it.repMax}"></div>
         <div class="field"><span>Rest (sec)</span><input id="pe-rest" type="text" inputmode="numeric" value="${it.restSec}"></div>
-        <div class="field"><span>Measure</span><select id="pe-metric">${Object.entries(METRICS).map(([k, v]) => `<option value="${k}" ${k === (it.metric || ex.metric || 'reps') ? 'selected' : ''}>${v}</option>`).join('')}</select></div>
-        <div class="field"><span>Target per round</span><input id="pe-target" type="text" inputmode="numeric" value="${it.target ?? ''}" placeholder="sec, m, cal or reps"></div>
+        <div class="field pe-cond" ${condFields ? '' : 'hidden'}><span>Measure</span><select id="pe-metric">${Object.entries(METRICS).map(([k, v]) => `<option value="${k}" ${k === (it.metric || ex.metric || 'reps') ? 'selected' : ''}>${v}</option>`).join('')}</select></div>
+        <div class="field pe-cond" ${condFields ? '' : 'hidden'}><span>Target per round</span><input id="pe-target" type="text" inputmode="numeric" value="${it.target ?? ''}" placeholder="sec, m, cal or reps"></div>
       </div>
-      <p class="muted small">Measure and target are for conditioning: time, distance or calories per round. Lifts use reps and the rep range above.</p>
       <div class="field"><span>Note for this day</span><input id="pe-note" type="text" value="${A.esc(it.note || '')}"></div>
       <div id="pe-vary">${peVaryHtml()}</div>
       <h3 class="sect">Exercise settings <span class="muted small">(all days)</span></h3>

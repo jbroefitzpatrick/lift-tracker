@@ -92,7 +92,7 @@ export function createPeople(ctx) {
       <p class="code-big">${esc(code)}</p>
       <button class="btn primary block big" data-a="ppl-copy-code" data-v="${esc(code)}">Copy code</button>
       <h3 class="sheet-h">Have ${APP_NAME} on your Home Screen?</h3>
-      <p class="small">Open it there, go to People and tap <b>Enter an invite code</b>, then <b>Paste</b>. iPhone always opens links in Safari, so the code is how the invite gets to the app.</p>
+      <p class="small">Open it there, go to People and tap <b>Enter an invite code</b>, then <b>Paste</b>.</p>
       <h3 class="sheet-h">New to ${APP_NAME}?</h3>
       <p class="small">Tap <b>Share</b> at the bottom of Safari, then <b>Add to Home Screen</b>. Open ${APP_NAME} from there, create an account in Settings → Account and sync, then paste the code in People.</p>
       <button class="btn plain block" data-a="ppl-invite-here">Continue in Safari instead</button>`);
@@ -647,7 +647,7 @@ export function createPeople(ctx) {
     }).join('')}
     <h3 class="sheet-h">How the colors work</h3>
     <div class="tro-key">${[1, 2, 3, 4, 5].map((n) => `<div>${trophySvg({ shape: 'plate', tier: n, label: '', unit: '' }, 30)}${trophySvg({ shape: 'medal', tier: n, label: '', unit: '' }, 30)}<span>${TIER_WORDS[n]}</span></div>`).join('')}</div>
-    <p class="muted small">The harder a trophy is to earn, the higher its color, on one scale for every kind. Plates go white, green, yellow, blue, red, like competition plates. Medals and wreaths go bronze, silver, gold, platinum, then gold with red for the rarest. A strength club gets a gold ring once the weights you've actually lifted add up to it, not just your estimate.</p>`);
+    <p class="muted small">Colors run from easiest to hardest. Plates: white, green, yellow, blue, red. Medals and wreaths: bronze, silver, gold, platinum, then gold with red. A gold ring on a strength club means you lifted it, not just estimated it.</p>`);
   }
   // Strength at a glance: the biggest movers and latest records, shown when there are any.
   function strengthBlock(c) {

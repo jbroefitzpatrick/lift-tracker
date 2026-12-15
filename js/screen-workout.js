@@ -442,8 +442,9 @@ export function createWorkoutScreens(A) {
       ${row('Enough weekly sets', 'Each muscle aims for roughly 10–20 hard sets a week, spread over the days you train.', ['schoenfeld2017vol'])}
       ${row('A balanced week', 'Pressing and pulling stay within 1.5 to 1 of each other, and so do quads and hamstrings. Big imbalances are linked to shoulder and hamstring injuries.', ['kolber2010', 'croisier2008'])}
       ${row('Supersets', 'Accessories pair with an opposing or unrelated muscle, never the same one. That saves time with no loss of strength or growth.', ['zhang2025', 'robbins2010'])}
-      ${row(`Variety: ${VARIETY[v].name.toLowerCase()}`, `${VARIETY[v].desc} Rotating exercises can match fixed ones for growth and is more enjoyable, but constant change slows strength on specific lifts, so focus lifts never rotate. Change it in Settings → Training.`, ['fonseca2014', 'bazvalle2019', 'kassiano2022'])}
-      <button class="btn block" data-a="close-sheet">Close</button>`);
+      ${row(`Variety: ${VARIETY[v].name.toLowerCase()}`, `${VARIETY[v].desc} Rotating builds muscle as well as fixed exercises do, but slows strength on a given lift, so focus lifts never rotate.`, ['fonseca2014', 'bazvalle2019', 'kassiano2022'])}
+      <button class="btn block" data-a="open-settings" data-page="training">Change variety</button>
+      <button class="btn plain block" data-a="close-sheet">Close</button>`);
   }
 
   // ---------- Exercise screen: log sets for one exercise ----------

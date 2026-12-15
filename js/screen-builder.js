@@ -497,7 +497,7 @@ export function createBuilderScreens(A) {
     A.ui.planDay = Object.keys(out.plan)[0];
     window.scrollTo(0, 0);
     A.render();
-    A.toast('New plan applied. Swap or edit anything in Plan.');
+    A.toast('New plan applied.');
   }
 
   function builderInput(el) {

@@ -89,7 +89,7 @@ export function createEvent(ctx) {
     if (ev.lifting === 'hybrid') return [
       `Your lifting days stay: ${dayList(own.liftDays)}.`,
       `${ev.sport === 'bike' ? 'Rides' : 'Sessions'} are placed around them: hard sessions and the long one avoid the day after heavy legs${own.legDays.length ? ` (${dayList(own.legDays)})` : ''}.`,
-      'Leg accessories drop a set through base and build, all accessories in the peak, half the sets in the taper, and no lifting in race week.',
+      'Leg accessories drop a set through base and build, and all accessories in the peak. The taper and race week keep half the sets, with legs resting the last 3 days.',
     ];
     if (ev.lifting === 'none') return ['Your lifting plan is set aside until after the race, and comes back when you finish or remove the event.'];
     const [A] = enduranceStrengthDays(db, ev, basePlan());
@@ -344,7 +344,8 @@ export function createEvent(ctx) {
       if (!ev) return;
       ev.raced = d.v === '1';
       ctx.persist(); ctx.render();
-      ctx.toast(ev.raced ? 'Recovery days are on. Easy does it.' : 'Your regular plan carries on. Change the date in Plan.');
+      if (ev.raced) ctx.toast('Recovery days are on.');
+      else ctx.toast('Your regular plan carries on.', { a: 'ev-edit', label: 'New date' });
     },
     'ev-lift-anyway': (d) => {
       const ev = ctx.db.event;

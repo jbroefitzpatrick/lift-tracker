@@ -83,7 +83,7 @@ export function createTrain(ctx) {
       <button class="btn primary block big" data-a="wk-apply">Apply</button>
       ${ctx.db.week?.start === mondayOf(todayStr()) ? '<button class="btn block" data-a="wk-reset">Reset to plan</button>' : ''}
       <button class="btn plain block" data-a="close-sheet">Cancel</button>
-      <p class="muted small">With weekly sets matched, how often a muscle trains makes little difference, so keeping the sets matters more than keeping the usual days. ${ctx.refChips(['schoenfeld2019freq', 'grgic2018freq', 'pelland2026', 'spiering2021', 'rpLandmarks'])}</p>`);
+      <p class="muted small">Keeping your weekly sets matters more than keeping the usual days. ${ctx.refChips(['schoenfeld2019freq', 'grgic2018freq', 'pelland2026', 'spiering2021', 'rpLandmarks'])}</p>`);
   }
 
   // ---------- Missed a day, or a day that won't work ----------
@@ -105,7 +105,7 @@ export function createTrain(ctx) {
         <button class="list-row" data-a="wk-open"><span class="grow"><b>Fit it into my week</b><span class="pick-sub">Pick the days and time you have</span></span>${icon('right', 'chev')}</button>
         <button class="list-row" data-a="wk-skip-missed"><span class="grow"><b>Skip it</b><span class="pick-sub">Carry on with the plan</span></span></button>
       </div>
-      <p class="muted small">Changes this week only. Reset it any time in Plan.</p>`);
+      <p class="muted small">Changes this week only.</p>`);
   }
 
   // Last week's most recent missed lift: do it today, on a free day, or not at all.
@@ -126,7 +126,7 @@ export function createTrain(ctx) {
         ${c.free.length ? `<div class="makeup-free"><b>Add it on a free day</b>${c.best === 'free' ? '<span class="tag pick">Suggested</span>' : ''}<div class="chips wrap">${c.free.map((d) => `<button class="chip" data-a="makeup" data-v="free" data-to="${d}" aria-label="${FULL[d]}">${SHORT[d]}</button>`).join('')}</div></div>` : ''}
         ${row('skip', 'Skip it', 'Carry on with the plan')}
       </div>
-      <p class="muted small">Changes this week only. Reset it any time in Plan. Weekly sets matter more than which day they're on. ${ctx.refChips(['schoenfeld2019freq', 'grgic2018freq'])}</p>`);
+      <p class="muted small">Changes this week only. ${ctx.refChips(['schoenfeld2019freq', 'grgic2018freq'])}</p>`);
   }
 
   // A day this week that won't work: move it, spread its exercises over the other days, or skip it.
@@ -147,9 +147,9 @@ export function createTrain(ctx) {
         ${sp ? `<button class="list-row" data-a="off-spread" data-day="${day}"><span class="grow"><b>Spread it over my other days</b><span class="pick-sub">${spreadText}</span></span>${icon('right', 'chev')}</button>` : ''}
         <button class="list-row" data-a="off-skip" data-day="${day}"><span class="grow"><b>Skip it this week</b></span></button>
       </div>
-      ${sp ? `<p class="muted small">Each exercise goes where it fits best: a day that already trains those muscles, not one with the same kind of big lift, and within the day's time. Weekly sets matter more than which day they're on. ${ctx.refChips(['schoenfeld2016freq'])}</p>` : ''}`);
+      ${sp ? `<p class="muted small">Each exercise goes to a day that already trains those muscles and has time for it. ${ctx.refChips(['schoenfeld2016freq'])}</p>` : ''}`);
   }
-  const done = (msg) => { logOff(ctx.db); ctx.persist(); ctx.closeSheet(); ctx.render(); ctx.toast(`${msg} Reset in Plan to undo.`); };
+  const done = (msg) => { logOff(ctx.db); ctx.persist(); ctx.closeSheet(); ctx.render(); ctx.toast(msg, { a: 'wk-reset', label: 'Reset week' }); };
 
   function refreshPlanner() { const el = $('#wk-body'); if (el) el.innerHTML = plannerBody(); }
 
@@ -189,7 +189,7 @@ export function createTrain(ctx) {
     ctx.openSheet(`<h2>Adjust ${day === todayKey() ? 'today' : FULL[day]}</h2>
       <p class="muted small">Planned: about ${est} min. Pick the time you have. Supersets and accessories adjust to fit, and focus lifts stay.</p>
       <div class="field"><span>Time available</span><div class="chips">${MIN_CHOICES.map((m) => `<button class="chip ${st.adjust.minutes === m ? 'on' : ''}" data-a="adj-min" data-v="${m}">${m} min</button>`).join('')}</div></div>
-      ${db.gyms.length > 1 ? `<div class="field"><span>Where you're training</span><select id="adj-gym"><option value="">Usual gym</option>${db.gyms.map((g) => `<option value="${g.id}" ${st.adjust.gymId === g.id ? 'selected' : ''}>${esc(g.name)}</option>`).join('')}</select></div>` : '<p class="muted small">Training somewhere with less equipment? Add it under Settings → Gym, then pick it here.</p>'}
+      ${db.gyms.length > 1 ? `<div class="field"><span>Where you're training</span><select id="adj-gym"><option value="">Usual gym</option>${db.gyms.map((g) => `<option value="${g.id}" ${st.adjust.gymId === g.id ? 'selected' : ''}>${esc(g.name)}</option>`).join('')}</select></div>` : '<button class="btn plain block" data-a="gym-add">Training at another gym? Add it</button>'}
       <button class="btn primary block big" data-a="adj-apply">Apply</button>
       <div class="list-group">
         <button class="list-row" data-a="adj-split"><span class="grow">Split into two workouts</span>${icon('right', 'chev')}</button>
@@ -347,7 +347,7 @@ export function createTrain(ctx) {
         <li>Tap <b>Add to Home Screen</b> (or <b>Install app</b>), then <b>Install</b>.</li>`}
         <li>Open it from the new icon. It works like a normal app, even offline.</li>
       </ol>
-      <p class="muted small">Each person's data stays on their own phone. To keep a copy safe, turn on cloud backup in Settings → Backup and data.</p>
+      <p class="muted small">Each person's data stays on their own phone.</p>
       <button class="btn plain block" data-a="close-sheet">Done</button>`);
   }
 

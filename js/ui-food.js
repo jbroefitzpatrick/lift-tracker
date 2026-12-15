@@ -408,7 +408,7 @@ export function createFood(ctx) {
           <button class="list-row" data-a="food-settings">${icon('gear')}<span class="grow">Nutrition settings</span></button>
         </div>`);
     },
-    'food-energy': () => ctx.openSheet(`<h2>Energy balance</h2>${energyCard(date()).replace('<section class="card energy"', '<section class="energy in-sheet"')}<h3 class="sheet-h">Weekly check-in</h3>${checkinCard().replace('<div class="card">', '<div>').replace('<h3>Weekly check-in</h3>', '')}<p class="muted small">Food data: USDA FoodData Central (public domain). Training phases are set in Plan → Goals and year.</p>`),
+    'food-energy': () => ctx.openSheet(`<h2>Energy balance</h2>${energyCard(date()).replace('<section class="card energy"', '<section class="energy in-sheet"')}<h3 class="sheet-h">Weekly check-in</h3>${checkinCard().replace('<div class="card">', '<div>').replace('<h3>Weekly check-in</h3>', '')}<p class="muted small">Food data: USDA FoodData Central (public domain).</p>`),
     'qa-meal': (d, el) => { st.meal = +d.v; el.parentElement.querySelectorAll('.chip').forEach((c) => c.classList.toggle('on', c === el)); },
     'qa-save': () => {
       const kcal = ctx.num('qa-kcal') || 0;

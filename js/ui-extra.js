@@ -12,7 +12,7 @@ import { bestRecords } from './records.js';
 import { activeGym, GEAR } from './gym.js';
 import { wt, wtEst, toDisp, wUnit, SMITH_CHOICES, smithBar, EZ_CHOICES, ezBar, ezFixed, BAR_CHOICES, PLATE_CHOICES, DB_STEP_CHOICES, MACHINE_STEP_CHOICES, fromDisp } from './units.js';
 import { MUSCLES } from './bank.js';
-import { chips as kitChips } from './ui-kit.js';
+import { chips as kitChips, seg } from './ui-kit.js';
 import { muscleIcon } from './body.js';
 import { TRACKED_MUSCLES, volumeTarget } from './builder.js';
 import {
@@ -50,8 +50,8 @@ export function createExtras(ctx) {
       ${ex.notes ? `<h3 class="sect">Your notes</h3><p class="small">${esc(ex.notes)}</p>` : ''}
       <a class="btn block demo-link" href="${demo}" target="_blank" rel="noopener">Watch a demo on YouTube</a>
       <button class="btn block" data-a="ex-edit" data-id="${ex.id}">${ex.custom ? 'Edit exercise' : 'Edit muscles and notes'}</button>
-      <div class="field"><span>Use this exercise ${ctx.helpBtn()}</span><p class="help-text" hidden>Prefer: picked first when the app builds a plan, swaps, rotates variations or fills a finisher. Avoid: only used when nothing better fits. Never: not picked at all.</p>
-        <div class="segmented small-seg" role="radiogroup" aria-label="Use this exercise">${[['prefer', 'Prefer'], ['', 'Normal'], ['avoid', 'Avoid'], ['never', 'Never']].map(([v, l]) => `<button class="${(pref || '') === v ? 'on' : ''}" data-a="pref" data-id="${ex.id}" data-v="${v}" role="radio" aria-checked="${(pref || '') === v}">${l}</button>`).join('')}</div></div>
+      <div class="field"><span>Suggest this exercise</span>${seg('pref', null, [['prefer', 'More'], ['', 'Normal'], ['avoid', 'Less'], ['never', 'Never']], pref || '', { label: 'Suggest this exercise', cls: 'small-seg', data: { id: ex.id } })}
+        <p class="muted small">For plans, swaps and warm-ups.</p></div>
       <div class="row wrap controls">
         <button class="mini ${unavailable ? 'on-bad' : ''}" data-a="unavail" data-id="${ex.id}">${unavailable ? `Not at ${esc(gym.name)}` : `Not at ${esc(gym.name)}`}</button>
       </div>

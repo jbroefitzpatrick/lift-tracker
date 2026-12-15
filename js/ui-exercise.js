@@ -113,7 +113,7 @@ export function createExerciseEditor(ctx) {
       const used = Object.values(db.plan).some((p) => p.items.some((i) => i.exerciseId === id || i.variants?.includes(id)))
         || Object.values(db.activeSession?.entries || {}).some((e) => e.exerciseId === id);
       if (used) return ctx.toast('It\'s in your plan or today\'s workout. Swap it out first.');
-      if (db.sessions.some((s) => s.entries.some((e) => e.exerciseId === id))) return ctx.toast('It\'s in your workout history, so it stays. Mark it "Never suggest" to hide it.');
+      if (db.sessions.some((s) => s.entries.some((e) => e.exerciseId === id))) return ctx.toast('It\'s in your workout history, so it stays.', { a: 'ex-pref-set', label: 'Never suggest', data: { id, v: 'never' } });
       if (!(await ctx.ask(`Delete ${db.exercises[id].name}? Past workouts that used it keep their records.`, 'Delete', true))) return;
       delete db.exercises[id];
       ctx.persist(); ctx.closeSheet(); ctx.render();
