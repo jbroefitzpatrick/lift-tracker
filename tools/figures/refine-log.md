@@ -190,3 +190,9 @@ Next in the rotation: bb-row, with the full sweep.
 - Plates seen edge-on stay half opaque with a solid rim. Arm muscle reference turns with the arm (phi): muscvis dips 63 to a handful; the chin-up Front dip at the bottom is the biceps turning away (natural).
 - The tools moved from a temp folder to tools/figures/ so cloud passes can run them; passes now push to the figure-refine branch.
 Next in the rotation: bb-row, with the full sweep.
+
+## 2026-12-17 scheduled pass: bb-row, no change
+- Rotation (bb-row): rendered Side, Back and Angle at phases 0 and 0.5 plus a Side strip, male and female (BBm, BBf, BBfb, BBs). Bar path from shin to lower ribs, hinge angle, lats and rhomboid tints and the rear delt all read well, equipment is never hidden, no flicker (flick bb-row: 0 pairs). Only a cosmetic note: from behind, the glute shape is a bit lumpy next to the lower-back tint. Left for a later pass (glute and hip form).
+- Sweep: nancheck 0 NaN, limbs 0, lifts-check 0 fails, side-check one flag (inchworm planted toe slides 1.7 cm, known, unchanged), cues and cues-side ran with no new differences, boxclip 52 over 2.5 cm (seat, pad and head-in-box contacts, no new deep clips). Not run this pass: muscvis, jump2, clear-check, forescan, flick all. Browser tests are not available in the cloud.
+- No code changes, no sw.js bump.
+- Next in the rotation: pullup. Suggested lifelike area: glute and hip shape from behind.
