@@ -196,3 +196,24 @@ Next in the rotation: bb-row, with the full sweep.
 - Sweep: nancheck 0 NaN, limbs 0, lifts-check 0 fails, side-check one flag (inchworm planted toe slides 1.7 cm, known, unchanged), cues and cues-side ran with no new differences, boxclip 52 over 2.5 cm (seat, pad and head-in-box contacts, no new deep clips). Not run this pass: muscvis, jump2, clear-check, forescan, flick all. Browser tests are not available in the cloud.
 - No code changes, no sw.js bump.
 - Next in the rotation: pullup. Suggested lifelike area: glute and hip shape from behind.
+
+## 2026-12-17 scheduled pass: pullup, body queue area 1 (glutes and hips), with the full sweep (v116)
+Body area 1, glutes and hips from behind (started this pass):
+- Looked wrong: each glute was a narrow capsule (radius about 5 cm) standing on the pelvis, so from behind the back of the hips read as two pills on a box, with the bare pelvis flank showing beside them. Same in both builds.
+- Changed (js/figure.js): new blob() helper (spindle() now calls it) wraps any set of circles in one outline, and formBlob() draws a form or tint muscle from it. Each glute is now a rounded quadrant of five circles: sacrum, back of the iliac crest (upper outer), the bulk, the outer thigh and the gluteal fold. Upper circles ride the pelvis, lower ones the thigh, so it still wraps the hip in a hinge. It keeps its volume: radii scale with the square root of rest length over current length (0.86 to 1.1), plus up to 6% extra squeeze as the hip reaches full extension. Female glutes are wider and fuller (outer circle 10 cm out, 5.4 to 6.9 cm radii). The two sides meet at a contour line that reads as the cleft.
+- Left of area 1: the pelvis loft outline is still a little angular at the hip corners from behind; the glute's upper edge still meets the lower-back tint with a small step at about T 0.13 to 0.17; the female pelvis does not yet read much wider than the male from behind (the glutes are, the hip flank is not). Next pass: round the pelvis loft corners and blend the glute top into the lower back, then mark area 1 finished.
+- Images: before G0m, G0f, Z0m (zoomed back views, deadlift 0, 0.4 and 1, back squat, rdl); after Z1m, Z1f, Z2f, Z1s (side and angle).
+Rotation (pullup):
+- Looked wrong: the lats (main muscle) were two narrow pills beside the spine, fixed to the trunk, so they never reached the arm and did not change as the arm pulled down.
+- Changed (js/figure.js): the lat is a fan (formBlob tint) from the lumbar spine, the lower ribs and the side of the ribs up to a point just below the armpit that moves with the upper arm. Long and narrow with the arms overhead, shorter and fuller (radii scale 0.85 to 1.12 with length) at the top of the pull. From straight behind it reads as a V. Applies to every move that works the lats (rows, pulldowns, deadlifts).
+- Checked: bar is in front of the neck and face at the top from the front; chin over the bar; no clipping; equipment never hidden. Pullup Front at the bottom shows no worked muscle (lats face away; biceps turned away), unchanged and natural.
+- Images: PU0m, PU0f, PU1 (before); PU2, PU3, GD1, GD2 (after, 7 yaws at bottom and top).
+- Tools: kb.html takes z (zoom) and cy (camera height offset, cm) for close-ups.
+Sweep:
+- undefs clean on all five figure files. nancheck 0 NaN. limbs 0. lifts-check 0 fails. side-check: only the known inchworm toe slide 1.7 cm.
+- flick all 41 pairs, identical to the commit before this pass (diffed); flick keys 0. clear-check 19 over 1 cm and boxclip 52 over 2.5 cm, both the same as before (pullup-family rod near the head at 1.1 cm, seat and pad contacts). jump2, forescan, cues, cues-side, rom all ran with the same top entries as before (no figure motion changed).
+- muscvis all: 103 entries (98 before). The new ones are the wider glutes now peeking past the hips in front views (rdl family Front "low", hip-hinge-drill and band-good-morning Front dip 8 to 2 to 4 px of a 20 px max) and going out of sight in the hinge: natural occlusion, not a pop. good-morning Angle dip is gone.
+- Key lifts re-rendered small in both builds (K1m, K2m, K1f, K2f): no regressions.
+- Not run: browser tests (figv, overflow, v36) are not in the cloud repo; the user runs them before merging.
+- sw.js lift-v116.
+- Next: body queue area 1 continued (pelvis corners, glute top into the lower back, female hip flank), then area 2. Next in the rotation: hip-thrust.
