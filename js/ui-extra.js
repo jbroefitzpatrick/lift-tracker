@@ -7,6 +7,8 @@ import { fmtDur, fmtDist } from './event-plan.js';
 import { account, signOut } from './account.js';
 import { resetSyncState } from './sync.js';
 import { EX_INFO, stepsFor } from './exercise-info.js';
+import { hasFigure, figurePlayer } from './figure-view.js';
+import { baseRank } from './exercise-rank.js';
 import { EXTRA_STEPS } from './exercise-info-extra.js';
 import { bestRecords } from './records.js';
 import { activeGym, GEAR } from './gym.js';
@@ -41,9 +43,15 @@ export function createExtras(ctx) {
     const unavailable = gym.unavailable.includes(ex.id);
     const rec = bestRecords(db, ex.id);
     const demo = `https://www.youtube.com/results?search_query=${encodeURIComponent(`${ex.name} exercise proper form`)}`;
+    // The moving figure leads. Photos of this exact exercise sit one tap below it. Photos of a close
+    // variation are dropped once there's a figure, and less common exercises don't show photos.
+    const fig = !ex.custom && hasFigure(ex.id);
+    const photos = info.images && (fig ? !info.approx : baseRank(ex.id) <= 2) ? info.images : null;
+    const credit = `<p class="muted small">${info.approx ? `Photos show a close variation (${esc(info.src)}). ` : ''}Images and steps: <a href="https://github.com/yuhonas/free-exercise-db" target="_blank" rel="noopener">free-exercise-db</a> (public domain).</p>`;
+    const imgs = photos ? `<div class="ex-imgs">${photos.map((src, i) => `<img src="${src}" alt="${esc(ex.name)}, ${i ? 'end' : 'start'} position" loading="lazy" referrerpolicy="no-referrer">`).join('')}</div>${credit}` : '';
     return `<div class="card ex-info">
-      ${info.images ? `<div class="ex-imgs">${info.images.map((src, i) => `<img src="${src}" alt="${esc(ex.name)} — ${i ? 'end' : 'start'} position" loading="lazy" referrerpolicy="no-referrer">`).join('')}</div>
-        <p class="muted small">${info.approx ? `Photos show a close variation (${esc(info.src)}). ` : ''}Images & steps: <a href="https://github.com/yuhonas/free-exercise-db" target="_blank" rel="noopener">free-exercise-db</a> (public domain).</p>` : ''}
+      ${fig ? figurePlayer(ex.id) : imgs}
+      ${fig && photos ? `<details class="refs"><summary>Photos</summary>${imgs}</details>` : ''}
       ${info.cues ? `<h3 class="sect">Key cues</h3><ul class="cues">${info.cues.split(' · ').map((c) => `<li>${esc(c)}</li>`).join('')}</ul>` : ''}
       ${(info.steps = EXTRA_STEPS[ex.id] || stepsFor(ex.id, () => ctx.render())) ? `<details class="refs"><summary>Step by step${info.level ? ` · ${esc(info.level)}` : ''}</summary><ol>${info.steps.map((s) => `<li>${esc(s)}</li>`).join('')}</ol></details>` : ''}
       ${db.exCues?.[ex.id]?.length ? `<h3 class="sect">Your cues</h3><ul class="cues">${db.exCues[ex.id].map((c) => `<li>${esc(c)}</li>`).join('')}</ul>` : ''}

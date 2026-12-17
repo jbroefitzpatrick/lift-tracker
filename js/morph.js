@@ -34,7 +34,8 @@ function syncAttrs(a, b) {
 function patch(a, b) {
   if (a.nodeType === 3 || a.nodeType === 8) { if (a.nodeValue !== b.nodeValue) a.nodeValue = b.nodeValue; return; }
   syncAttrs(a, b);
-  if (a.tagName === 'TEXTAREA') return;
+  // A text box keeps what's typed; an exercise figure draws its own contents.
+  if (a.tagName === 'TEXTAREA' || a.tagName === 'LIFT-FIGURE') return;
   morphChildren(a, b);
 }
 

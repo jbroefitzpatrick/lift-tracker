@@ -4,7 +4,7 @@ import { daysBetween, parseDate, todayStr, mondayOf } from './store.js';
 import { runItemsFor } from './running.js';
 import { ROW_ROTATION } from './plan.js';
 import { activeGym, isAvailable } from './gym.js';
-import { similarExercises } from './bank.js';
+import { similarExercises, addsLoad, HARDER } from './bank.js';
 import { wt } from './units.js';
 import { maxOverride } from './maxes.js';
 import { meetOverride, eventLiftAdjust, isMeetDay, eventActive } from './event-plan.js';
@@ -158,6 +158,13 @@ export function resolveDay(db, day, opts = {}) {
 
 // ---------- Targets ----------
 
+// Bodyweight moves without added weight progress by reps, never by adding load the move doesn't use.
+// Reps can climb past the plan's range, since light loads build muscle as well as heavy ones when sets
+// end near failure (schoenfeld2017load), up to a ceiling where a harder version makes more sense.
+export const repsOnly = (ex, weight) => !!ex && (ex.noLoad || (ex.type === 'bodyweight' && !addsLoad(ex) && !(weight > 0)));
+export const bodyweightCap = (repMax) => Math.max(repMax, Math.min(30, Math.max(repMax + 5, Math.round(repMax * 1.5))));
+export const harderOf = (db, ex) => { const id = HARDER[ex?.id]; return id && db.exercises[id] ? db.exercises[id] : null; };
+
 export function getState(db, exId) {
   const ex = db.exercises[exId];
   const st = db.state[exId] || {};
@@ -166,6 +173,8 @@ export function getState(db, exId) {
     targetWeight: ex?.noLoad ? 0 : st.targetWeight !== undefined ? st.targetWeight : ex?.startWeight ?? startEstimate(db, ex),
     targetReps: st.targetReps ?? null,
     targetTotal: st.targetTotal ?? null,
+    targetSetReps: st.targetSetReps || null, // next time's reps for each set: one more than last time (double progression)
+    ladder: st.ladder || null, // mixed weights in one workout: 'keep' copies them, 'straight' plans every set at the top weight
     tm: st.tm ?? null, // training max, for percentage cycles
     cycleIdx: st.cycleIdx || 0, // where a per-session rotation (heavy, medium, light) is up to
     stage: st.stage || 0, // rep stage for "weight, then fewer reps"
@@ -201,7 +210,7 @@ export function painWarning(st, date = todayStr()) {
 //                loading builds maximal strength better than unvaried loading (williams2017, moesgaard2022).
 //   pyramid    — heaviest set first, then ~10% lighter and 2 more reps each set (reverse pyramid).
 export const PROGRESSIONS = {
-  double: { name: 'Reps, then weight', short: 'Add reps, then weight', fit: 'Any goal, any level', desc: 'Add reps until every set reaches the top of the range, then add weight and start again.', refs: ['acsm2009'] },
+  double: { name: 'Reps, then weight', short: 'Add reps, then weight', fit: 'Any goal, any level', desc: 'Each set aims for one more rep than last time. When every set reaches the top of the range, add weight and start again.', refs: ['acsm2009', 'plotkin2022'] },
   linear: { name: 'Add weight', short: 'Add weight each time', fit: 'Beginners, strength', desc: 'Same reps every session. The weight goes up each time you complete every set. Fastest while you are new to a lift.', refs: ['rippetoe2011'] },
   stages: { name: 'Weight, then fewer reps', short: '5×3 → 6×2 → 10×1', fit: 'Late beginners, strength', desc: 'Add weight every session at 5 × 3. When you miss, keep the weight and switch to 6 × 2, then 10 × 1. After that, drop about 15% and start again. Stretches out the add-weight phase.', refs: ['lefever2016'] },
   topset: { name: 'Top set and back-offs', short: 'One heavy set, lighter back-offs', fit: 'Intermediate, strength and size', desc: 'One heavy set at about 2 reps in reserve, then back-off sets at 90%. The weight follows how the top set felt, so good and bad days take care of themselves.', refs: ['helms2018'] },
@@ -360,8 +369,14 @@ export function targetsFor(db, item, isDeload) {
   }
   const dose = isDeload ? deloadDose(db, item) : { sets: item.sets, load: 1 };
   const sets = dose.sets;
-  const repMax = scheme === 'linear' ? item.repMin : item.repMax;
+  const ex = db.exercises[item.exerciseId];
+  const repMax = scheme === 'linear' ? item.repMin : repsOnly(ex, st.targetWeight) ? bodyweightCap(item.repMax) : item.repMax;
   let reps = Math.min(Math.max(st.targetReps ?? item.repMin, item.repMin), repMax);
+  // One more rep on each set than last time, set by set.
+  const clampReps = (r) => Math.min(Math.max(r, item.repMin), repMax);
+  const setReps = !isDeload && scheme === 'double' && st.targetSetReps?.length
+    ? Array.from({ length: sets }, (_, i) => clampReps(st.targetSetReps[Math.min(i, st.targetSetReps.length - 1)])) : null;
+  if (setReps) reps = Math.max(...setReps);
   // A deload never goes up: it starts from what you lifted last time, not the raised target.
   let from = st.targetWeight;
   if (isDeload && from != null && st.last?.weight != null) {
@@ -373,7 +388,8 @@ export function targetsFor(db, item, isDeload) {
     weight: from == null ? from : from * dose.load, // null = TBD
     reps,
     sets,
-    total: isDeload ? null : st.targetTotal,
+    ...(setReps ? { setReps } : {}),
+    total: null,
     rir: isDeload ? '3–4' : null,
     stalled: st.stallCount >= 3,
   };
@@ -477,6 +493,7 @@ function evaluateStages(entry, session, ex, st) {
 // Next time: the same weights with one more rep each (up to the top of the range). Once the
 // heaviest set reaches the top of the range, it goes up one step and starts again at the bottom.
 function evaluateLadder(db, entry, session, ex, st, next, res, done, repMin, repMax) {
+  res.ladder = { weight: Math.max(...done.map((s) => s.weight)) };
   const inc = Number(ex.increment) || 5;
   const top = Math.max(...done.map((s) => s.weight));
   const topReps = Math.max(...done.filter((s) => s.weight === top).map((s) => s.reps));
@@ -488,6 +505,7 @@ function evaluateLadder(db, entry, session, ex, st, next, res, done, repMin, rep
     next.lastIncreaseDate = session.date;
   }
   next.setPlan = plan;
+  next.targetSetReps = null;
   next.targetWeight = Math.max(...plan.map((p) => p.weight));
   next.targetReps = plan[0].reps;
   next.targetTotal = null;
@@ -562,69 +580,102 @@ export function evaluate(db, entry, session) {
   if (!done.length) return { result: { ...res, status: 'skipped', message: 'No sets logged.' }, state: null };
 
   delete next.setPlan;
-  const mixed = !judgeTop && new Set(done.map((s) => s.weight)).size > 1;
-  if (mixed && !session.isDeload) return evaluateLadder(db, entry, session, ex, st, next, res, done, repMin, repMax);
-  const evalSets = judgeTop ? [done[0]] : done;
-  const topWeight = judgeTop ? done[0].weight : Math.max(...done.map((s) => s.weight));
-  const totalReps = done.reduce((a, s) => a + s.reps, 0);
+  const top0 = Math.max(...done.map((s) => s.weight));
+  let work = done;
+  if (!judgeTop && new Set(done.map((s) => s.weight)).size > 1 && !session.isDeload) {
+    const w = done.map((s) => s.weight);
+    const dropping = w.every((x, i) => !i || x <= w[i - 1]);
+    // Lighter sets after heavier ones are usually on purpose (drop sets, back-offs): keep them, unless
+    // the lifter asked for straight sets. A lighter set before or between heavier ones is most likely a
+    // weight that wasn't changed: judge the sets at the top weight and plan every set at it.
+    if (st.ladder === 'keep' || (dropping && st.ladder !== 'straight')) return evaluateLadder(db, entry, session, ex, st, next, res, done, repMin, repMax);
+    res.lighter = { sets: done.map((s, i) => (s.weight < top0 ? i + 1 : 0)).filter(Boolean), weight: top0 };
+    work = done.filter((s) => s.weight === top0);
+  }
+  const evalSets = judgeTop ? [done[0]] : work;
+  const topWeight = judgeTop ? done[0].weight : top0;
+  const totalReps = work.reduce((a, s) => a + s.reps, 0);
   const first = evalSets[0];
-  const isBW = ex.type === 'bodyweight';
-  const unloadedBW = isBW && topWeight === 0;
+  const noLoad = repsOnly(ex, topWeight);
+  const hi = noLoad ? bodyweightCap(repMax) : repMax;
   const allTop = evalSets.every((s) => s.reps >= repMax && (s.rir == null || s.rir >= (ex.minRir || 0)));
   const anyBelow = evalSets.some((s) => s.reps < repMin);
   const rirAll = evalSets.every((s) => s.rir != null);
   const baseline = st.targetWeight == null;
+  // Next time: one more rep on every set than this time, within the range (acsm2009, plotkin2022).
+  const plusOne = () => {
+    const r = evalSets.map((s) => Math.min(hi, Math.max(repMin, s.reps + 1)));
+    // A set that was lighter by mistake gets the same aim as the hardest of the others.
+    if (!res.lighter) return r;
+    let k = 0;
+    return done.map((s) => (s.weight === topWeight ? r[k++] : Math.min(...r)));
+  };
+  const list = (r) => (r.every((x) => x === r[0]) ? `${r.length} × ${r[0]}` : r.join(', '));
+  const at = (w) => (noLoad ? '' : ` at ${wt(w)}`);
+  const harder = noLoad ? harderOf(db, ex) : null;
 
   let weight = topWeight;
   let status;
   let message;
+  let setTargets = null;
   next.targetTotal = null;
 
-  if (first.reps <= repMin - 3 && !unloadedBW) {
-    weight = reduceBy(topWeight, 0.1, inc);
-    status = 'reduced';
-    message = `First set missed the range by 3+ reps. Down about 10% to ${wt(weight)}.`;
-    next.targetReps = repMin;
+  if (allTop && ex.rules?.rehab && !entry.painFree) {
+    status = 'held';
+    message = 'All sets hit the top. Confirm pain-free next time to go up.';
+    next.targetReps = repMax;
     next.misses = 0;
-  } else if (allTop) {
-    if (ex.rules?.rehab && !entry.painFree) {
+  } else if (allTop && noLoad) {
+    // Bodyweight: keep adding reps, then move to a harder version. Never add weight the move doesn't use.
+    next.misses = 0;
+    setTargets = plusOne();
+    next.targetReps = Math.max(...setTargets);
+    if (evalSets.every((s) => s.reps >= hi)) {
       status = 'held';
-      message = 'All sets hit the top. Confirm pain-free next time to go up.';
-      next.targetReps = repMax;
-      next.misses = 0;
+      message = harder ? `${hi}+ reps on every set. Time to move up to ${harder.name}.` : `${hi}+ reps on every set. Lower more slowly to make it harder.`;
     } else {
-      const tooEasy = rirAll && evalSets.every((s) => s.rir >= 4);
-      const step = tooEasy ? inc * 2 : inc;
-      weight = topWeight + step;
-      status = 'progressed';
-      if (unloadedBW) {
-        message = `Top of range on all sets. Add ${wt(step)} or more of load.`;
-      } else {
-        message = tooEasy ? `Too easy (RIR 4+). Double jump: +${wt(step)}.` : `+${wt(step)}.`;
-      }
-      next.targetReps = repMin;
-      next.lastIncreaseDate = session.date;
-      next.misses = 0;
+      status = 'held';
+      message = `Top of the range. Next time ${list(setTargets)}${harder ? `, or move up to ${harder.name}` : ''}.`;
     }
+  } else if (allTop) {
+    const tooEasy = rirAll && evalSets.every((s) => s.rir >= 4);
+    const step = tooEasy ? inc * 2 : inc;
+    weight = topWeight + step;
+    status = 'progressed';
+    message = tooEasy ? `Too easy (RIR 4+). Double jump: +${wt(step)}.` : `+${wt(step)}.`;
+    next.targetReps = repMin;
+    next.lastIncreaseDate = session.date;
+    next.misses = 0;
   } else if (anyBelow) {
     next.misses = st.misses + 1;
-    next.targetReps = repMin;
-    if (next.misses >= 2 && !unloadedBW) {
-      weight = reduceBy(topWeight, 0.05, inc);
+    // One short workout keeps the weight. Two in a row bring it down a little; a first set well short
+    // of the range brings it down a little more.
+    if (next.misses >= 2 && !noLoad) {
+      weight = reduceBy(topWeight, first.reps <= repMin - 3 ? 0.1 : 0.05, inc);
       status = 'reduced';
-      message = `Below range two sessions in a row. Down about 5% to ${wt(weight)}.`;
+      message = `Short of the range two workouts in a row. Down to ${wt(weight)} to build back up.`;
+      next.targetReps = repMin;
       next.misses = 0;
     } else {
       status = 'missed';
-      message = 'A set fell below the range. Same weight next time.';
+      setTargets = plusOne();
+      next.targetReps = Math.max(...setTargets);
+      message = `A set fell short of the range. Next time ${list(setTargets)}${at(topWeight)}.`;
     }
   } else {
     status = 'held';
-    next.targetReps = Math.max(...evalSets.map((s) => s.reps));
-    if (judgeTop && !entry.dropSet) { next.targetReps = Math.min(repMax, next.targetReps + 1); message = `Top set in range. Next time aim for ${next.targetReps} reps.`; }
-    else { next.targetTotal = totalReps + 1; message = `In range. Next time beat ${totalReps} total reps.`; }
     next.misses = 0;
+    if (judgeTop && !entry.dropSet) {
+      next.targetReps = Math.min(repMax, Math.max(...evalSets.map((s) => s.reps)) + 1);
+      message = `Top set in range. Next time aim for ${next.targetReps} reps.`;
+    } else {
+      setTargets = plusOne();
+      next.targetReps = Math.max(...setTargets);
+      message = `Next time ${list(setTargets)}${at(topWeight)}.`;
+    }
   }
+  if (res.lighter) message = `Set ${res.lighter.sets.join(' and ')} was lighter, so next time every set is ${wt(topWeight)}. ` + message;
+  next.targetSetReps = setTargets;
 
   // Stall detection: no increase in weight or total reps vs last counted session.
   const prior = st.last;
@@ -634,7 +685,7 @@ export function evaluate(db, entry, session) {
   if (next.stallCount >= 3) {
     message += ' Stalled 3 sessions: drop a set for a week, or swap to a variation next block.';
   }
-  if (baseline) message = `Baseline set at ${wt(topWeight)}. ` + message;
+  if (baseline && !noLoad) message = `Baseline set at ${wt(topWeight)}. ` + message;
 
   next.targetWeight = weight;
   next.status = status;
@@ -648,7 +699,7 @@ export function evaluate(db, entry, session) {
   };
 
   return {
-    result: { ...res, status, message, stalled: next.stallCount >= 3, next: { weight, reps: next.targetReps, total: next.targetTotal } },
+    result: { ...res, status, message, stalled: next.stallCount >= 3, next: { weight, reps: next.targetReps, ...(setTargets ? { setReps: setTargets } : {}) } },
     state: next,
   };
 }

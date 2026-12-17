@@ -28,7 +28,7 @@ export const CORE_PLACEMENTS = {
 
 // Each kind of core work, with weighted and bodyweight options in order of preference.
 const KINDS = {
-  flexion: { w: ['cable-crunch', 'ab-crunch-machine', 'decline-situp', 'ball-crunch'], bw: ['mcgill-curl-up', 'crunch'] },
+  flexion: { w: ['cable-crunch', 'ab-crunch-machine', 'weighted-decline-situp', 'ball-crunch'], bw: ['mcgill-curl-up', 'crunch'] },
   antiExtension: { w: ['weighted-plank', 'ab-wheel'], bw: ['dead-bug', 'plank', 'hollow-hold', 'ab-wheel'] },
   antiRotation: { w: ['pallof-press'], bw: ['bird-dog', 'side-plank'] },
   hipFlexion: { w: ['hanging-leg-raise', 'vertical-leg-raise'], bw: ['hanging-leg-raise', 'leg-raise', 'vertical-leg-raise'] },

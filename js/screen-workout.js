@@ -8,6 +8,7 @@ import { currentFatigue, dayMode, freshness, liftLoads } from './fatigue.js';
 import { DAY_KEYS, DAY_NAMES, dayKeyOf, dayPlan, evaluate, groupNum, needsRotationPrompt, nextRowCompound, resolveDay, targetsFor, weekInfo, weekOverride } from './engine.js';
 import { cooldownItems, dayExtras, extraStored, warmupItems, warmupMinutes } from './warmcool.js';
 import { EX_INFO } from './exercise-info.js';
+import { hasFigure, figureThumb, figurePlayer } from './figure-view.js';
 import { bodyPair, muscleIcon, MUSCLE_NAMES } from './body.js';
 import { PHASE_TYPES, activePhase } from './year.js';
 import { icon } from './icons.js';
@@ -106,11 +107,9 @@ export function createWorkoutScreens(A) {
   const repsLabel = (ex, word = 'Reps') => (sideNote(ex) ? `${word} ${sideNote(ex)}` : word);
   const unitLabel = (ex) => (loadNote(ex) ? `${wUnit()} ${loadNote(ex)}` : wUnit());
 
+  // The exercise's figure, or its main muscle when there's no figure.
   function thumb(ex) {
-    const img = EX_INFO[ex.id]?.images?.[0];
-    return img
-      ? `<img src="${img}" alt="" loading="lazy" referrerpolicy="no-referrer" data-fb='${muscleIcon(ex.primary[0] || 'chest').replace(/'/g, '&#39;')}'>`
-      : muscleIcon(ex.primary[0] || 'chest');
+    return !ex.custom && hasFigure(ex.id) ? figureThumb(ex.id) : muscleIcon(ex.primary?.[0] || 'chest');
   }
 
   // A plan made today on a day without lifting: the first workout, and the option to do it now.
@@ -352,7 +351,7 @@ export function createWorkoutScreens(A) {
     const meta = conditioning
       ? `${entry && doneN ? `${doneN} of ${sets.length} rounds` : `${t.sets} ${t.sets === 1 ? 'round' : 'rounds'}`} · ${fmtTarget(metric, item.target)}${item.restSec ? ` · rest ${A.fmtRest(item.restSec)}` : ''}`
       : entry && doneN ? `${doneN} of ${sets.length} sets${weight}`
-        : t.setReps ? (t.setReps.every((r) => r === t.setReps[0]) ? `${t.setReps.length} × ${t.setReps[0]}${t.cycle?.amrap ? '+' : ''}` : `${t.setReps.join(' / ')}${t.cycle?.amrap ? '+' : ''} reps`) + (t.setWeights.every((w) => w === t.setWeights[0]) ? weight : ` · top set ${A.fmtW(t.weight, ex)}`)
+        : t.setReps ? (t.setReps.every((r) => r === t.setReps[0]) ? `${t.setReps.length} × ${t.setReps[0]}${t.cycle?.amrap ? '+' : ''}` : `${t.setReps.join(' / ')}${t.cycle?.amrap ? '+' : ''} reps`) + (!t.setWeights || t.setWeights.every((w) => w === t.setWeights[0]) ? weight : ` · top set ${A.fmtW(t.weight, ex)}`)
           : t.scheme === 'linear' || t.scheme === 'stages' ? `${t.sets} × ${t.reps}${weight}` : `${t.sets} ${t.sets === 1 ? 'set' : 'sets'} · ${reps} ${repsLabel(ex, 'reps')}${weight}`;
     const checked = sel.has(item.uid);
     const isNext = session && item.uid === A.ui.nextUid;
@@ -438,7 +437,7 @@ export function createWorkoutScreens(A) {
       ${row('Big lifts first', 'Compound lifts come before accessories. Exercises done early in a workout get the best performance, so the ones that matter most go first.', ['simao2012'])}
       ${row('Rest by lift size', 'Two to three minutes on heavy compounds, 60–90 seconds on accessories. Longer rests on big lifts keep reps and load higher.', ['schoenfeld2016rest', 'grgic2018rest'])}
       ${row('Stop short of failure', 'Most sets end with a few reps in reserve. That builds as much muscle as going to failure with less fatigue, so you recover for the next session.', ['refalo2023'])}
-      ${row('Add reps, then weight', 'Hit the top of the rep range on every set, then the weight goes up and reps reset. Small steady jumps beat big ones.', ['nsca2016'])}
+      ${row('Add reps, then weight', 'Each set aims for one more rep than last time. Once every set reaches the top of the range, the weight goes up and reps start again from the bottom. Bodyweight moves keep adding reps, then move to a harder version.', ['nsca2016', 'plotkin2022', 'kotarsky2018'])}
       ${row('Enough weekly sets', 'Each muscle aims for roughly 10–20 hard sets a week, spread over the days you train.', ['schoenfeld2017vol'])}
       ${row('A balanced week', 'Pressing and pulling stay within 1.5 to 1 of each other, and so do quads and hamstrings. Big imbalances are linked to shoulder and hamstring injuries.', ['kolber2010', 'croisier2008'])}
       ${row('Supersets', 'Accessories pair with an opposing or unrelated muscle, never the same one. That saves time with no loss of strength or growth.', ['zhang2025', 'robbins2010'])}
@@ -477,10 +476,10 @@ export function createWorkoutScreens(A) {
     const left = (i) => !session || setsLeft(session, i);
     const next = items.slice(idx + 1).find(left) || items.slice(0, idx).find(left) || null;
     const aim = conditioning ? `${t.sets} × ${fmtTarget(metric, item.target)}${item.restSec ? `, rest ${A.fmtRest(item.restSec)}` : ''}`
-      : t.weight == null ? 'Pick a working weight to set your baseline'
+      : t.weight == null && !(ex.noLoad || ex.type === 'bodyweight') ? 'Pick a working weight to set your baseline'
       : t.aim ? t.aim
       : t.scheme === 'linear' ? `${t.sets} × ${t.reps}. Complete every set to add weight next time`
-      : t.total ? `Aim for ${t.reps}+ reps, beat ${t.total - 1} total` : `Aim for ${t.reps} ${repsLabel(ex, 'reps')}`;
+      : t.setReps && t.setReps.some((r) => r !== t.setReps[0]) ? `Aim for ${t.setReps.join(', ')} ${repsLabel(ex, 'reps')}` : `Aim for ${t.reps} ${repsLabel(ex, 'reps')}`;
 
     const rows = conditioning ? condRows(item, sets, fields, metric, ended, A.train.condPlaceholder(item, ex, metric)) : liftRows(item, sets, ended, t, ex);
 
@@ -491,12 +490,13 @@ export function createWorkoutScreens(A) {
       <button class="text-btn" data-a="pain-report" data-uid="${item.uid}">Log pain</button>
     </div>` : '';
 
-    const img = info.images?.[0];
+    // The figure opens full width above the name. Outside a workout, How-to shows it.
+    const fig = !ex.custom && hasFigure(ex.id), big = fig && A.ui.heroBig && session;
     return `${session ? workoutBar(session) : ''}<div class="ex-screen">
       ${session ? '' : `<button class="text-btn station-back" data-a="ex-close">${icon('left')} Back</button>`}
-      ${A.ui.heroBig && img ? `<button class="station-big ex-hero big" data-a="hero-toggle" aria-label="Make photo smaller"><img src="${img}" alt="${A.esc(ex.name)}" referrerpolicy="no-referrer"></button>` : ''}
+      ${big ? `<div class="station-big fig-big">${figurePlayer(ex.id)}</div>` : ''}
       <div class="station-head">
-        ${A.ui.heroBig && img ? '<span></span>' : `<button class="station-pic ex-hero" data-a="hero-toggle" aria-label="Enlarge photo">${thumb(ex)}${familyDisc(ex, 26)}</button>`}
+        <button class="station-pic ex-hero" data-a="${session ? 'hero-toggle' : 'ex-info'}" data-id="${ex.id}" aria-label="${big ? 'Hide the movement' : 'Show the movement'}" aria-expanded="${!!big}">${thumb(ex)}${familyDisc(ex, 26)}</button>
         <div><h1>${A.esc(ex.name)}</h1>${muscleRow(ex)}</div>
         <button class="station-more" data-a="ex-sheet" data-uid="${item.uid}" aria-label="More options">${icon('more')}</button>
       </div>
@@ -794,14 +794,19 @@ export function createWorkoutScreens(A) {
       const e = s.entries.find((x) => x.exerciseId === r.exerciseId);
       const top = (e?.sets || []).filter((x) => x.type !== 'w' && x.weight > 0 && x.reps > 0).reduce((a, x) => (!a || x.weight > a.weight || (x.weight === a.weight && x.reps > a.reps) ? x : a), null);
       const now = top ? `${A.fmtW(top.weight, ex)} × ${top.reps}` : '';
-      const next = r.next ? `${A.fmtW(r.next.weight, ex)} × ${r.next.reps}` : '';
+      const bw = ex?.noLoad || (ex?.type === 'bodyweight' && !r.next?.weight);
+      const nextReps = r.next?.setReps && r.next.setReps.some((x) => x !== r.next.setReps[0]) ? r.next.setReps.join(', ') : r.next?.reps;
+      const next = r.next ? (bw ? `${nextReps} reps` : `${A.fmtW(r.next.weight, ex)} × ${nextReps}`) : '';
       // Same weight, more reps next time (double progression): say so instead of "Same".
       const moreReps = r.status === 'held' && top && r.next && r.next.weight === top.weight && r.next.reps > top.reps ? r.next.reps - top.reps : 0;
-      const hint = r.status === 'held' && r.next?.total ? `Beat ${r.next.total - 1} reps in total` : r.status !== 'held' && r.status !== 'progressed' ? r.message : '';
+      const hint = r.status !== 'progressed' && (r.status !== 'held' || bw || r.lighter) ? r.message : '';
+      // Mixed weights: the choice between keeping the lighter sets and straight sets, one tap.
+      const mix = r.lighter && !r.ladderSet ? `<button class="text-btn small-text" data-a="ladder-pref" data-id="${r.exerciseId}" data-v="keep">Keep the lighter set${r.lighter.sets.length > 1 ? 's' : ''}</button>`
+        : r.ladder && !r.ladderSet ? `<span class="small muted nt-hint">Your lighter sets are kept.</span><button class="text-btn small-text" data-a="ladder-pref" data-id="${r.exerciseId}" data-v="straight">Use ${A.esc(A.fmtW(r.ladder.weight, ex))} for every set</button>` : '';
       return `<div class="result nt ${cls}">
         <div class="grow"><b>${A.esc(r.name)}</b>
           ${next ? `<span class="nt-line">${now ? `<span class="muted">${now}</span> <span class="nt-arrow" role="img" aria-label="next time">${icon('arrowRight')}</span> ` : 'Next '}<b>${next}</b></span>` : ''}
-          ${hint ? `<span class="small muted nt-hint">${A.esc(hint)}</span>` : ''}
+          ${hint ? `<span class="small muted nt-hint">${A.esc(hint)}</span>` : ''}${mix}
         </div>
         <span class="nt-tag ${cls}${moreReps ? ' good' : ''}">${icon(moreReps ? 'up' : ic)}${moreReps ? `+${moreReps} ${moreReps === 1 ? 'rep' : 'reps'}` : SHORT[r.status] || ''}</span></div>`;
     };

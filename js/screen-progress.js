@@ -25,7 +25,7 @@ import { CATEGORIES } from './bank.js';
 import { maxesFor } from './maxes.js';
 import { getGoal } from './big-goal.js';
 import { familyDisc } from './equipment.js';
-import { EX_INFO } from './exercise-info.js';
+import { hasFigure, figureThumb } from './figure-view.js';
 import { streakInfo, strengthTier } from './streak.js';
 import { dayMode } from './fatigue.js';
 
@@ -306,7 +306,7 @@ export function createProgressScreens(A) {
     if (!keys.length && !groups.length) return `${A.subHeader('Strength', 'progress-back')}<p class="muted small pad">Log a few workouts with weights and your lifts show up here.</p>`;
     const tab = A.ui.strTab || 'levels';
     const tabs = `<div class="segmented str-tabs" role="tablist" aria-label="Strength">${[['levels', 'Levels'], ['muscles', 'Muscles'], ['lifts', 'Lifts']].map(([k, l]) => `<button class="${tab === k ? 'on' : ''}" data-a="str-tab" data-v="${k}" role="tab" aria-selected="${tab === k}">${l}</button>`).join('')}</div>`;
-    const liftRow = (s) => { const img = EX_INFO[s.id]?.images?.[0]; return `<button class="list-row strength-row" data-a="ex-info" data-id="${s.id}"><span class="thumb sm">${img ? `<img src="${img}" alt="" loading="lazy" referrerpolicy="no-referrer">` : muscleIcon(s.ex.primary?.[0] || 'chest')}${familyDisc(s.ex, 18)}</span><span class="grow"><b>${A.esc(s.ex.name)}</b><span class="pick-sub">${s.pct != null ? `${pctText(s.pct)} in 8 weeks` : 'New'}</span></span>${chartSpark(s, 'spark row-spark')}<span class="row-val">${Math.round(toDisp(s.now))}<small>${s.ex.type === 'dumbbell' ? `${wUnit()} each` : wUnit()}</small></span></button>`; };
+    const liftRow = (s) => { return `<button class="list-row strength-row" data-a="ex-info" data-id="${s.id}"><span class="thumb sm">${!s.ex.custom && hasFigure(s.id) ? figureThumb(s.id) : muscleIcon(s.ex.primary?.[0] || 'chest')}${familyDisc(s.ex, 18)}</span><span class="grow"><b>${A.esc(s.ex.name)}</b><span class="pick-sub">${s.pct != null ? `${pctText(s.pct)} in 8 weeks` : 'New'}</span></span>${chartSpark(s, 'spark row-spark')}<span class="row-val">${Math.round(toDisp(s.now))}<small>${s.ex.type === 'dumbbell' ? `${wUnit()} each` : wUnit()}</small></span></button>`; };
     const body = tab === 'levels' ? standardsPanel()
       : tab === 'muscles' ? `<div class="list-group">${groups.map(({ g, lifts }) => {
         const top = lifts[0]; const p2 = median(lifts.filter((x) => x.recent).map((x) => x.pct));

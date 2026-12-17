@@ -4,13 +4,14 @@ import { onReorder, setAnnouncer } from './drag.js';
 import { icon } from './icons.js';
 import { seasonDue, snoozeSeason } from './sport.js';
 import { EX_INFO } from './exercise-info.js';
+import { hasFigure, figureThumb, figureActions, setFigureBuild } from './figure-view.js';
 import { CUE_PRESETS, GENERAL_CUES } from './exercise-info-extra.js';
 import { createEvent } from './ui-event.js';
 import { blockInfo, focusFor, liftProgress, checkinDue, planCompounds, adherence } from './blocks.js';
 import { TEMPLATES, TEMPLATE_KINDS, templateItems, fmtTarget, METRIC_FIELDS, fieldsFor, condScore, condHistory } from './conditioning.js';
 import { METRICS, MUSCLES, CATEGORIES, PATTERNS, similarExercises, similarity } from './bank.js';
 import { rankOf } from './exercise-rank.js';
-import { DELOAD_ACCESSORIES, DELOAD_STYLES, deloadDose, deloadOf, exactSets, deloadText, seedFromHistory, DAY_NAMES, dayKeyOf, weekInfo, resolveDay, targetsFor, getState, evaluate, groupNum, e1rm, dayPlan, weekOverride, PROGRESSIONS, recommendScheme, schemeFor } from './engine.js';
+import { DELOAD_ACCESSORIES, DELOAD_STYLES, deloadDose, deloadOf, exactSets, deloadText, seedFromHistory, DAY_NAMES, dayKeyOf, weekInfo, resolveDay, targetsFor, getState, evaluate, groupNum, e1rm, dayPlan, weekOverride, PROGRESSIONS, recommendScheme, schemeFor, repsOnly } from './engine.js';
 import { weekPeek, createPlanScreens } from './screen-plan.js';
 import { TYPES, ROW_ROTATION } from './plan.js';
 import { lineChart } from './chart.js';
@@ -475,7 +476,7 @@ function makeEntry(item, isDeload) {
     // Percentage cycles, top sets and pyramids plan each set's weight; the other schemes repeat one weight.
     sets: t.setWeights
       ? ladderSets(t, db.exercises[item.exerciseId], activeGym(db))
-      : Array.from({ length: t.sets }, () => newSet(weight, t.reps)),
+      : Array.from({ length: t.sets }, (_, i) => newSet(weight, t.setReps?.[i] ?? t.reps)),
   };
 }
 
@@ -957,6 +958,7 @@ function openBaseFind(uid) {
 }
 
 // ---------- Exercise photos ahead of time (they're cached when fetched) ----------
+// Only photos the How-to sheet shows: the exact exercise, behind its figure.
 function prefetchImages() {
   try {
     const stamp = localStorage.getItem('lift.imgPrefetch');
@@ -964,7 +966,7 @@ function prefetchImages() {
     localStorage.setItem('lift.imgPrefetch', todayStr());
   } catch { return; }
   const ids = new Set(Object.values(db.plan).flatMap((d) => (d?.items || []).flatMap((i) => [i.exerciseId, ...(i.variants || [])])));
-  const urls = [...ids].flatMap((id) => (EX_INFO[id]?.images || []).slice(0, 2));
+  const urls = [...ids].filter((id) => hasFigure(id) && !EX_INFO[id]?.approx).flatMap((id) => (EX_INFO[id]?.images || []).slice(0, 2));
   let i = 0;
   const next = () => { if (i >= urls.length) return; fetch(urls[i++], { mode: 'no-cors' }).catch(() => {}).finally(() => setTimeout(next, 150)); };
   setTimeout(next, 4000);
@@ -1243,7 +1245,7 @@ function cardModel(item, session, isDeload) {
   const target = t.weight == null ? null : t.exact ? t.weight : roundToGym(ex, t.weight, gym);
   const entry = session?.entries[item.uid];
   if (entry) t.sets = entry.sets.length;
-  const sets = entry ? entry.sets : t.setWeights ? ladderSets(t, ex, gym) : Array.from({ length: t.sets }, () => newSet(target, t.reps));
+  const sets = entry ? entry.sets : t.setWeights ? ladderSets(t, ex, gym) : Array.from({ length: t.sets }, (_, i) => newSet(target, t.setReps?.[i] ?? t.reps));
   const notices = [];
   if (!isAvailable(db, ex)) notices.push(['warn', db.exPrefs[ex.id] === 'never' ? 'Set to never suggest. Swap it.' : `Not available at ${gym.name}. Swap it.`]);
   if (entry?.pain) notices.push(['bad', `Stopped for pain${ex.substitute ? ` · try ${ex.substitute}` : ''}`]);
@@ -1262,6 +1264,9 @@ function setPref(id, v) {
   persist();
   toast(`${db.exercises[id].name} ${SUGGEST_TOAST[v || '']}.`);
 }
+
+// What to aim for on a straight-sets lift: each set's reps, or one number when they're all the same.
+const repAim = (t) => (t.setReps && t.setReps.some((r) => r !== t.setReps[0]) ? `${t.setReps.join(', ')} reps` : `${t.reps} reps a set`);
 
 // Details & options for one exercise: kept off the card so the card stays simple.
 // The three-dot menu: a few plain actions. Details live one tap further in.
@@ -1302,8 +1307,8 @@ function openExerciseSheet(uid, focus) {
   const rir = rirTarget(weekInfo(db));
   const i = session ? session.order.indexOf(uid) : items.indexOf(item);
   const count = session ? session.order.length : items.length;
-  const aim = t.weight == null ? 'Pick a working weight to set your baseline'
-    : t.aim ? t.aim : t.total ? `${t.reps}+ reps a set, beat ${t.total - 1} total` : `${t.reps} reps a set`;
+  const aim = t.weight == null && !repsOnly(ex) ? 'Pick a working weight to set your baseline'
+    : t.aim ? t.aim : repAim(t);
   const row = (k, v) => (v ? `<div class="kv"><span>${k}</span><b>${v}</b></div>` : '');
   const lastUndone = entry && entry.sets.length > 1 && !entry.sets[entry.sets.length - 1].done;
 
@@ -1959,12 +1964,8 @@ function openPicker(opts) {
   renderPickerList();
 }
 
-// A small photo for recognition (a muscle icon when there's no photo).
-const pickThumb = (ex) => {
-  const img = EX_INFO[ex.id]?.images?.[0];
-  const fb = muscleIcon(ex.primary?.[0] || 'chest');
-  return `<span class="pk-thumb" aria-hidden="true">${img ? `<img src="${img}" alt="" loading="lazy" referrerpolicy="no-referrer" data-fb='${fb.replace(/'/g, '&#39;')}'>` : fb}</span>`;
-};
+// A small figure for recognition (a muscle icon when there's no figure).
+const pickThumb = (ex) => `<span class="pk-thumb" aria-hidden="true">${!ex.custom && hasFigure(ex.id) ? figureThumb(ex.id) : muscleIcon(ex.primary?.[0] || 'chest')}</span>`;
 function pickRow(ex, why) {
   const multi = MULTI.includes(picker.mode);
   const on = multi && picker.sel.includes(ex.id);
@@ -2579,6 +2580,7 @@ function animateIn(main, dir) {
 
 function render() {
   if (!db) return;
+  setFigureBuild(db.about?.sex || db.profile?.sex);
   const screens = {
     today: screenToday, summary: screenSummary, history: screenHistory, body: screenBody, food: () => food.screen(), people: () => people.screen(),
     plan: screenPlan, settings: screenSettings, builder: screenBuilder, 'edit-session': screenEditSession, exercise: screenExercise,
@@ -2634,6 +2636,7 @@ function render() {
 
 const actions = {
   ...builderActions,
+  ...figureActions,
   ...saved.actions,
   tab: (d) => { ui.chartEx = null; ui.chartFrom = null; ui.infoFrom = null; if (d.tab === 'today') ui.peek = false; if (!$('#sheet').hidden) closeSheet(); ui.summaryFresh = false; ui.selecting = false; ui.tab = d.tab === 'progress' ? 'history' : d.tab; if (d.tab === 'progress') { ui.progSub = null; ui.historyEx = null; } if (d.tab === 'plan') ui.planView = 'week'; if (d.tab === 'today') ui.summaryId = null; if (d.tab === 'history') ui.historyEx = null; if (d.tab === 'people') { if (ui.people) { ui.people.client = null; ui.people.edit = null; ui.people.profile = null; } people.refresh(); } window.scrollTo(0, 0); render(); },
   day: (d) => { ui.day = d.day; ui.tab = 'today'; ui.showCardio = false; ui.selecting = false; render(); },
@@ -3261,6 +3264,27 @@ const actions = {
   'ex-sheet': (d) => openExMenu(d.uid),
   'ex-pref': (d) => { setPref(d.id, d.v); openExMenu(d.uid); render(); },
   'ex-pref-set': (d) => { setPref(d.id, d.v); render(); },
+  // After a workout with mixed weights: keep the lighter sets as a ladder, or plan every set at the top weight.
+  'ladder-pref': (d) => {
+    const st = db.state[d.id];
+    if (!st) return;
+    st.ladder = d.v;
+    const s = db.sessions.find((x) => x.id === ui.summaryId);
+    const e = s?.entries.find((x) => x.exerciseId === d.id);
+    const done = (e?.sets || []).filter((x) => x.done !== false && x.reps > 0 && x.type !== 'w' && x.type !== 'd');
+    if (d.v === 'keep' && done.length) {
+      st.setPlan = done.map((x) => ({ weight: x.weight, reps: Math.min(e.repMax, Math.max(e.repMin, x.reps + 1)) }));
+      st.targetSetReps = null;
+    } else if (st.setPlan?.length) {
+      const top = Math.max(...st.setPlan.map((p) => p.weight));
+      st.targetSetReps = st.setPlan.map((p) => p.reps);
+      st.targetWeight = top;
+      delete st.setPlan;
+    }
+    for (const r of s?.results || []) if (r.exerciseId === d.id) { r.ladderSet = d.v; }
+    persist(); render();
+    toast(d.v === 'keep' ? 'Lighter sets kept for next time.' : 'Every set at the top weight next time.');
+  },
   'ex-details': (d) => openExerciseSheet(d.uid, d.focus),
   'xv-mode': (d) => xvSet(d.uid, () => ({ mode: d.v })),
   'xv-every': (d) => xvSet(d.uid, () => ({ every: d.v })),

@@ -12,6 +12,7 @@
 :root {
   color-scheme: dark;
   --bg: #1a1b1e; --surface: #222327; --surface-2: #2a2c30; --surface-3: #36383c; --line: #36383c; --line-strong: #55585e;
+  --fig-stage: #222327; /* exercise figures: dark in every theme */
   --text: #f1f1ed; --muted: #a9abae; --faint: #8b8e93; --on-good: #0d1a12;
   --accent: #7ea3dc; --accent-strong: #1f5fbf; --accent-soft: rgb(126 163 220 / 0.16); --on-accent: #fff;
   --good: #3fb372; --good-soft: rgb(63 179 114 / 0.16); --warn: #f2c21b; --warn-soft: rgb(242 194 27 / 0.16); --bad: #ef5a62; --bad-soft: rgb(239 90 98 / 0.16);

@@ -339,6 +339,16 @@ export const REFS = {
     finding: 'Across 25 studies, when weekly volume was matched, training a muscle more or less often made no significant difference to growth.',
     url: 'https://pubmed.ncbi.nlm.nih.gov/30558493/',
   },
+  plotkin2022: {
+    cite: 'Plotkin D, Coleman M, Van Every D, et al. (2022). Progressive overload without progressing load? The effects of load or repetition progression on muscular adaptations. PeerJ 10:e14142.',
+    finding: 'Over 8 weeks, adding reps at the same weight built muscle and strength about as well as adding weight at the same reps.',
+    url: 'https://pubmed.ncbi.nlm.nih.gov/36199287/',
+  },
+  kotarsky2018: {
+    cite: 'Kotarsky CJ, Christensen BK, Miller JS, Hackney KJ (2018). Effect of progressive calisthenic push-up training on muscle strength and thickness. J Strength Cond Res 32(3):651–659.',
+    finding: 'Four weeks of pushups, made harder variation by variation, raised bench press strength in moderately trained men.',
+    url: 'https://pubmed.ncbi.nlm.nih.gov/29466268/',
+  },
   warhol1985: {
     cite: 'Warhol MJ, Siegel AJ, Evans WJ, Silverman LM (1985). Skeletal muscle injury and repair in marathon runners after competition. Am J Pathol 118(2):331–339.',
     finding: 'Calf muscle taken from runners in the days after a marathon showed fiber damage that took weeks to fully repair.',

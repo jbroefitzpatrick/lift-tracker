@@ -286,7 +286,8 @@ const RAW = [
   ['cable-crunch', 'Weighted cable crunch', 'A', 'cable', 'core-flexion', 'abs', 'obliques'],
   ['ab-crunch-machine', 'Ab crunch machine', 'A', 'machine', 'core-flexion', 'abs', 'obliques'],
   ['ball-crunch', 'Exercise ball crunch (weighted)', 'A', 'dumbbell', 'core-flexion', 'abs', 'obliques'],
-  ['decline-situp', 'Weighted decline sit-up', 'A', 'bodyweight', 'core-flexion', 'abs', 'hip-flexors obliques'],
+  ['decline-situp', 'Decline sit-up', 'A', 'bodyweight', 'core-flexion', 'abs', 'hip-flexors obliques'],
+  ['weighted-decline-situp', 'Weighted decline sit-up', 'A', 'bodyweight', 'core-flexion', 'abs', 'hip-flexors obliques'],
   ['hanging-leg-raise', 'Hanging leg raise', 'A', 'bodyweight', 'hip-flexion', 'abs hip-flexors', 'obliques forearms'],
   ['vertical-leg-raise', "Captain's chair leg raise", 'A', 'bodyweight', 'hip-flexion', 'abs hip-flexors', 'obliques'],
   ['leg-raise', 'Leg raise', 'A', 'bodyweight', 'hip-flexion', 'abs', 'hip-flexors'],
@@ -302,7 +303,9 @@ const RAW = [
   ['cable-woodchop', 'Cable woodchop', 'A', 'cable', 'rotation', 'obliques', 'abs'],
   ['hanging-knee-raise', 'Hanging knee raise', 'A', 'bodyweight', 'hip-flexion', 'abs hip-flexors', 'obliques forearms'],
   ['situp', 'Sit-up', 'A', 'bodyweight', 'core-flexion', 'abs', 'hip-flexors obliques'],
+  ['weighted-situp', 'Weighted sit-up', 'A', 'bodyweight', 'core-flexion', 'abs', 'hip-flexors obliques'],
   ['russian-twist', 'Russian twist', 'A', 'bodyweight', 'rotation', 'obliques', 'abs'],
+  ['weighted-russian-twist', 'Weighted Russian twist', 'A', 'bodyweight', 'rotation', 'obliques', 'abs'],
   ['db-side-bend', 'DB side bend', 'A', 'dumbbell', 'anti-lateral', 'obliques', 'abs'],
   ['cable-oblique-crunch', 'Cable oblique crunch', 'A', 'cable', 'rotation', 'obliques', 'abs'],
 
@@ -598,7 +601,7 @@ const NEEDS = {
   'lying-ham-curl': 'lying-curl', 'seated-ham-curl': 'seated-curl', 'standing-ham-curl': 'standing-curl', ghr: 'back-ext', 'ball-ham-curl': 'stability-ball',
   'leg-extension': 'leg-ext', 'hip-adductor': 'hip-machine', 'hip-abductor': 'hip-machine', 'cable-hip-abduction': 'cable-tower',
   'standing-calf': 'standing-calf', 'calf-press': 'leg-press', 'hack-calf': 'hack-squat', 'seated-calf': 'seated-calf', 'smith-calf': 'smith',
-  'cable-crunch': 'cable-tower', 'ab-crunch-machine': 'ab-machine', 'ball-crunch': 'stability-ball', 'decline-situp': 'incline-bench',
+  'cable-crunch': 'cable-tower', 'ab-crunch-machine': 'ab-machine', 'ball-crunch': 'stability-ball', 'decline-situp': 'incline-bench', 'weighted-decline-situp': 'incline-bench',
   'hanging-leg-raise': 'pullup-bar', 'hanging-knee-raise': 'pullup-bar', 'vertical-leg-raise': 'dip-station', 'ab-wheel': 'ab-wheel',
   'pallof-press': 'cable-tower', 'landmine-rotation': 'landmine', 'cable-woodchop': 'cable-tower', 'cable-oblique-crunch': 'cable-tower',
   'bike-sprint': 'bike', 'bike-interval': 'bike', 'row-interval': 'rower', 'ski-interval': 'ski-erg', 'assault-bike-cal': 'air-bike', 'sled-push': 'sled',
@@ -621,7 +624,7 @@ const RENAMED = {
   'ball-hip-bridge': ['Stability ball hip bridge'], 'single-leg-ball-bridge': ['Single-leg ball hip bridge'], 'elevated-hip-bridge': ['Elevated hip bridge'],
   'hip-thrust': ['Barbell hip thrust (Smith bar + bench)'], 'iso-row': ['Hammer Strength iso row'], 'machine-pulldown': ['Machine pulldown (Hammer Strength)'],
   'hammer-curl': ['Hammer curl / cross-body hammer curl'], 'machine-fly': ['Machine fly'], 'rear-delt-fly': ['Machine rear delt fly'], 'calf-press': ['Calf press'],
-  'preacher-curl': ['Preacher curl'], 'vertical-leg-raise': ['Vertical leg raise'], 'assisted-pullup': ['Assisted pullup machine'],
+  'preacher-curl': ['Preacher curl'], 'decline-situp': ['Weighted decline sit-up'], 'vertical-leg-raise': ['Vertical leg raise'], 'assisted-pullup': ['Assisted pullup machine'],
 };
 
 // One limb or one side at a time: what the logged weight, reps or time refer to.
@@ -671,11 +674,29 @@ export function loadNote(ex) {
 
 const split = (s) => (s ? s.split(' ') : []);
 
+// Bodyweight moves with added weight as part of the exercise (a belt, vest, plate or held weight):
+// their progression adds load. Every other bodyweight move progresses by reps, then a harder version.
+export const addsLoad = (ex) => !!ex && (/^weighted-/.test(ex.id) || /\bweighted\b/i.test(ex.name || ''));
+// The next step up once a bodyweight move is easy for the top of its range: a harder variation, or
+// the same move with added weight (kotarsky2018: progressing the variation keeps bodyweight training
+// progressive).
+export const HARDER = {
+  'knee-pushup': 'pushup', 'incline-pushup': 'pushup', pushup: 'weighted-pushup', 'diamond-pushup': 'weighted-pushup', 'decline-pushup': 'deficit-pushup', 'deficit-pushup': 'weighted-pushup',
+  'pike-pushup': 'hspu', dip: 'weighted-dip', 'bench-dip': 'dip',
+  'band-assisted-pullup': 'pullup', 'negative-pullup': 'pullup', pullup: 'weighted-pullup', 'wide-pullup': 'weighted-pullup', chinup: 'weighted-chinup', 'neutral-pullup': 'weighted-neutral-pullup',
+  'back-extension': 'weighted-back-ext', 'ball-back-ext': 'back-extension',
+  crunch: 'plate-crunch', 'toe-touch-crunch': 'plate-crunch', situp: 'weighted-situp', 'decline-situp': 'weighted-decline-situp', 'russian-twist': 'weighted-russian-twist',
+  'leg-raise': 'hanging-leg-raise', 'hanging-knee-raise': 'hanging-leg-raise', 'vertical-leg-raise': 'hanging-leg-raise', 'hanging-leg-raise': 'toes-to-bar', 'reverse-crunch': 'hanging-knee-raise',
+  'glute-bridge': 'single-leg-glute-bridge', 'single-leg-glute-bridge': 'db-hip-thrust', 'frog-pump': 'db-hip-thrust', 'single-leg-hip-thrust': 'db-hip-thrust',
+  'air-squat': 'goblet-squat', 'bw-split-squat': 'bulgarian-split-squat', 'bodyweight-lunge': 'walking-lunge', 'step-up-bw': 'step-up', 'pulse-lunge': 'reverse-lunge',
+  'bw-calf-raise': 'single-leg-calf', plank: 'weighted-plank', 'inverted-row': 'pullup',
+};
+
 // Moves where added weight isn't part of the exercise: the resistance is a band, a wheel or ball, a
 // suspension strap or the body's own leverage, or it's a jump or a warm-up drill. These log reps only.
-// (Pushups, dips, pull-ups, back extensions, sit-ups, crunches and glute bridges keep "added weight",
-// since vests, belts and plates are common there.)
-export const NO_LOAD = new Set(['barbell-rollout', 'ball-rollout', 'body-saw', 'stir-the-pot', 'ball-pike', 'dead-bug', 'bird-dog', 'mcgill-curl-up', 'plank-shoulder-tap', 'side-plank-dip', 'superman', 'v-up', 'bicycle-crunch', 'band-face-pull', 'band-assisted-pullup', 'band-lat-raise', 'band-lat-pulldown', 'band-row', 'band-good-morning', 'band-curl', 'band-pushdown', 'band-pull-through', 'band-hip-thrust', 'band-leg-curl', 'band-pallof', 'band-woodchop', 'band-seated-abduction', 'band-pull-apart', 'band-external-rotation', 'band-dislocate', 'band-row-light', 'banded-squat', 'lateral-band-walk', 'tke', 'suspension-pushup', 'suspension-row', 'hspu', 'pike-pushup', 'incline-pushup', 'pushup-rotation', 'negative-pullup', 'scap-pushup', 'scap-pull', 'reverse-nordic', 'ball-ham-curl', 'slider-leg-curl', 'air-squat', 'bodyweight-lunge', 'step-up-bw', 'bw-split-squat', 'bw-calf-raise', 'side-lying-abduction', 'side-lying-adduction', 'clamshell', 'fire-hydrant', 'glute-bridge-march', 'box-jump', 'broad-jump', 'squat-jump', 'lateral-bound', 'tuck-jump', 'skater-jump', 'pogo-hop', 'burpee', 'mountain-climber', 'jumping-jack', 'high-knees', 'jump-rope', 'leg-swing', 'arm-circle', 'chin-tuck', 'ankle-rock', 'wall-slide', 'prone-ytw', 'knee-hug-walk', 'hip-circle', 'open-book', 'inchworm', 'arm-swing', 'shoulder-car', 'hip-car', 'reach-open', 'spiderman-lunge', 'lateral-lunge-stretch', 'hip-airplane', 'leg-cradle', 'toy-soldier', 'tspine-extension', 'wrist-rock', 'hip-flexor-rock', 'adductor-rockback', 'calf-raise-slow', 'stretch-9090', 'stretch-thread', 'stretch-catcow', 'stretch-wgs', 'butt-kick', 'a-skip', 'carioca', 'neck-circle', 'ankle-circle']);
+// Pushups, dips, pull-ups, back extensions, sit-ups and glute bridges keep a weight field for a vest,
+// belt or plate, but only progress by load when weight was logged (see addsLoad and engine repsOnly).
+export const NO_LOAD = new Set(['nordic-curl', 'inverted-row', 'hanging-knee-raise', 'hanging-leg-raise', 'vertical-leg-raise', 'toes-to-bar', 'leg-raise', 'reverse-crunch', 'decline-crunch', 'hanging-oblique-raise', 'toe-touch-crunch', 'oblique-crunch', 'heel-touch', 'scissor-kick', 'flutter-kick', 'leg-pull-in', 'diamond-pushup', 'decline-pushup', 'deficit-pushup', 'knee-pushup', 'donkey-kick', 'pulse-lunge', 'barbell-rollout', 'ball-rollout', 'body-saw', 'stir-the-pot', 'ball-pike', 'dead-bug', 'bird-dog', 'mcgill-curl-up', 'plank-shoulder-tap', 'side-plank-dip', 'superman', 'v-up', 'bicycle-crunch', 'band-face-pull', 'band-assisted-pullup', 'band-lat-raise', 'band-lat-pulldown', 'band-row', 'band-good-morning', 'band-curl', 'band-pushdown', 'band-pull-through', 'band-hip-thrust', 'band-leg-curl', 'band-pallof', 'band-woodchop', 'band-seated-abduction', 'band-pull-apart', 'band-external-rotation', 'band-dislocate', 'band-row-light', 'banded-squat', 'lateral-band-walk', 'tke', 'suspension-pushup', 'suspension-row', 'hspu', 'pike-pushup', 'incline-pushup', 'pushup-rotation', 'negative-pullup', 'scap-pushup', 'scap-pull', 'reverse-nordic', 'ball-ham-curl', 'slider-leg-curl', 'air-squat', 'bodyweight-lunge', 'step-up-bw', 'bw-split-squat', 'bw-calf-raise', 'side-lying-abduction', 'side-lying-adduction', 'clamshell', 'fire-hydrant', 'glute-bridge-march', 'box-jump', 'broad-jump', 'squat-jump', 'lateral-bound', 'tuck-jump', 'skater-jump', 'pogo-hop', 'burpee', 'mountain-climber', 'jumping-jack', 'high-knees', 'jump-rope', 'leg-swing', 'arm-circle', 'chin-tuck', 'ankle-rock', 'wall-slide', 'prone-ytw', 'knee-hug-walk', 'hip-circle', 'open-book', 'inchworm', 'arm-swing', 'shoulder-car', 'hip-car', 'reach-open', 'spiderman-lunge', 'lateral-lunge-stretch', 'hip-airplane', 'leg-cradle', 'toy-soldier', 'tspine-extension', 'wrist-rock', 'hip-flexor-rock', 'adductor-rockback', 'calf-raise-slow', 'stretch-9090', 'stretch-thread', 'stretch-catcow', 'stretch-wgs', 'butt-kick', 'a-skip', 'carioca', 'neck-circle', 'ankle-circle']);
 
 export const BANK = Object.fromEntries([...RAW, ...EXTRA_RAW].map(([id, name, cat, type, pattern, primary, secondary, metric]) => [id, {
   id, name, type, pattern, metric: metric || 'reps', needs: split(NEEDS[id] ?? EXTRA_NEEDS[id]), modes: modesOf(id, metric), noLoad: NO_LOAD.has(id) || undefined,

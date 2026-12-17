@@ -83,6 +83,15 @@ const X = {
   'roll-lower-back': ['Roll the muscles beside the spine · Small movements · Stop if it pinches', ['Sit with the roller under the lower back, knees bent.', 'Lean slightly to one side and roll slowly.', 'Switch sides.']],
 };
 
+// Weighted and bodyweight versions of the same move share photos; the cues say where the weight goes.
+const SAME_PHOTOS = {
+  'weighted-situp': ['situp', 'Hold a plate or dumbbell on the chest · Feet anchored, knees bent · Curl up, lower with control'],
+  'weighted-decline-situp': ['decline-situp', 'Feet secured on a decline bench · Hold a plate on the chest · Lower slowly'],
+  'weighted-russian-twist': ['russian-twist', 'Hold a plate, dumbbell or kettlebell at the chest · Lean back, chest up · Rotate from the ribs'],
+};
+for (const [id, [from, cues]] of Object.entries(SAME_PHOTOS)) if (EX_INFO[from]) EX_INFO[id] = { ...EX_INFO[from], cues };
+if (EX_INFO['decline-situp']) EX_INFO['decline-situp'] = { ...EX_INFO['decline-situp'], cues: 'Feet secured on a decline bench · Arms crossed on the chest · Curl up, lower slowly' };
+
 export const EXTRA_STEPS = {};
 for (const [id, [cues, steps]] of Object.entries(X)) {
   EX_INFO[id] = { ...(EX_INFO[id] || {}), cues: EX_INFO[id]?.cues || cues };
