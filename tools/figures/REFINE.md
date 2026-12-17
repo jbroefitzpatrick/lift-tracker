@@ -54,11 +54,21 @@ never deploy. The user reviews the branch and merges it.
      pectoral tint above it, narrower waist, wider hips). Check both with kb.html?b=female.
    - Plate look: chalk body, #1f5fbf main, #9fb6d6 supporting, dark outlines.
    A fix must hold for every key lift, so re-render all of them small (kl.html) after a change.
-4. Do the sweep below.
-5. Run undefs and every numeric check. If a change breaks something, revert it and log why.
-6. Bump VERSION in sw.js only if `git diff origin/main -- sw.js` does not already show a bump.
-7. Append a dated entry to tools/figures/refine-log.md: lift, what looked wrong, what changed,
-   check results, what is next. Then commit and push as above.
+   Looking right is not enough to stop here: anything that reads as a manikin rather than a person
+   (lumpy shapes, capsule limbs, stiff joints, muscles that do not change shape) is a fix to make.
+4. Body improvement (required every pass, this is the main work). Take the next area in the body
+   queue below that the log has not finished, and make a real, visible step on it in js/figure.js
+   for both builds: the figure should look more human and its muscles should track the moving limb
+   better than before the pass. Big areas are done gradually: one solid step per pass, and the log
+   says what is left so the next pass carries on. Render before and after images (kb.html both
+   builds, plus strip2.html for anything that moves with a joint) and check every key lift (kl.html).
+   An area counts as finished only when the log says so; then move to the next one.
+5. Do the sweep below.
+6. Run undefs and every numeric check. If a change breaks something, revert it and log why.
+7. Bump VERSION in sw.js only if `git diff origin/main -- sw.js` does not already show a bump.
+8. Append a dated entry to tools/figures/refine-log.md: lift, what looked wrong, what changed,
+   the body area worked on and what is left of it, check results (name any check not run and
+   why), what is next. Then commit and push as above.
 
 Every pass also sweeps every exercise (key lifts, side figures and simple moves), not just the
 rotation lift. Run these and fix what they flag:
@@ -83,12 +93,29 @@ rotation lift. Run these and fix what they flag:
    - forescan.mjs: forearms tilted sideways over 25 degrees in presses.
    - muscvis.mjs all (slow, about 7 minutes): worked-muscle area per frame. A "dip" that
      is not natural occlusion (a limb in front) means a muscle disappears: fix it in figure.js.
-   - Every pass, pick one area of the figure itself to make more lifelike (for example hands,
-     feet, neck and traps, shoulder joint, knee shape, muscle shape changing with joint angle), do
-     it for both builds, and check it on every key lift.
 
-Never touch main or deploy. If nothing clearly needs fixing, log "no change", commit and push the log, and stop. Spend up to about
-60 minutes per pass: the rotation lift in detail, then the sweep.
+Never touch main or deploy. Every pass ships at least one visible improvement to the figures (the
+body improvement in step 4, at minimum). A pass with no code change is a failed pass: it is only
+acceptable when every attempted change broke a check and was reverted, and the log then says what
+was tried and why it failed, so the next pass can try another way. Spend up to about 90 minutes per
+pass: the body improvement first, then the rotation lift, then the sweep. Run every check in the
+sweep; if time runs out, log which were skipped so the next pass runs them first.
+
+Body queue (step 4), in order. Earlier log entries may already have started some of these:
+1. Glutes and hips from behind: smooth, rounded glute form joining the lower back and thighs, no
+   lumps beside the lower-back tint; glutes visibly squeeze at hip lockout and stretch in a hinge.
+2. Muscle shape with joint angle: biceps and triceps, quads and hamstrings, calves shorten and
+   bulge as the joint closes and lengthen as it opens, staying inside the limb.
+3. Shoulder joint and deltoid cap: a rounded shoulder that holds its shape overhead and in presses,
+   delts and upper traps following the arm.
+4. Neck and upper traps: neck width and trap slope, head carried naturally, no gap or step.
+5. Torso: rib cage, lat taper into the waist, chest and back muscles that follow the arms.
+6. Hands: fingers wrap the bar or handle, wrists line up with the forearm.
+7. Feet and ankles: shaped feet that sit flat on the floor or plate, ankles that flex.
+8. Knees and elbows: joint shapes that read as bone and tendon, not a ball between two tubes.
+9. Head and face direction: head and gaze follow the cues (neutral spine, eyes forward or down).
+10. Outline: limb outlines blend smoothly at every joint in every view.
+After the last area, go back to the first and refine further.
 
 Rotation: deadlift, back-squat, bench-press, rdl, ohp, bb-row, pullup, hip-thrust, front-squat,
 goblet-squat, hack-squat, bulgarian-split-squat, incline-bench, close-grip-bench, decline-bench,
