@@ -309,7 +309,7 @@ const ptsStr = (a) => a.map((q) => r1(q.x) + ',' + r1(q.y)).join(' ');
 
 // An articulated manikin: chalk segments, darker ball joints, dark outlines. Worked muscles are
 // drawn as their own shapes on top, main ones in the app's strong blue and supporting ones pale.
-export const COLORS = { body: '#e2dfd8', joint: '#b9b6ae', work: '#1f5fbf', second: '#9fb6d6', line: '#0b0c0d', shoe: '#1d1e21', steel: '#d8d9d6', plate: '#4a4d53', plateEdge: '#a9abae', dbHead: '#5d6067', kit: '#4a4c52', floor: '#26272b', floorEdge: '#36383c' };
+export const COLORS = { body: '#e2dfd8', joint: '#cdcac2', work: '#1f5fbf', second: '#9fb6d6', line: '#2e3034', shoe: '#1d1e21', steel: '#d8d9d6', plate: '#4a4d53', plateEdge: '#a9abae', dbHead: '#5d6067', kit: '#4a4c52', floor: '#26272b', floorEdge: '#36383c' };
 
 // cam: { yaw, pitch, w, h, center, k }. Yaw 0 looks at the lifter's right side; 90 looks from in front.
 export function camera(cam) {
@@ -346,28 +346,29 @@ export function drawPose(J, pr, opts = {}) {
   // b breaks exact ties: left and right limbs in a mirrored pose sit at the same depth.
   // p3: points along the part, for telling whether a box (a bench, a pad) is in front of it.
   const begin = (b = 0) => { g = { items: [], ds: [], b, p3: [] }; };
-  const end = () => { if (g.items.length) out.push({ group: 1, d: g.ds.reduce((a, b) => a + b, 0) / g.ds.length + g.b, items: g.items, p3: g.p3 }); g = null; };
+  // A group of tints only (abs and obliques) has no solid parts; it takes the depth of its pieces.
+  const end = () => { if (g.items.length) { const ds = g.ds.length ? g.ds : g.items.map((it) => it.d); out.push({ group: 1, d: ds.reduce((a, b) => a + b, 0) / ds.length + g.b, items: g.items, p3: g.p3 }); } g = null; };
   const push = (L, d, s) => g.items.push({ L, d, s });
   // A spindle: circles along a to b with radii prof [[t, r]], wrapped in one outline.
   const spindle = (a, b, prof, col, o = {}) => {
     const C = prof.map(([t, r]) => { const q = pr(mix(a, b, t)); return { x: q.x, y: q.y, R: r * q.s, d: q.d, s: q.s }; });
     const ring = (k, dx, dy) => {
       const pts = [];
-      for (const c of C) for (let i = 0; i < 16; i++) { const an = (i / 16) * Math.PI * 2; pts.push({ x: c.x + dx * c.R + c.R * k * Math.cos(an), y: c.y + dy * c.R + c.R * k * Math.sin(an) }); }
+      for (const c of C) for (let i = 0; i < 24; i++) { const an = (i / 24) * Math.PI * 2; pts.push({ x: c.x + dx * c.R + c.R * k * Math.cos(an), y: c.y + dy * c.R + c.R * k * Math.sin(an) }); }
       return ptsStr(hull(pts));
     };
     const d = C.reduce((s, c) => s + c.d, 0) / C.length + (o.bias || 0), f = tone(d), w = lw(C[0].s), L = o.layer || 1;
     if (!o.free) { g.ds.push(d); for (const [t] of prof) g.p3.push(mix(a, b, t)); }
     const outer = ring(1, 0, 0);
-    if (o.line !== false) push(0, d, { poly: 1, pts: outer, c: P.line, o: 1, s: P.line, sw: r1(2 * w) });
+    if (o.line !== false) push(0, d, { poly: 1, pts: outer, c: P.line, o: 1, s: P.line, sw: r1(1.5 * w) });
     const op = o.op == null ? 1 : o.op;
     push(L, d, o.soft ? { poly: 1, pts: outer, c: shade(col, f), o: op, s: shade(col, f - 0.18), sw: r1(w * 0.4), so: op } : o.contour ? { poly: 1, pts: outer, c: shade(col, f), o: op, s: shade(col, f - 0.2), sw: r1(w * 0.55) } : { poly: 1, pts: outer, c: shade(col, f), o: op });
-    if (o.hl !== false) push(L + 0.5, d + 0.01, { poly: 1, pts: ring(0.42, -0.3, -0.32), c: shade(col, f + 0.18), o: op });
+    if (o.hl !== false) { push(L + 0.5, d + 0.01, { poly: 1, pts: ring(0.62, -0.2, -0.22), c: shade(col, f + 0.07), o: op }); push(L + 0.6, d + 0.011, { poly: 1, pts: ring(0.34, -0.34, -0.36), c: shade(col, f + 0.15), o: op }); }
   };
   const joint = (c, r) => {
     const A = pr(c), R = r * A.s, d = A.d, f = tone(d);
     g.ds.push(d); g.p3.push(c);
-    push(0, d, { dot: 1, x: r1(A.x), y: r1(A.y), r: r1(R + lw(A.s)), c: P.line });
+    push(0, d, { dot: 1, x: r1(A.x), y: r1(A.y), r: r1(R + 0.75 * lw(A.s)), c: P.line });
     push(1, d, { dot: 1, x: r1(A.x), y: r1(A.y), r: r1(R), c: shade(P.joint, f) });
     push(1.5, d + 0.01, { dot: 1, x: r1(A.x - R * 0.28), y: r1(A.y - R * 0.3), r: r1(R * 0.4), c: shade(P.joint, f + 0.2) });
   };
@@ -420,11 +421,19 @@ export function drawPose(J, pr, opts = {}) {
     // Upper arm: shoulder joint, deltoid heads, biceps and triceps
     begin(k * 1e-3);
     const adir = norm(sub(L.elbow, L.sh)), fdir = norm(sub(L.hand, L.elbow));
-    const bend = perp(fdir, adir) || perp(fwS, adir) || fwS;
+    // The front of the arm: from the elbow bend when it is bent, and from the body when it is straight,
+    // where the bend has no direction of its own (blended, so biceps and triceps never jump round the arm).
+    // The body's forward turns with the arm as it swings up in front: hanging it faces forward, raised
+    // forward it faces up, overhead it faces back.
+    const phi = Math.atan2(dot(adir, fwS), -dot(adir, u)), ref = perp(add(mul(fwS, Math.cos(phi)), mul(u, Math.sin(phi))), adir) || perp(fwS, adir) || fwS;
+    const raw = sub(fdir, mul(adir, dot(fdir, adir))), wb = smooth(0.08, 0.4, len(raw));
+    const bend = wb > 0 ? norm(add(mul(ref, 1 - wb), mul(norm(raw), wb))) : ref;
     spindle(L.sh, L.elbow, [[0.1, 5.2], [0.4, 5.1], [0.9, 3.9]], tint('upper'));
     joint(L.sh, 5.6);
     joint(L.elbow, 3.9);
-    const fwA = perp(fwS, adir) || fwS, outA = perp(outS, adir) || outS;
+    // Delt faces: with the arm pointing straight forward or out, the plain projections have no direction,
+    // so they tip toward up (a raised arm's front faces the sky).
+    const fwA = ref, outA = perp(add(outS, mul(u, dot(adir, outS))), adir) || perp(outS, adir) || outS;
     muscle('delts', add(L.sh, mul(u, 1.2)), mix(L.sh, L.elbow, 0.3), [[0, 6.3], [0.5, 5.8], [1, 4.4]], outA, true);
     muscle('front-delts', add(L.sh, add(mul(fwA, 2.6), mul(u, 1))), add(mix(L.sh, L.elbow, 0.28), mul(fwA, 2)), [[0, 4.2], [1, 3]], fwA);
     muscle('side-delts', add(L.sh, add(mul(outA, 2.6), mul(u, 1.5))), add(mix(L.sh, L.elbow, 0.3), mul(outA, 2)), [[0, 4.4], [1, 3]], outA);
@@ -455,7 +464,7 @@ export function drawPose(J, pr, opts = {}) {
     const all = hull(R.flatMap((r) => r.pts)), d = R.reduce((s, r) => s + r.c.d, 0) / R.length, w = lw(R[0].c.s);
     const m = R.reduce((s, r) => ({ x: s.x + r.c.x / R.length, y: s.y + r.c.y / R.length }), { x: 0, y: 0 });
     g.ds.push(d);
-    push(0, d, { poly: 1, pts: ptsStr(all), c: P.line, o: 1, s: P.line, sw: r1(2 * w) });
+    push(0, d, { poly: 1, pts: ptsStr(all), c: P.line, o: 1, s: P.line, sw: r1(1.5 * w) });
     push(1, d, { poly: 1, pts: ptsStr(all), c: shade(col, tone(d)), o: 1 });
     push(1.5, d + 0.01, { poly: 1, pts: ptsStr(all.map((q) => ({ x: m.x + (q.x - m.x) * 0.5 - 0.1 * Math.abs(q.x - m.x), y: m.y + (q.y - m.y) * 0.5 - 0.14 * Math.abs(q.y - m.y) }))), c: shade(col, tone(d) + 0.12), o: 1 });
   };
@@ -478,7 +487,9 @@ export function drawPose(J, pr, opts = {}) {
   end();
   const waistG = out[out.length - 1];
   begin();
-  muscle('abs', T(0.12, 0, 6, 1), T(0.58, 0, 7.5), [[0, 4.2], [0.5, 4.8], [1, 4.4]], fwS);
+  // The rectus is two flat columns either side of the midline, narrow at the pubis and widest under
+  // the ribs, so it reads as a belly, not a pill stuck on the front.
+  for (const k of [1, -1]) muscle('abs', T(0.1, k * 2.4, 6.2, 1), T(0.6, k * 3.6, 7.6), [[0, 2.2], [0.35, 3.2], [0.8, 3.6], [1, 3.2]], fwS);
   for (const k of [1, -1]) muscle('obliques', T(0.14, k * 9.5, 2, 1), T(0.5, k * 10.5, 3), [[0, 3.4], [0.5, 3.8], [1, 3]], norm(add(mul(sideS, k), mul(fwS, 0.4))));
   end();
   begin();
@@ -529,11 +540,20 @@ export function drawPose(J, pr, opts = {}) {
   // chest from the front, a bench over the far leg, a seat back over the back seen from behind.
   const boxes = out.filter((q) => q.box), parts = out.filter((q) => q.group && !q.box && q.p3?.length);
   if (boxes.length) {
-    const lo = Math.min(...out.map((q) => q.d));
+    const lo = Math.min(...out.map((q) => q.d).filter(Number.isFinite));
+    const total = parts.reduce((s, gp) => s + gp.p3.length, 0);
     for (const q of boxes) {
-      let top = -Infinity;
-      for (const gp of parts) if (gp.d > top && gp.p3.some((pt) => hides(q.box, pr.eye, pt))) top = gp.d;
+      let top = -Infinity, hid = 0;
+      for (const gp of parts) {
+        const n = gp.p3.filter((pt) => hides(q.box, pr.eye, pt)).length;
+        hid += n;
+        if (n && gp.d > top) top = gp.d;
+      }
       q.d = (top > -Infinity ? top + 0.02 : lo - 1) + 1e-4 * q.own;
+      // Gear that would hide much of the lifter (a cable stack seen from the front) turns see-through,
+      // as a plate seen face on does, so the body still reads behind it.
+      const o = Math.round(100 * (1 - 0.7 * smooth(0.2, 0.45, hid / total))) / 100;
+      if (o < 1) for (const it of q.items) it.s.o = o;
     }
   }
   out.sort((a, b) => a.d - b.d);
@@ -557,12 +577,11 @@ function drawProp(p, pr, out, cap, ball, P) {
       const a = add(p.c, mul(ax, -half + (2 * half * i) / n)), e = add(p.c, mul(ax, -half + (2 * half * (i + 1)) / n));
       cap(a, e, 1.5, P.steel, -0.5 + tie(mix(a, e, 0.5)));
     }
-    const f = Math.abs(dot(ax, pr.view)), o = r1((1 - 0.8 * f) * (1 - 0.9 * smooth(0.85, 0.97, f))); // a plate seen face on is all but clear, so the legs behind it show
-    // Seen face on, the rim fades too, so the plates read as faint discs rather than rings across the lifter.
-    const so = r1(0.3 + 0.7 * (1 - smooth(0.8, 0.97, f)));
+    // A plate seen face on is half clear, so the legs behind it show, but its solid rim keeps it there.
+    const f = Math.abs(dot(ax, pr.view)), o = r1(1 - 0.5 * smooth(0.55, 0.95, f)), so = 1;
     // The plates on each end are one group, drawn from the far one along the bar to the near one, so
     // two plates side by side never swap when they are seen edge on.
-    for (const k of [1, -1]) {
+    for (const k of (p.plates || [70, 76]).length ? [1, -1] : []) {
       const cs = (p.plates || [70, 76]).map((z) => add(p.c, mul(ax, k * z)));
       if (pr.eye) cs.sort((x, y) => Math.abs(dot(ax, sub(y, pr.eye))) - Math.abs(dot(ax, sub(x, pr.eye))));
       const parts = cs.map((c) => plate(c, ax, p.r || 22.5, 5.5, o, pr, P, so));

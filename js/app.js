@@ -624,12 +624,24 @@ function resumeSession(s = db.activeSession) {
   keepAwake();
 }
 
+// Sets are listed in the order they were done: a set logged out of turn (set 3 before set 2) takes the
+// first open slot of its kind, and the sets still to do follow it. Its planned weight and reps go with it.
+function moveLoggedUp(entry, idx) {
+  const kind = (x) => (x.type === 'w' ? 'w' : '');
+  const s = entry.sets[idx], to = entry.sets.findIndex((x, i) => i < idx && !x.done && !x.pain && kind(x) === kind(s));
+  if (to < 0) return idx;
+  entry.sets.splice(to, 0, entry.sets.splice(idx, 1)[0]);
+  if (Array.isArray(entry.ratios) && entry.ratios.length === entry.sets.length) entry.ratios.splice(to, 0, entry.ratios.splice(idx, 1)[0]);
+  return to;
+}
+
 function logSet(uid, idx, vals) {
   document.body.classList.remove('typing');
   const session = sessionFor(ui.day);
   resumeSession(session); // logging a set picks the workout back up
   const entry = session.entries[uid];
   Object.assign(entry.sets[idx], vals, { done: true });
+  idx = moveLoggedUp(entry, idx);
   const set = entry.sets[idx];
   const lx = db.exercises[entry.exerciseId];
   const lifting = lx && !entry.metric && lx.category !== 'conditioning' && !lx.noLoad && set.type !== 'w' && set.weight > 0 && set.reps > 0 && set.reps <= 10;

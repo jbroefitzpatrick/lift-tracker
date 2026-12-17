@@ -544,7 +544,8 @@ const hipThrust = () => {
     // The bar sits in the hip crease, on the thighs as they rise at the bottom, never inside them.
     const legs = limbCaps({ s }, true).filter((c) => c.part === 'thigh');
     const gap = (b) => Math.min(...legs.map((c) => segDist([b[0], b[1], -60], [b[0], b[1], 60], c.a, c.b) - c.r - 1.5));
-    const at = (h) => add(add(hipC, mul(nUp, h)), mul(dir, -1));
+    // Straight up from the hip crease: the torso's own up points at the knees when it tips down.
+    const at = (h) => add(hipC, [1 + 1.5 * Math.sin(ph * RAD), h, 0]);
     let h = 13;
     for (let i = 0; i < 40 && gap(at(h)) < 0.4; i++) h += 0.5;
     const bar = at(h);
@@ -594,7 +595,8 @@ const splitSquat = () => {
     return {
       hipC, shC, head, s,
       props: [
-        { t: 'box', c: [xr - 6, BENCH / 2, 0], ax: [[1, 0, 0], [0, 1, 0], [0, 0, 1]], h: [20, BENCH / 2, 28] },
+        // The rear foot lies on the bench with the ankle just past its edge, so the shin stays clear.
+        { t: 'box', c: [xr - 25, BENCH / 2, 0], ax: [[1, 0, 0], [0, 1, 0], [0, 0, 1]], h: [20, BENCH / 2, 28] },
         { t: 'db', c: s[1].hand, axis: [1, 0, 0], mass: 0.12 }, { t: 'db', c: s[-1].hand, axis: [1, 0, 0], mass: 0.12 },
       ],
     };

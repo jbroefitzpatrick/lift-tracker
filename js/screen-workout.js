@@ -8,7 +8,7 @@ import { currentFatigue, dayMode, freshness, liftLoads } from './fatigue.js';
 import { DAY_KEYS, DAY_NAMES, dayKeyOf, dayPlan, evaluate, repCue, groupNum, needsRotationPrompt, nextRowCompound, resolveDay, targetsFor, weekInfo, weekOverride } from './engine.js';
 import { cooldownItems, dayExtras, extraStored, warmupItems, warmupMinutes } from './warmcool.js';
 import { EX_INFO } from './exercise-info.js';
-import { hasFigure, figureThumb, figurePlayer } from './figure-view.js';
+import { hasFigure, figureThumb, figureBig } from './figure-view.js';
 import { bodyPair, muscleIcon, MUSCLE_NAMES } from './body.js';
 import { PHASE_TYPES, activePhase } from './year.js';
 import { icon } from './icons.js';
@@ -490,13 +490,14 @@ export function createWorkoutScreens(A) {
       <button class="text-btn" data-a="pain-report" data-uid="${item.uid}">Log pain</button>
     </div>` : '';
 
-    // The figure opens full width above the name. Outside a workout, How-to shows it.
+    // Tapping the thumbnail swaps it for the moving figure, full width; tapping that makes it small again
+    // (as the photos did). Dragging the big figure turns it. Outside a workout, How-to shows it.
     const fig = !ex.custom && hasFigure(ex.id), big = fig && A.ui.heroBig && session;
     return `${session ? workoutBar(session) : ''}<div class="ex-screen">
       ${session ? '' : `<button class="text-btn station-back" data-a="ex-close">${icon('left')} Back</button>`}
-      ${big ? `<div class="station-big fig-big">${figurePlayer(ex.id)}</div>` : ''}
-      <div class="station-head">
-        <button class="station-pic ex-hero" data-a="${session ? 'hero-toggle' : 'ex-info'}" data-id="${ex.id}" aria-label="${big ? 'Hide the movement' : 'Show the movement'}" aria-expanded="${!!big}">${thumb(ex)}${familyDisc(ex, 26)}</button>
+      ${big ? `<button class="station-big fig-big ex-hero big" data-a="hero-toggle" aria-label="Make the figure smaller" aria-expanded="true">${figureBig(ex.id)}</button>` : ''}
+      <div class="station-head${big ? ' no-pic' : ''}">
+        ${big ? '' : `<button class="station-pic ex-hero" data-a="${session ? 'hero-toggle' : 'ex-info'}" data-id="${ex.id}" aria-label="${session ? 'Enlarge the figure' : 'How-to'}" aria-expanded="false">${thumb(ex)}${familyDisc(ex, 26)}</button>`}
         <div><h1>${A.esc(ex.name)}</h1>${muscleRow(ex)}</div>
         <button class="station-more" data-a="ex-sheet" data-uid="${item.uid}" aria-label="More options">${icon('more')}</button>
       </div>

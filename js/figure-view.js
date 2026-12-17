@@ -1,5 +1,7 @@
 // Exercise figures in the app: <lift-figure ex="id"> draws an exercise's 3D figure as SVG.
 //   still: one frame, for thumbnails. controls: the view switch, play and pause, and the cue.
+//   big: the enlarged figure on the exercise screen, playing and turnable, with nothing around it.
+//   Thumbnails move too, from a strip of poses built once (see stripUrl).
 // The element owns its contents (morph leaves them alone), and the heavy work happens off the
 // render path: a key lift is solved the first time it's shown, one figure at a time when idle.
 import { camera, drawPose, drawGuides, shapeSvg, COLORS } from './figure.js';
@@ -30,6 +32,8 @@ export function setFigureBuild(sex) {
   if (b === build) return;
   build = b;
   svgs.clear();
+  for (const u of strips.values()) URL.revokeObjectURL(u);
+  strips.clear();
   for (const el of document.querySelectorAll('lift-figure')) if (el.drawn) { el.shown = -1; el.draw(); }
 }
 // Framing for one view: the figure's bounds over the whole rep, centred, and shrunk only when they
@@ -96,6 +100,13 @@ function turnSvg(L, yaw, pitch, i, ex) {
 function frameSvg(L, view, i, still, ex) {
   const key = `${ex}|${build}|${view}|${i}|${still ? 1 : 0}`;
   if (svgs.has(key)) return svgs.get(key);
+  const w = still ? TW : W, h = still ? TW : H;
+  const out = `<svg viewBox="0 0 ${w} ${h}" aria-hidden="true">${frameInner(L, view, i, still, ex)}</svg>`;
+  if (svgs.size > 600) svgs.clear(); // about 30 KB a frame
+  svgs.set(key, out);
+  return out;
+}
+function frameInner(L, view, i, still, ex) {
   const w = still ? TW : W, h = still ? TW : H, v = L.views[view] || L.views[0], fit = L.fit(), frames = L.frames();
   const pr = camera({ yaw: v[1], pitch: v[2], w, h, center: fit.center, k: (Math.min(w, h) * (still ? 0.5 : 0.46)) / fit.R });
   const b = BANK[ex], shapes = drawPose(frames[i], pr, b ? { prime: b.primary, second: b.secondary, build } : { work: L.work, build });
@@ -103,10 +114,7 @@ function frameSvg(L, view, i, still, ex) {
   const parts = [`<g transform="${framing(L, view, w, h, pr)}">`];
   if (g.floor) parts.push(`<polygon points="${g.floor}" fill="${COLORS.floor}" stroke="${COLORS.floorEdge}"/>`);
   for (const s of shapes) parts.push(shapeSvg(s));
-  const out = `<svg viewBox="0 0 ${w} ${h}" aria-hidden="true">${parts.join('')}</g></svg>`;
-  if (svgs.size > 600) svgs.clear(); // about 30 KB a frame
-  svgs.set(key, out);
-  return out;
+  return parts.join('') + '</g>';
 }
 const stillView = (L) => Math.max(0, L.views.findIndex((v) => v[0] === 'Angle'));
 
@@ -149,16 +157,20 @@ class LiftFigure extends HTMLElement {
     if (!L) return;
     this.L = L; this.drawn = true;
     const n = L.frames().length - 1;
-    if (this.hasAttribute('still')) { this.innerHTML = frameSvg(L, stillView(L), Math.round(n * (L.stillAt ?? 0.5)), true, id); return; }
+    if (this.hasAttribute('still')) {
+      this.innerHTML = frameSvg(L, stillView(L), Math.round(n * (L.stillAt ?? 0.5)), true, id);
+      thumbWatch(this);
+      return;
+    }
     if (this.builtFor !== id) {
       this.builtFor = id; this.shown = -1;
       this.view = Math.min(this.view ?? lastView, L.views.length - 1);
-      const controls = this.hasAttribute('controls');
+      const controls = this.hasAttribute('controls'), big = this.hasAttribute('big');
       this.yaw = null;
-      this.innerHTML = `<div class="fig-stage${controls ? ' fig-turn' : ''}" role="img" aria-label="${L.name}. ${L.sub}"></div>${controls ? `<div class="fig-bar">${seg('fig-view', null, L.views.map((v, i) => [String(i), v[0]]), String(this.view), { label: 'View', cls: 'small-seg' })}${L.still ? '' : '<button type="button" class="mini fig-play" data-a="fig-play"></button>'}</div><p class="fig-cue">${L.sub}</p><p class="fig-cue">Drag the figure to turn it</p>${BANK[id] ? `<p class="fig-key"><i style="background:${COLORS.work}"></i>Main muscles<i style="background:${COLORS.second}"></i>Also worked</p>` : ''}` : ''}`;
+      this.innerHTML = `<div class="fig-stage${controls || big ? ' fig-turn' : ''}" role="img" aria-label="${L.name}. ${L.sub}"></div>${controls ? `<div class="fig-bar">${seg('fig-view', null, L.views.map((v, i) => [String(i), v[0]]), String(this.view), { label: 'View', cls: 'small-seg' })}${L.still ? '' : '<button type="button" class="mini fig-play" data-a="fig-play"></button>'}</div><p class="fig-cue">${L.sub}</p><p class="fig-cue">Drag the figure to turn it</p>${BANK[id] ? `<p class="fig-key"><i style="background:${COLORS.work}"></i>Main muscles<i style="background:${COLORS.second}"></i>Also worked</p>` : ''}` : ''}`;
     }
     this.stage = this.querySelector('.fig-stage');
-    if (this.hasAttribute('controls') && !this.stage.turnable) this.turnable();
+    if ((this.hasAttribute('controls') || this.hasAttribute('big')) && !this.stage.turnable) this.turnable();
     this.syncBar();
     this.show(this.phase || 0);
     if (!this.io && 'IntersectionObserver' in window) {
@@ -196,9 +208,18 @@ class LiftFigure extends HTMLElement {
       if (!moved) { moved = true; try { st.setPointerCapture(id); } catch {} }
       this.turnTo(yaw0 - dx * (360 / Math.max(240, st.clientWidth * 1.6)));
     });
-    const end = (e) => { if (e.pointerId === id) id = null; };
+    // A drag that turned the figure is not also a tap (a tap on the big figure makes it small).
+    const end = (e) => {
+      if (e.pointerId !== id) return;
+      id = null;
+      if (!moved) return;
+      const eat = (ev) => { ev.stopPropagation(); ev.preventDefault(); };
+      st.addEventListener('click', eat, { capture: true, once: true });
+      setTimeout(() => st.removeEventListener('click', eat, { capture: true }), 400);
+    };
     st.addEventListener('pointerup', end);
     st.addEventListener('pointercancel', end);
+    if (this.hasAttribute('big')) return; // it sits in a button: the button takes the focus
     st.tabIndex = 0;
     st.setAttribute('aria-label', `${this.L.name}. ${this.L.sub}. Drag or use the arrow keys to turn the figure.`);
     st.addEventListener('keydown', (e) => {
@@ -220,7 +241,7 @@ class LiftFigure extends HTMLElement {
     if (!this.playing || this.raf || !this.L || this.L.still || this.hasAttribute('still')) return;
     let last = performance.now();
     const step = (now) => {
-      this.phase = ((this.phase || 0) + (now - last) / REP_MS) % 1; last = now;
+      this.phase = ((this.phase || 0) + (now - last) / (this.L.ms || REP_MS)) % 1; last = now;
       this.show(this.phase);
       this.raf = requestAnimationFrame(step);
     };
@@ -238,11 +259,53 @@ class LiftFigure extends HTMLElement {
     if (play) { play.textContent = this.playing ? 'Pause' : 'Play'; play.setAttribute('aria-pressed', String(!this.playing)); }
   }
 }
+// Moving thumbnails. Every pose of the rep is drawn once into one strip image, side by side, and a CSS
+// animation steps through it, so after that one-off build the browser moves it with no script at all.
+// Strips are built one at a time when the thumbnail first comes on screen; until then, and with
+// reduced motion, the thumbnail shows its still pose.
+const STRIP_N = 16, stripN = (L) => (L.ms ? Math.round((STRIP_N * L.ms) / REP_MS) : STRIP_N);
+const strips = new Map();
+function stripUrl(L, id) {
+  const key = `${id}|${build}`;
+  if (strips.has(key)) return strips.get(key);
+  const n = L.frames().length - 1, view = stillView(L), tiles = [], SN = stripN(L);
+  for (let k = 0; k < SN; k++) {
+    const t = k / SN, p = L.loop ? t : 0.5 - 0.5 * Math.cos(2 * Math.PI * t);
+    tiles.push(`<g transform="translate(${k * TW} 0)">${frameInner(L, view, Math.round(p * n), true, id)}</g>`);
+  }
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${TW * SN} ${TW}" width="${TW * SN}" height="${TW}">${tiles.join('')}</svg>`;
+  const url = URL.createObjectURL(new Blob([svg], { type: 'image/svg+xml' }));
+  strips.set(key, url);
+  return url;
+}
+const stripQueue = [];
+let stripBusy = false;
+function stripPump() {
+  if (stripBusy || !stripQueue.length) return;
+  stripBusy = true;
+  idle(() => {
+    const el = stripQueue.shift();
+    try { if (el.isConnected && el.L && el.hasAttribute('still')) el.innerHTML = `<img class="fig-strip" alt="" src="${stripUrl(el.L, el.getAttribute('ex'))}" style="width:${stripN(el.L) * 100}%;animation-duration:${el.L.ms || REP_MS}ms;animation-timing-function:steps(${stripN(el.L)})">`; } catch (err) { console.error(err); }
+    stripBusy = false;
+    stripPump();
+  });
+}
+let thumbIO = null;
+function thumbWatch(el) {
+  if (reduce.matches || el.L.still || !('IntersectionObserver' in window)) return;
+  thumbIO ||= new IntersectionObserver((es) => {
+    for (const e of es) if (e.isIntersecting) { thumbIO.unobserve(e.target); stripQueue.push(e.target); }
+    stripPump();
+  });
+  thumbIO.observe(el);
+}
+
 if (!window.customElements.get('lift-figure')) window.customElements.define('lift-figure', LiftFigure);
 
 // Markup: a thumbnail, or the player with its controls.
 export const figureThumb = (id) => `<lift-figure ex="${id}" still></lift-figure>`;
 export const figurePlayer = (id) => `<lift-figure class="fig-player" ex="${id}" controls></lift-figure>`;
+export const figureBig = (id) => `<lift-figure ex="${id}" big></lift-figure>`;
 export const figureActions = {
   'fig-view': (d, el) => el.closest('lift-figure')?.setView(d.v),
   'fig-play': (d, el) => el.closest('lift-figure')?.toggle(),

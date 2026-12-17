@@ -2104,3 +2104,7 @@ lift-figure[still] svg, .pick-row .pk-thumb lift-figure svg, .vary-row .pk-thumb
 .fig-key i { width: 12px; height: 12px; border-radius: 3px; border: 1px solid var(--edge); }
 .fig-key i:not(:first-child) { margin-left: 8px; }
 .station-big.fig-big { aspect-ratio: auto; height: auto; overflow: visible; background: none; cursor: auto; }
+.station-head.no-pic { grid-template-columns: minmax(0, 1fr) 40px; }
+.fig-strip { display: block; height: 100%; max-width: none; animation-name: fig-run; animation-iteration-count: infinite; will-change: transform; }
+@keyframes fig-run { to { transform: translateX(-100%); } }
+@media (prefers-reduced-motion: reduce) { .fig-strip { animation: none; } }

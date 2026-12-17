@@ -66,7 +66,13 @@ function drawBar(list) {
 function drawEz(list, fixed, lb) {
   const r = run(70, list);
   const bend = '<path d="M0 56 l8 -5 l8 10 l8 -10 l8 10 l8 -5 l18 0" fill="none" stroke="var(--bar)" stroke-width="6" stroke-linejoin="round"/>';
-  if (fixed) return svg(`${bend}<rect x="56" y="34" width="26" height="44" rx="4" fill="var(--iron)" stroke="var(--edge)"/>${T(69, 60, toDisp(lb), { z: 11, f: '#fff', w: 800 })}`, `Fixed EZ bar, ${toDisp(lb)} ${wUnit()}`);
+  if (fixed) {
+    // The whole bar, centered and sized like the dumbbell drawing: the cambered grip between two welded ends.
+    const v = toDisp(lb), hh = Math.min(96, 58 + lb * 0.4), hw = Math.min(54, 34 + lb * 0.25), a = 104, b = 216;
+    const head = (x, d) => `<rect x="${d < 0 ? x - hw : x}" y="${56 - hh / 2}" width="${hw}" height="${hh}" rx="7" fill="var(--iron)" stroke="var(--edge)" stroke-width="1.3"/>${T(x + (d * hw) / 2, 62, v, { c: 'ink-on-iron', z: 17, f: '#f4f4f1', w: 900 })}`;
+    const grip = `<path d="M${a} 56h19l12 -8l10 14l10 -14l10 14l10 -14l10 14l12 -8h19" fill="none" stroke="var(--bar)" stroke-width="7" stroke-linejoin="round"/>`;
+    return svg(`${grip}<rect x="${a - 8}" y="49" width="10" height="14" rx="2" fill="var(--steel)" stroke="var(--edge)"/><rect x="${b - 2}" y="49" width="10" height="14" rx="2" fill="var(--steel)" stroke="var(--edge)"/>${head(a - 8, -1)}${head(b + 8, 1)}`, `Fixed EZ bar, ${v} ${wUnit()}`);
+  }
   return svg(`${bend}<rect x="56" y="43" width="12" height="26" rx="2" fill="var(--steel)" stroke="var(--edge)"/>${sleeve(68)}${r.out}${list.length ? `<rect x="${r.x}" y="47" width="7" height="18" rx="2" fill="var(--steel)" stroke="var(--edge)"/>` : ''}${eachSide}`, `One side of an EZ bar${list.length ? ` with ${list.map(toDisp).join(', ')} on it` : ', empty'}`);
 }
 function drawSmith(list) {
