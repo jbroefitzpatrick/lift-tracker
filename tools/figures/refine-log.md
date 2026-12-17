@@ -1,0 +1,192 @@
+# Figure refinement log
+
+## 2026-12-16 (manual, lift-v110)
+All key lifts. Muscles popped out of view mid-rep (a hard layer switch) and looked stuck on.
+Now: body forms (glutes, calves, chest, upper traps, shoulder cap) are always part of the shape and
+coloured when worked; other muscles sit inside their limb; tints fade with the angle to the camera;
+smoother outlines. Glutes flattened, lats moved inside the torso. Tests: figv, overflow, v36 pass.
+Images: strip1.png, KB3.png.
+
+## 2026-12-16 (manual, lift-v111)
+Male and female builds (opts.build), chosen from the sex in About, male when not given. Male pecs are a flat plate high on the chest. Female breast is a body form and a worked chest tints the pectoral above it. Tests: figv (13), overflow, v36 pass. Images: B-male.png, B-female.png.
+
+## 2026-12-16 (scheduled detailed pass, lift-v112, not committed)
+
+### Part 1: key lifts (all 19, every view, both builds)
+Problems found, ranked by how much they hurt the look. All six were fixed.
+1. The body forms were invisible inside the silhouette, so the male and female builds looked the same.
+   Fix: forms get a soft contour stroke (`contour: true`, shade f-0.2, width 0.55w). The female build is stronger: wider pelvis, narrower rib ring, breast moved out and reshaped.
+2. Plates seen face on drew bright double rings over the lifter.
+   Fix: the rim stroke opacity fades as the plate turns to face the camera (`so`).
+3. The head was too big and round. Fix: a slimmer head spindle set lower and forward.
+4. The waist joint stuck out as a grey ball. Fix: smaller (7.4 female, 8 male) and moved forward.
+5. Plates and bar ran off the frame (deadlift Side and Angle bottom, bench Above top).
+   Fix: per-view framing in figure-view.js, taken from the bounds over the rep. It centres the figure and shrinks it only when it would overflow. The pullup "cut off" was the corner label, not the figure.
+6. In the rear view the back muscles looked striped, like fingers.
+   Fix: upper back and lats reshaped into a V, with softer tint edges.
+Form solving, checks, limbCaps and the simple moves were not touched.
+Backups: figure-v111.js (before), figure-p1.js (after part 1).
+Images:
+- Before: P1-male-1..3.png, P1-female-1..3.png, P1-big-*.png, P1-front-*.png
+- Fix steps: F1-male.png, F1-female.png, F2.png, F3.png, F6.png
+- After, as a regression check over all 19 lifts: A1-male-1..3.png, A1-female-1..3.png
+
+### Part 2: side-view simple figures (js/figure-side.js, new)
+How it works:
+- Keyframes of segment angles in the side plane, like the handstand push-up model, drawn with the manikin through drawPose.
+- Planted hands and feet are solved with two-bone IK.
+- Every segment keeps its length: `seg()` leans sideways without stretching, and a target out of reach leaves the limb short, never stretched.
+- Keys are interpolated with a monotone cubic, so there is no overshoot.
+
+The check (side-check.mjs) tests limb lengths, NaN, the floor (and names the joint that dips), horizontal slide of planted feet and hands, and the body entering a box. All 32 exercises pass. The first run failed 27 of 32.
+
+Converted: 32 exercises, 29 movements, with a Side and an Angle view each.
+- Arms: db-curl, bb-curl, hammer-curl (neutral grip), cable-curl, cable-pushdown, rope-pushdown, db-overhead-ext.
+- Presses: db-shoulder-press, machine-shoulder-press (handles), db-bench, db-incline-bench.
+- Pulls and dip: lat-pulldown, chinup, cable-row, dip.
+- Legs: leg-extension, seated-ham-curl, lying-ham-curl, standing-calf, seated-calf, leg-press, single-leg-press (the other leg rests), walking-lunge.
+- Core: plank (still, no Play button), crunch (arms crossed), cable-crunch, hanging-leg-raise.
+- Loops: squat-jump, tuck-jump, box-jump, broad-jump, burpee, inchworm, walkout-pushup (with a push-up).
+
+Main fixes on the way:
+- Seats lowered so the hip joint sits about 9 cm above them.
+- Hanging moves raised off the floor.
+- Jumps rebuilt around toe targets with toe-off keys.
+- The burpee plank now reaches the floor.
+- The inchworm hinge has the knees bending forward, straight legs and straight arms, so it no longer reads as kneeling.
+- The prop extents are now part of the fit.
+
+Wiring:
+- In figure-view.js, specOf prefers key lift, then side figure, then the old move. hasFigure includes hasSide.
+- Still figures get no Play button and no animation.
+- sw.js: SHELL gets figure-side.js, VERSION is lift-v112.
+- copy.csv re-exported: rows added, the 7 user edits kept.
+
+Left, and why:
+- The broad jump loops by snapping back to the start. A walk-back would double its length.
+- The other ~280 exercises still use the older simple moves. Next batches: lateral raise, face pull, cable fly, step-up, hip thrust machine, back extension, Russian twist, mountain climber, jumping jack and other conditioning.
+- The fit in the strip tool is tight for the chin-up bar. The app's framing gives it margin.
+
+Images:
+- Strips:
+  - Male, Side view: S1.png, S2.png, S3.png, S4.png, S5.png
+  - Angle view: S6.png (female), S7.png (male)
+- Player size: K1.png, K2.png (inchworm fix), K3.png (single-leg press, walkout push-up)
+- Before and after (old move on a red background, new beside it): BA1.png, BA2.png
+- Canvas: a new "Side-view figures" board. Boards were rebuilt, and the old simple-figure boards now leave out what side figures cover.
+
+### Tests
+- undefs: figure.js, figure-view.js and figure-side.js resolve.
+- node tests/run.mjs figv overflow v36: figv 13 passed, v36 20 passed, overflow passed.
+
+## 2026-12-16 (scheduled rotation pass: deadlift)
+Lift: deadlift (first in the rotation; no earlier pass had picked a single lift).
+
+What looked wrong: the glutes were tied to the pelvis only. When the hips flexed, they swung out behind the hips. In the hinge (Side 0, Back 0, Back 0.5) they showed as a dark, stuck-on capsule. Standing looked fine.
+
+Change (js/figure.js, the glutes in drawPose): the lower end is now anchored on the back of the thigh, 6 cm down from the hip joint. The upper end stays on the pelvis. The glute now wraps the hip as it flexes. Standing is almost unchanged. The tint faces between the back of the pelvis and the back of the thigh. Male and female sizes are kept.
+
+Checks: re-rendered all 19 key lifts in both builds (R1-male-1..3, R1-female-1..3). There were no regressions; the hip thrust, deep squats and the split squat look right.
+
+Tests:
+- undefs figure.js: ok.
+- figv: 13 passed. v36: 20 passed. overflow: passed.
+- VERSION was already lift-v112 since the last commit, so it was not bumped.
+- Canvas boards rebuilt and updated.
+
+Backup: figure-v112.js.
+Images:
+- Before: DLkb-male.png, DLkb-female.png, DL-m-Back.png
+- After: DLkb2-male.png, DL2-m-Back.png
+Next in the rotation: back-squat.
+
+## 2026-12-16 evening, user request: gear clearance on all exercises, plate flicker, drag to turn (still v112)
+- New check: clear-check.mjs (bar, plate, dumbbell, held rod against legs, trunk, head, upper arms; every figure and frame). Before: 64 exercises over 1 cm. After: 0 real ones; what's left is the grip end of the forearm on a held dumbbell (pullover, overhead extension, sit-ups), the kettlebell between the thighs at the bottom of a swing, bars resting on the traps, delts or chest (back squat, front squat, OHP rack), and a plate hugged to the chest.
+- figure.js: gripAxis() (dumbbell handle always square to the forearm); clearFrames() moves the hands out of the body along one fixed direction per piece for the whole rep, smoothed, elbows re-solved (moves and side figures). jump-check.mjs confirms no new hand pops.
+- figure-lifts.js: hip-thrust bar sits in the hip crease clear of the thighs; db hip thrust dumbbell rides on top of the thighs; split-squat dumbbells hang 3 cm wider; db deadlift and RDL hold dumbbells neutral. All form checks pass.
+- figure-moves.js: upright row uses a full bar (plates past the elbows), weighted and neutral chin-up finish behind the bar. figure-side.js: walking lunge holds neutral dumbbells, dip bars shortened behind the hands.
+- Plate flicker (bb-row Front): the face drawn was picked by depth, which ties when the plate is edge on. It's now picked from the camera position (pr.eye). Bar pieces sort just behind plates at the same depth.
+- figure-view.js: drag sideways (or arrow keys) turns the player to any yaw; view buttons return to set views. figv test covers it. "Drag the figure to turn it" line added, copy re-exported.
+- Tests: undefs clean, figv 15, v36 20, overflow pass, side-check all good, lifts-check no fails.
+- Images: C1.png, FL1.png, R2-male-1/2, R2-female-1.
+
+## 2026-12-17 rotation pass: back-squat (v112, no bump)
+- Looked wrong: at the bottom, seen from the side, the glutes (a main muscle) were covered by the light lower-back tint, so the back of the hips read pale instead of main-muscle blue.
+- Changed (js/figure.js): the lower-back muscle now starts at T(0.17, 3.2, -7.6) instead of T(0.08, 3.2, -7.4), above the glutes, so its tint never covers them. Backup: figure-v112b.js.
+- All 19 key lifts re-rendered in both builds (R3-male-1/2, R3-female-1/2): no regressions, and the deadlift, RDL and row lower back still reads.
+- Tests: undefs clean, figv 15, v36 20, overflow pass. Canvas updated (1797486598-f04f).
+- Images: before BSkb-male.png, BSkb-female.png, BSbig.png, bs1.png. After: bs2.png.
+- Next in the rotation: bench-press.
+
+## 2026-12-17 2 AM detailed pass (user request, v112, no bump)
+New checks in this folder: jump2.mjs (limb pops relative to the hips, every figure, loops wrap correctly), flick.mjs (pairs of drawn pieces whose order flips and flips back; `all`, `keys`, build, yaw step), limbs.mjs (limb lengths in simple moves), fitcmp.mjs (turn framing against a full draw). App test: tests/turn-body.mjs (every 5 degrees: no clipping, redraw time, framing steps), 24 checks.
+
+1. Pops and clearance
+- figure.js moveHands: a straight arm nudged out of the body had no bend direction, so the elbow flipped frame to frame (sumo deadlift elbows alternated 14 cm, kettlebell swing popped 40 cm). It now bends the natural way, elbow back and a little out.
+- figure-moves.js params: keys that pose a limb differently (planted foot vs leg angles, hand target vs arm angles, root vs sh, both sides alike vs each side) held one pose and then snapped. blendLimbs blends those limbs in the world from both keys' bodies (skater jump, lateral bound, 90/90 and others). body() takes poleW for world elbow poles.
+- Plank shoulder taps: the hand teleported between the floor and the shoulder; it now travels, eased. 90/90 switch: a knees-up middle key, so the legs swing over instead of folding through each other. Mountain climbers: the foot went 22 cm below the floor at the top of the drive and popped 27 cm off the floor; it now leaves the floor eased, lifts a little and stops under the hips. Side burpee: knee pole set, so the knee no longer swings across the midline in the kick back.
+- body(): 44 simple moves had a stretched forearm or shin (up to 25 cm) reaching an out-of-reach target; limbs now keep their length and stop at full reach. 0 left.
+- Missing gear: barbell lunge, barbell and Smith split squat, barbell walking lunge (new lunge-bar move), barbell and Smith calf raise (calf-bar) now hold a bar on the back; barbell and dumbbell glute bridge hold a bar or dumbbell on the hips; cable kickback, cable leg curl and cable hip abduction have an ankle cuff on a low cable ('cuff' gear).
+- Left as is: the arm swing in the side broad, box, tuck and squat jumps (about 200 degrees in 4 frames, a real explosive swing), the burpee kick back and the inchworm turnaround (fast but continuous). clear-check: 22 over 1 cm, all the known intended contacts.
+
+2. Flicker (figure.js)
+- Two plates on one end seen edge on tied in depth and swapped every frame (RDL, OHP, front squat, bb-row Front): the plates on each end are now one group drawn far to near along the bar; plate() returns its shapes.
+- Neighbouring bar pieces, trap-bar rods and dumbbell parts tied the same way: every prop piece gets a small nearer-the-eye tie-break, bar pieces one along the bar, and the dumbbell handle sits under the fist like a bar.
+- Mirrored left and right limbs tied exactly (front squat arms, sit-up forearms): the right side wins exact ties.
+- flick.mjs keys: 161 pairs before, 0 repeating after (male and female, every 30 and 45 degrees); what is left on all figures is single crossings.
+
+3. Drag to turn (figure-view.js)
+- A new angle's framing drew about 11 full poses (25 to 55 ms, a hitch every 20 degrees on a first turn). fitBox now projects joints and gear ends (with their sizes) for every frame and fully draws only the frames that reach furthest each way: about 2.5 ms per angle in node, at most 18 ms first time in the app, within 4 px of a full draw (inside the 10 px margin). Set views use the same rule, so starting a drag doesn't shift the framing.
+- turnTo() now sets the pitch itself when leaving a set view (it was NaN if called without a pointer down first).
+- turn test: no clipping at any of 72 angles for deadlift, bench, split squat, farmer's carry, curl, burpee; framing moves at most 6 px per 5 degrees. Screenshots at 135 and 250 in %TEMP%/lift-turn.
+
+4. Rotation: bench-press (back squat was done earlier tonight)
+- Looked wrong: from the feet end and above, the male chest (main muscle) read as a thin band or a small oval, not a pectoral.
+- Changed (figure.js): the male chest is a fan, the clavicular part plus a lower sternal part from the breastbone up toward the shoulder (both form muscles). Female unchanged. Backup before: figure-v112d.js (figure-v112c.js before the whole pass; figure-moves-v112c.js, figure-side-v112c.js, figure-view-v112c.js).
+- All 19 key lifts in both builds: R4-male-1/2, R4-female-1/2. No regressions; pecs read in bench variants, push-ups and dips views, subtle where unworked.
+- Images: before BPkb-male.png, BPkb-female.png; after BPkb2-male.png, PC1.png. Gear: G-Front-1/2, G-Side-1/2, BL1/2, BR1, LM1.
+
+Tests: undefs clean on figure, figure-moves, figure-side, figure-view. figv 15, v36 20, overflow pass, turn 24. side-check all good, lifts-check no fails. Copy re-exported (line numbers only). Canvas updated (1797492633-19b1).
+Next in the rotation: rdl.
+
+## 2026-12-17 rotation pass: rdl (v112, no bump)
+- Looked wrong: from behind, the grey waist ball was drawn over the lower-back tint at some phases and under it at others. Between phases 0.3 and 0.4 it popped out over the lower back and the top of the glutes. Its group depth flipped against the rib cage and pelvis groups as the trunk tilted.
+- Changed (js/figure.js): the waist ball is its own group, drawn just behind both the pelvis and the rib cage (`waistG.d = min(pelvis, ribs) - 0.05`). It still shows in the gap between them. Abs and obliques stay in their own group. Backup: figure-v112e.js.
+- All 19 key lifts re-rendered in both builds (R5-male-1/2, R5-female-1/2): no regressions. flick keys: 16 single crossings (14 before; the 2 new ones are deadlift thigh/waist, a real one-time crossing), none repeating.
+- Tests: undefs clean, figv 15, v36 20, overflow pass, turn 24. Canvas updated (1797504692-1505).
+- Images: before RDLkb-male.png, RDLkb-female.png, RDLbig.png, RDLback.png. After: RDLback2.png.
+- Next in the rotation: ohp.
+
+## 2026-12-17 user-requested sweep: gear depth, alternating curls, shrugs, range of motion (v113)
+User reported: preacher pad behind the body at every angle, cross-body hammer curls done with both arms at once (arms through each other), shrugs stretching the trunk and lifting the head, many moves short of full range.
+- Gear depth (figure.js): every box had a fixed -400 bias, so pads, seats, benches and boxes were always drawn behind the body. Now each part keeps points along it (p3), and a box goes just in front of the nearest part it hides (hides(): line of sight through the box, box taken up to 2 cm smaller so resting hands and feet don't count, grazing lines under 3 cm ignored), or behind everything when it hides nothing. Preacher and triceps machine pads read in front of the chest from the front, seat backs over the back from behind, benches over the far arm and plate.
+- Alternating (figure-moves.js): ALT set matching bank.js ALTERNATING (db curl, incline curl, hammer curl, cross-body hammer curl, incline hammer, zottman) and cross-curl alt: right arm then left in one loop. Thumbnails use p 0.25 (stillAt) so they show a curled arm.
+- Shrug: body() lifts the shoulder joints only; trunk, neck and head stay. About 8 cm at the hands.
+- Range of motion: new rom.mjs (joint ranges per move). Fixed pushdown (elbow 84 to 111), lying extension (94 to 115), leg extension (74 to 90), leg press (knee 25 to 113, was 48 to 113), sumo squat to parallel, leg press calf raise (knees bent and ankles still; now legs straight, ankles move, foot plate added).
+- Bike and air bike: pedals went 7 cm below the floor through the base; seat, bars and pedal circle raised 16 cm.
+- REFINE.md: every pass now sweeps every exercise (rom, gear depth, alternation, isolation joints, jump2, clear-check, flick all, limbs). Cron prompt updated to match.
+- Key lifts R6 (male 1/2, female 2): no regressions. flick keys 16, all single crossings.
+- Next in the rotation: ohp, with the full sweep.
+
+## 2026-12-17 rotation pass: ohp, with the full sweep (v114)
+Backups: figure-v113a.js, figure-moves-v113a.js.
+Rotation (ohp): bar path, lockout, rack position and delts read well in both builds; no flicker (flick ohp 0 pairs, male and female). What looked wrong: the abs tint (secondary for ohp, front squat, push-ups, goblet) was a narrow 9 cm pill stuck on the belly in every view.
+- Changed (figure.js): the abs are two flat columns either side of the midline, narrow at the pubis and widest under the ribs. Images: before OHPbig.png, OHPkb-male/female.png; after ABS1.png, ABS1f.png, OHPs-*.png strips.
+Sweep:
+- Bug (figure.js, from the rdl pass): the abs and obliques group has no solid parts, so with tints on its depth was NaN, which broke the sort and every box placement on ab-tinted moves (cable crunch stack drawn over the lifter from behind). Tint-only groups now take their pieces' mean depth. A bar with no plates (chest-supported T-bar handle) pushed empty plate groups with depth 0/0: skipped. Box placement ignores non-finite depths. nancheck.mjs: 0 NaN depths over every figure.
+- Gear depth (figure.js): gear that would hide a large share of the body (cable stacks, ski erg, walls seen from behind) fades to see-through (opacity down to 0.3, ramped on hidden share 20 to 45%), as plates seen face on do. Fixes the cable pushdown, row, crunch preset Front view, which showed only the stack after last pass's change. Seat backs and benches stay solid. gd.html / gdshot.sh: 7 yaws per move, GD1-8.png, all 90 gear families checked.
+- Range of motion (figure-moves.js): knee push-up started with elbows bent 56 (now 18, locked out) and sank lower than the key push-up with elbows flared straight out; bottom raised to match, arm pole now in the trunk frame toward the feet, elbows about 45 from the body. Images KP.png (before), KP4.png (after). Other families checked in rom output (romall2.txt) and ROMa.png: dumbbell presses stop at about 30 degrees elbow bend, which reads as near lockout; left.
+- Alternation: ALT matches bank.js ALTERNATING. Isolation: shrugs move only the shoulder girdle (7 to 12 cm at the hands, trunk and head 0); calf raises keep knees straight. hack-calf, donkey-calf, seated-db-calf, calf-shrug, tibialis-raise and wrist-curl have no figure.
+- jump2: unchanged from HEAD (inchworm and walkout turnaround at frame 0, same on the last commit, left as before). clear-check 22 over 1 cm (unchanged). limbs 0. flick all male 45: 154 pairs (216 before), only cable-y-raise repeats (known). flick keys male 16, female 12, all single.
+- Key lifts R7-male-1/2, R7-female-1/2: no regressions. Draw time unchanged (perf.mjs, 0.8 to 0.9 ms per pose, same as HEAD).
+Tests: undefs clean on figure, figure-moves. figv 15, v36 20, overflow pass. lifts-check 0 fails, side-check all good. sw.js lift-v114. Canvas updated (1797523919-33a9).
+Next in the rotation: bb-row, with the full sweep.
+
+## 2026-12-17 user-requested pass: hip thrust, presses, walkouts, clipping, muscles (v115, commit b49e2f4)
+- Hip thrust bar stays on the hip crease. DB bench, incline DB and seated presses: hands wide at the bottom, forearms upright (tilt 3 to 5 degrees); simple presses have a mid key.
+- Inchworm and walkout rebuilt from the app's steps with planted hands and feet, 11 s per rep (def.n, def.ms). Inchworm toe slips 1.7 cm in one frame (left).
+- Cable crunch kneels further back, rope as a V. Air bike pedals forward, handles opposite the legs. Ab wheel to a full rollout.
+- New boxclip.mjs; deep clips fixed (machine row, step-up, calf press, decline sit-up, back extension, bike saddle, cable anchors). Left: under 8 cm seat and pad contacts.
+- Plates seen edge-on stay half opaque with a solid rim. Arm muscle reference turns with the arm (phi): muscvis dips 63 to a handful; the chin-up Front dip at the bottom is the biceps turning away (natural).
+- The tools moved from a temp folder to tools/figures/ so cloud passes can run them; passes now push to the figure-refine branch.
+Next in the rotation: bb-row, with the full sweep.

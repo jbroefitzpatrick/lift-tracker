@@ -6,3 +6,6 @@ node_modules/
 # Cloudflare wrangler local cache
 .wrangler/
 node_modules/
+
+# Figure tool renders
+tools/figures/out/

@@ -8,6 +8,7 @@ Vanilla JS PWA, no build step. Open `index.html` through any static server.
 - Engines: `js/engine.js` (targets, progression), `js/builder.js` (prescription and plan generation), `js/estimate.js` (1RM), `js/fatigue.js`, `js/activities.js` (regular outside activities), `js/sport.js`.
 - Data: `js/store.js` (`freshDb`, `SCHEMA_VERSION`, `MIGRATIONS`). Every top-level db key syncs as `root/<key>`.
 - Research: `js/science.js` holds the `REFS` that the app cites. The 1RM work is logged in `docs/ESTIMATES.md` and `docs/TUNING.md`.
+- Figures: `js/figure*.js`. Checks, render pages and the refinement instructions are in `tools/figures/` (`REFINE.md`, `refine-log.md`). Scheduled cloud passes work on the `figure-refine` branch only.
 - Server: `cloud/` (Cloudflare Worker and D1). Deploy with `npx --yes wrangler@3 deploy` from `cloud/`, and only when asked.
 
 ## Rules

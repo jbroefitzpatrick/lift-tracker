@@ -1,0 +1,99 @@
+# Figure refinement pass (cloud)
+
+End goal (set by the user 2026-12-17): accurate human figures whose muscles track the body as they
+would move in real time. Every pass moves toward that: better human form (proportions, smooth
+limbs and joints, natural head and hand poses), motion that follows the app's cues and steps, and
+muscles that stay attached to the limb they belong to, change shape with the joint (a biceps
+shortens and bulges as the elbow bends), and never pop in or out.
+
+Scope: every figure (key lifts in js/figure-lifts.js, side figures in js/figure-side.js, simple
+moves in js/figure-moves.js) and the drawing code in js/figure.js. Do not change the form checks in
+js/figure-lifts.js unless a check breaks. Read CLAUDE.md first: its rules apply (CRLF files, no
+emoji, plate look, sw.js VERSION).
+
+## Branch (read this first)
+All work happens on the `figure-refine` branch. Never commit to, push to or merge into main, and
+never deploy. The user reviews the branch and merges it.
+1. `git fetch origin`. If origin/figure-refine exists, check it out and `git merge origin/main`
+   (keep main's version of anything outside js/figure*.js, tools/figures/ and sw.js if it conflicts;
+   if a figure file conflicts, prefer main and redo the pass's change on top). If it does not exist,
+   create it from origin/main.
+2. Do the pass below.
+3. Commit with a short message naming the rotation lift and the main fixes, then
+   `git push origin figure-refine`. If nothing changed, still commit and push the log entry.
+
+## Tools (all in tools/figures/, run from the repo root)
+- `cd tools && npm install` once per run (acorn, for tools/undefs.mjs).
+- `node tools/figures/prep.mjs` builds out/fig-bundle.js and out/muscles.js for the render pages.
+  Rerun after every change to js/figure*.js.
+- `tools/figures/shot.sh NAME W H 'PAGE'` screenshots a page to tools/figures/out/NAME.png
+  (headless Chrome; set CHROME if it is not found; if no Chrome can be installed, rely on the
+  numeric checks and say so in the log). Pages:
+  - `kb.html?w=640&b=female#id:View:phase,...` big poses, 2 per row (W 1300, H rows*484+10)
+  - `strip2.html?n=16#id:View,...` frames of a rep, 8 per row (W 1420, H ids*2*152+10)
+  - `kl.html#id,...` all key lifts small; `gd.html?p=0.5#id,...` 7 camera angles per move
+  - `fr2.html?w=280#id:View:a-b` frames a to b
+  Views are the names in each figure's `views` list (Front, Side, Angle, Back).
+- `node tools/figures/viewer.mjs` builds out/viewer.html, the full viewer of every figure.
+- `node tools/undefs.mjs js/figure.js js/figure-side.js js/figure-moves.js js/figure-lifts.js js/figure-view.js`
+- The browser tests in tests/ are not in the repo, so the cloud pass cannot run them. The user
+  runs them (figv, overflow, v36) before merging.
+- tools/figures/out/ is not committed. Look at the images you make; do not commit them.
+
+## Each pass
+1. Read tools/figures/refine-log.md to see what earlier passes did. Pick the next lift in the
+   rotation below that the log has not covered most recently.
+2. Run prep.mjs, then render the rotation lift in every view, both builds (kb.html and strip2.html).
+3. Make focused fixes to the rotation lift, judged against these goals:
+   - Muscles look like part of the body: smooth, inside the limb outline unless they are a body
+     form (glutes, calves, chest, upper traps, shoulder cap), no lumps or stuck-on capsules.
+   - Nothing pops in or out between neighbouring frames; tints fade smoothly.
+   - Worked muscles (bank primary and secondary) are clearly readable in at least one view.
+   - The manikin reads as human: proportions, joints, head direction.
+   - Both builds look right: male (flat pectoral plate, narrower hips) and female (breast form,
+     pectoral tint above it, narrower waist, wider hips). Check both with kb.html?b=female.
+   - Plate look: chalk body, #1f5fbf main, #9fb6d6 supporting, dark outlines.
+   A fix must hold for every key lift, so re-render all of them small (kl.html) after a change.
+4. Do the sweep below.
+5. Run undefs and every numeric check. If a change breaks something, revert it and log why.
+6. Bump VERSION in sw.js only if `git diff origin/main -- sw.js` does not already show a bump.
+7. Append a dated entry to tools/figures/refine-log.md: lift, what looked wrong, what changed,
+   check results, what is next. Then commit and push as above.
+
+Every pass also sweeps every exercise (key lifts, side figures and simple moves), not just the
+rotation lift. Run these and fix what they flag:
+   - `node tools/figures/rom.mjs all`: range of motion per move. Compare each move's main joint with a
+     full rep (curl elbow about 140, pushdown and lying extension about 110, leg extension about 90,
+     leg press knee to about 110, squats to parallel or below, raises to shoulder height, shrugs
+     about 8 cm at the hands). Joint angles miss sideways and turning motion (flyes, abduction,
+     rotation, twists): check those in strip2.html renders at both ends of the rep.
+   - Gear depth: pads, benches, seats and boxes must sit in front of the body where they are nearer the
+     camera (a preacher pad from the front, a seat back from behind) and behind it otherwise, at every
+     angle. Boxes are placed by figure.js hides(); look at Front, Side, Angle and Back strips of every
+     move with a box.
+   - Alternating moves (ALT in figure-moves.js, matching bank.js ALTERNATING, and any move whose arms or
+     legs would cross) work one side at a time; limbs never pass through each other.
+   - Isolation moves move only the joints they should: a shrug lifts the shoulders, not the trunk,
+     neck or head; a calf raise moves the ankles, not the knees.
+   All checks are node scripts in tools/figures/:
+   - jump2.mjs, clear-check.mjs, flick.mjs all (repeating flips only), limbs.mjs.
+   - side-check.mjs, lifts-check.mjs, nancheck.mjs (must stay 0 NaN).
+   - boxclip.mjs: body inside boxes or rods. Anything over about 5 cm that is not a seat or pad
+     contact is a clip to fix. Equipment must never vanish behind the body.
+   - forescan.mjs: forearms tilted sideways over 25 degrees in presses.
+   - muscvis.mjs all (slow, about 7 minutes): worked-muscle area per frame. A "dip" that
+     is not natural occlusion (a limb in front) means a muscle disappears: fix it in figure.js.
+   - Every pass, pick one area of the figure itself to make more lifelike (for example hands,
+     feet, neck and traps, shoulder joint, knee shape, muscle shape changing with joint angle), do
+     it for both builds, and check it on every key lift.
+
+Never touch main or deploy. If nothing clearly needs fixing, log "no change", commit and push the log, and stop. Spend up to about
+60 minutes per pass: the rotation lift in detail, then the sweep.
+
+Rotation: deadlift, back-squat, bench-press, rdl, ohp, bb-row, pullup, hip-thrust, front-squat,
+goblet-squat, hack-squat, bulgarian-split-squat, incline-bench, close-grip-bench, decline-bench,
+pushup, incline-pushup, decline-pushup, diamond-pushup.
+
+Also run cues-side.mjs and cues.mjs every pass: motion must match the app cues and steps
+(bar to the chest, lockout at the top, full range). Check the apparatus (frames, levers, cables)
+sits where the real machine would, not just the pads.

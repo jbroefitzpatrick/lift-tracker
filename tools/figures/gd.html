@@ -1,0 +1,15 @@
+<!doctype html><html><body style="margin:0;background:#1a1b1e;font:10px sans-serif;color:#a9abae;display:flex;flex-wrap:wrap;gap:2px;width:1400px">
+<script src="out/fig-bundle.js"></script><script src="out/muscles.js"></script>
+<script>
+const W = +(new URLSearchParams(location.search).get("w") || 196), H = W * 0.765, P = +(new URLSearchParams(location.search).get('p') || 0.5);
+for (const id of decodeURIComponent(location.hash.slice(1)).split(',')) {
+  const L = FIG.getSide(id) || FIG.getLift(id) || FIG.getMove(id), fit = L.fit(), m = MUS[id] || [[], []];
+  for (const yaw of [0, 40, 90, 140, 180, 270, 220]) {
+    const pr = FIG.camera({ yaw, pitch: 10, w: W, h: H, center: fit.center, k: (Math.min(W, H) * 0.46) / fit.R });
+    const sh = FIG.drawPose(L.at(P), pr, { prime: m[0], second: m[1] }), g = FIG.drawGuides(pr, L.guides(L.frames()));
+    let svg = `<svg width="${W}" height="${H}" style="background:#222327">`;
+    if (g.floor) svg += `<polygon points="${g.floor}" fill="#26272b" stroke="#36383c"/>`;
+    document.body.insertAdjacentHTML('beforeend', svg + sh.map(FIG.shapeSvg).join('') + `<text x="4" y="11" fill="#a9abae">${id} ${yaw}</text></svg>`);
+  }
+}
+</script></body></html>

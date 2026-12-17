@@ -1,0 +1,18 @@
+<!doctype html><html><body style="margin:0;background:#1a1b1e;font:11px sans-serif;color:#a9abae">
+<script src="out/fig-bundle.js"></script><script src="out/muscles.js"></script>
+<script>
+const W = 175, H = 150;
+for (const spec of decodeURIComponent(location.hash.slice(1)).split(',')) {
+  const [id, vn] = spec.split(':'), L = FIG.getSide(id) || FIG.getLift(id) || FIG.getMove(id), fit = L.fit(), m = MUS[id], row = document.createElement('div'); row.style.cssText = 'display:flex;gap:2px;margin:2px';
+  const vw = L.views.find((v) => v[0] === vn) || L.views[0];
+  const F = L.frames(), N = +(new URLSearchParams(location.search).get("n") || 16); row.style.flexWrap = "wrap"; row.style.width = "1420px";
+  for (let i = 0; i < N; i++) {
+    const fi = Math.round(i * (F.length - 1) / (N - (L.loop ? 0 : 1))) % F.length, p = fi, pr = FIG.camera({ yaw: vw[1], pitch: vw[2], w: W, h: H, center: fit.center, k: (Math.min(W, H) * 0.46) / fit.R });
+    const sh = FIG.drawPose(F[fi], pr, { prime: m[0], second: m[1], build: new URLSearchParams(location.search).get('b') }), g = FIG.drawGuides(pr, L.guides(L.frames()));
+    let svg = `<svg width="${W}" height="${H}" style="background:#222327">`;
+    if (g.floor) svg += `<polygon points="${g.floor}" fill="#26272b" stroke="#36383c"/>`;
+    row.insertAdjacentHTML('beforeend', svg + sh.map(FIG.shapeSvg).join('') + `<text x="4" y="12" fill="#a9abae">${id} ${vn} ${p.toFixed(2)}</text></svg>`);
+  }
+  document.body.appendChild(row);
+}
+</script></body></html>

@@ -1,0 +1,19 @@
+<!doctype html><html><body style="margin:0;background:#1a1b1e;font:11px sans-serif;color:#a9abae">
+<script src="out/fig-bundle.js"></script><script src="out/muscles.js"></script>
+<script>
+const W = 200, H = 160, ids = decodeURIComponent(location.hash.slice(1)).split(',');
+for (const id of ids) {
+  const L = FIG.getLift(id), fit = L.fit(), m = MUS[id], row = document.createElement('div'); row.style.cssText = 'display:flex;gap:2px;margin:2px';
+  const cells = [];
+  for (let v = 0; v < L.views.length; v++) for (const p of v === 0 ? [0, 0.5, 1] : [0.5]) cells.push([v, p]);
+  for (const [v, p] of cells) {
+    const vw = L.views[v], pr = FIG.camera({ yaw: vw[1], pitch: vw[2], w: W, h: H, center: fit.center, k: (Math.min(W, H) * 0.46) / fit.R });
+    const sh = FIG.drawPose(L.at(p), pr, { prime: m[0], second: m[1], build: new URLSearchParams(location.search).get('b') }), g = FIG.drawGuides(pr, L.guides(L.frames()));
+    let svg = `<svg width="${W}" height="${H}" style="background:#222327">`;
+    if (g.floor) svg += `<polygon points="${g.floor}" fill="#26272b" stroke="#36383c"/>`;
+    svg += sh.map(FIG.shapeSvg).join('') + `<text x="4" y="12" fill="#a9abae">${id} ${vw[0]} ${p}</text></svg>`;
+    row.insertAdjacentHTML('beforeend', svg);
+  }
+  document.body.appendChild(row);
+}
+</script></body></html>
