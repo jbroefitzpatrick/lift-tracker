@@ -1,7 +1,7 @@
 // Simple exercise figures: the same body as the key lifts, posed from two keyframes per movement
 // (joint angles or hand and foot targets) instead of solved from form rules, and not checked.
 // One movement covers a family of exercises; MOVE_FOR maps exercise ids to a movement and its gear.
-import { RAD, B, add, sub, mul, norm, mix, tilt, rot, ik, flatFoot, footDir, girdles } from './figure.js';
+import { RAD, B, add, sub, mul, norm, mix, tilt, rot, ik, flatFoot, footDir, girdles, gripAxis, clearFrames } from './figure.js';
 
 const N = 40;
 const STAND = B.shin + B.thigh - 0.15;
@@ -24,11 +24,36 @@ function params(m, p) {
   for (const k of Object.keys(m.a || {})) out[k] = lerp(m.a[k], m.b[k], p);
   if (m.keys) {
     const n = m.keys.length, segs = m.loop ? n : n - 1, x = Math.min(segs - 1e-9, p * segs), i = Math.floor(x), t = (1 - Math.cos(Math.PI * (x - i))) / 2;
-    const a = m.keys[i], b = m.keys[(i + 1) % n];
+    const a = { ...out, ...m.keys[i] }, b = { ...out, ...m.keys[(i + 1) % n] };
     for (const k of Object.keys(a)) out[k] = k in b ? lerp(a[k], b[k], t) : a[k];
+    blendLimbs(out, a, b, t);
   }
   if (m.f) Object.assign(out, m.f(p, out));
   return out;
+}
+// Two keys that pose a limb differently (a planted foot and leg angles, a hand target and arm
+// angles, hip and shoulder roots) can't be blended number by number: that holds one pose and then
+// snaps. Those limbs blend in the world instead, from both keys' bodies: the hand or foot moves in a
+// line and the elbow or knee keeps its side.
+const shape = (v) => (v ? Object.keys(v).sort().join() : '');
+function blendLimbs(out, a, b, t) {
+  if (a.spin || b.spin || a.ground != null || b.ground != null) return;
+  let Ja, Jb;
+  const bodies = () => { if (!Ja) { Ja = body(a); Jb = body(b); } };
+  const bend = (J, sd, mid, end, top) => norm(sub(J.s[sd][mid], mix(J.s[sd][top], J.s[sd][end], 0.5)));
+  if (('root' in a) !== ('root' in b)) { bodies(); out.root = lerp(Ja.hipC, Jb.hipC, t); delete out.sh; }
+  for (const [part, end, mid, top, toe] of [['legs', 'ankle', 'knee', 'hip', 1], ['arms', 'hand', 'elbow', 'sh', 0]]) {
+    const res = {};
+    for (const sd of [1, -1]) {
+      const la = a[part] && (a[part][sd] || a[part]), lb = b[part] && (b[part][sd] || b[part]);
+      if (shape(la) === shape(lb)) { res[sd] = la && lerp(la, lb, t); continue; }
+      bodies();
+      const w = (key) => mirror(lerp(Ja.s[sd][key], Jb.s[sd][key], t), sd), pole = mirror(lerp(bend(Ja, sd, mid, end, top), bend(Jb, sd, mid, end, top), t), sd);
+      res[sd] = toe ? { ankle: w('ankle'), toe: w('toe'), pole } : { handW: w('hand'), poleW: pole };
+    }
+    // Per side even when the shapes match: one key may pose both sides alike and the next each side.
+    if (a[part] || b[part]) out[part] = { 1: res[1] || {}, [-1]: res[-1] || {} };
+  }
 }
 const wave = (p, k = 1) => Math.sin(2 * Math.PI * p * k);
 
@@ -58,7 +83,11 @@ function body(k) {
     if (L.ankle) {
       r.ankle = mirror(L.ankle, side);
       r.knee = ik(r.ankle, hip, B.shin, B.thigh, mirror(L.pole || [1, 0, 0.25], side));
-      if (L.toe) { r.toe = mirror(L.toe, side); r.heel = add(r.ankle, add(mul(norm(sub(r.ankle, r.toe)), B.footBack), [0, -2, 0])); }
+      // Out of reach: the thigh keeps its length and the foot stops at full reach (the shin follows).
+      const kh = sub(r.knee, hip); r.knee = add(hip, mul(norm(kh), B.thigh));
+      const reachA = add(r.knee, mul(norm(sub(r.ankle, r.knee)), B.shin)), dA = sub(reachA, r.ankle);
+      r.ankle = reachA;
+      if (L.toe) { r.toe = add(mirror(L.toe, side), dA); r.heel = add(r.ankle, add(mul(norm(sub(r.ankle, r.toe)), B.footBack), [0, -2, 0])); }
       else { const f = flatFoot(r.ankle, L.footDir ? norm(mirror(L.footDir, side)) : footDir(side, L.out ?? 8)); r.heel = f.heel; r.toe = f.toe; }
     } else {
       const th = L.thigh || [0, 3], sn = L.shin || th, ft = L.foot || [sn[0] + 90, 0];
@@ -72,7 +101,9 @@ function body(k) {
       r.hand = add(r.elbow, mul(dirBody(A.fore[0], A.fore[1], side), B.fore));
     } else {
       r.hand = A.handW ? mirror(A.handW, side) : add(sh, inBody(A.hand || [0, -60, 3], side));
-      r.elbow = ik(sh, r.hand, B.upper, B.fore, inBody(A.pole || [0, -1, 1], side));
+      r.elbow = ik(sh, r.hand, B.upper, B.fore, A.poleW ? mirror(A.poleW, side) : inBody(A.pole || [0, -1, 1], side));
+      // Out of reach: the arm straightens toward the target and the hand stops at full reach.
+      r.hand = add(r.elbow, mul(norm(sub(r.hand, r.elbow)), B.fore));
     }
     s[side] = r;
   }
@@ -101,13 +132,11 @@ const SHORT_BAR = { len: 125, plates: [44, 49], r: 13 };
 const HANDLE = { len: 60, plates: [], r: 1 };
 function gear(J, G) {
   const out = [], hR = J.s[1].hand, hL = J.s[-1].hand, mid = mix(hR, hL, 0.5);
-  const fore = (side) => norm(sub(J.s[side].hand, J.s[side].elbow));
   for (const item of G || []) {
     const [kind, opt = {}] = Array.isArray(item) ? item : [item];
     if (kind === 'db') {
       for (const side of opt.one ? [1] : [1, -1]) {
-        const axis = opt.neutral ? norm(add(mul(J.fw, 1), mul(fore(side), -0.2))) : [0, 0, 1];
-        out.push({ t: 'db', c: J.s[side].hand, axis });
+        out.push({ t: 'db', c: J.s[side].hand, axis: gripAxis(J, side, opt.neutral) });
       }
     } else if (kind === 'db1') {
       out.push({ t: 'db', c: mid, axis: opt.axis || [0, 1, 0], r: 8 });
@@ -141,6 +170,10 @@ function gear(J, G) {
       for (const k of [1, -1]) { rod([x - 12, y, k * 28], [x + 12, y, k * 28]); rod([x - 30, y, k * 34], [x + 30, y, k * 34]); rod([x, y, k * 34], [x, y, k * 80]); }
       rod([x - 30, y, -34], [x - 30, y, 34]); rod([x + 30, y, -34], [x + 30, y, 34]);
       out.push({ t: 'bar', c: [x, y, 0], len: 0, plates: [62, 68], r: 22.5 });
+    } else if (kind === 'cuff') {
+      // An ankle cuff on a low cable: the right ankle to the anchor.
+      out.push({ t: 'rod', a: J.s[1].ankle, b: opt.anchor, r: 0.6, col: '#8b8e93' });
+      out.push({ t: 'box', c: opt.anchor, ax: I3, h: [3, 3, 3], col: '#55585e', bias: 0 });
     } else if (kind === 'band') out.push({ t: 'rod', a: opt.from === 'hands' ? hR : opt.a, b: opt.from === 'hands' ? hL : opt.b, r: 0.8, col: '#c9b27c', bias: 0 });
     else if (kind === 'pad') out.push({ t: 'rod', a: add(J.s[1][opt.at], [0, opt.dy || 0, 8]), b: add(J.s[-1][opt.at], [0, opt.dy || 0, -8]), r: opt.r || 4, col: '#4a4c52' });
   }
@@ -202,7 +235,7 @@ const MOVES = {
   pulldown: { name: 'Pulldown', sub: 'Bar to the upper chest', work: ['upper', 'shoulders', 'trunk'], phases: ['Down', 'Up'],
     base: { ...seated(47, 22), t: -14, gear: [...seat(47, false)] }, a: { arms: { hand: [14, 63, 34], pole: [0, -1, 1] } }, b: { arms: { hand: [18, 3, 30], pole: [0, -1, 1] } } },
   chinup: { name: 'Chinup', sub: 'Palms toward you, chin over the bar', work: ['upper', 'shoulders', 'trunk'], phases: ['Up', 'Down'],
-    base: { t: -6, legs: { thigh: [8, 2], shin: [-25, 2] } }, a: { sh: [0, 166], arms: { handW: [0, 230, 22], pole: [0.6, -1, 0.3] } }, b: { sh: [-6, 218], t: -14, arms: { handW: [0, 230, 22], pole: [0.6, -1, 0.3] } } },
+    base: { t: -6, legs: { thigh: [8, 2], shin: [-25, 2] } }, a: { sh: [0, 166], arms: { handW: [0, 230, 22], pole: [0.6, -1, 0.3] } }, b: { sh: [-12, 214], t: -14, arms: { handW: [0, 230, 22], pole: [0.6, -1, 0.3] } } },
   'cable-row': { name: 'Seated cable row', sub: 'Pull to the stomach, chest up', work: ['upper', 'shoulders', 'trunk'], phases: ['In', 'Out'],
     base: { root: [0, 50], t: 6, legs: { ankle: [70, 24, 15], pole: [0, 1, 0.2], footDir: [0.3, 1, 0] }, gear: [['box', { c: [0, 22, 0], h: [26, 22, 16] }], ['box', { c: [76, 20, 0], h: [3, 20, 22] }]] },
     a: { t: 14, arms: { hand: [58, -14, 4], pole: [-1, 0, 0.4] } }, b: { t: -6, arms: { hand: [10, -24, 10], pole: [-1, 0, 0.4] } } },
@@ -451,8 +484,10 @@ Object.assign(MOVES, {
   'shoulder-tap': { name: 'Plank shoulder taps', sub: 'Hips still, tap the other shoulder', work: ['trunk'], phases: ['Tap', 'Tap'], loop: true,
     base: { t: 70, look: 0.6, sh: [0, 64], legs: { ankle: [-126, 10.8, 16], toe: [-129, 2, 16], pole: [0, -1, 0] } },
     f: (p) => {
-      const plant = { handW: [6, 4, 18], pole: [-1, 0, 0] }, tap = { hand: [16, -6, -30], pole: [0.3, -1, 0] }, w = wave(p);
-      return { arms: { 1: w > 0.5 ? tap : plant, [-1]: w < -0.5 ? tap : plant } };
+      // The hand lifts off the floor (plant, in the trunk's frame) and travels to the other shoulder.
+      const plant = { hand: [58.4, -14.9, -1], pole: [-1, 0, 0] }, tap = { hand: [16, -6, -30], pole: [0.3, -1, 0] }, w = wave(p);
+      const go = (x) => { const e = Math.max(0, Math.min(1, (x - 0.15) / 0.6)); return lerp(plant, tap, e * e * (3 - 2 * e)); };
+      return { arms: { 1: go(w), [-1]: go(-w) } };
     } },
   'side-plank': { name: 'Side plank', sub: 'Hips up, body in one line', work: ['trunk', 'pelvis'], phases: ['Hold', 'Hold'],
     base: { root: [0, PY], t: 0, look: 0.1, legs: { thigh: [0, 3], shin: [0, 3], foot: [92, 3] }, arms: { 1: { upper: [0, 88], fore: [90, 20] }, [-1]: { upper: [0, 10], fore: [0, 10] } },
@@ -593,7 +628,15 @@ Object.assign(MOVES, {
     ] },
   'mountain-climber': { name: 'Mountain climbers', sub: 'Hips low, drive the knees in turn', work: ['trunk', 'pelvis'], phases: ['Drive', 'Drive'], loop: true,
     base: { t: 70, look: 0.6, sh: [0, 64], arms: { handW: [6, 4, 18], pole: [-1, 0, 0] } },
-    f: (p) => { const legs = {}; for (const sd of [1, -1]) { const w = Math.max(0, Math.sin(2 * Math.PI * p + (sd === 1 ? 0 : Math.PI))); legs[sd] = w > 0.02 ? { thigh: [-60 + 130 * w, 6], shin: [-60 + 30 * w, 6], foot: [-130 + 90 * w, 6] } : { ankle: [-126, 10.8, 14], toe: [-129, 2, 14], pole: [0, -1, 0] }; } return { legs }; } },
+    // The foot leaves the floor gently, lifts a little on the way in and stops under the hips, clear of the floor.
+    f: (p) => {
+      const legs = {};
+      for (const sd of [1, -1]) {
+        const s = Math.max(0, Math.sin(2 * Math.PI * p + (sd === 1 ? 0 : Math.PI))), w = s * s * (3 - 2 * s), up = [0, 8 * Math.sin(Math.PI * w), 0];
+        legs[sd] = { ankle: add(lerp([-126, 10.8, 14], [-44, 14, 16], w), up), toe: add(lerp([-129, 2, 14], [-50, 6, 16], w), up), pole: lerp([0, -1, 0], [1, -0.3, 0], w) };
+      }
+      return { legs };
+    } },
   'bear-crawl': { name: 'Bear crawl', sub: 'Knees just off the floor, opposite hand and foot move', work: ['trunk', 'shoulders', 'thigh'], phases: ['Step', 'Step'], loop: true,
     base: { root: [0, 56], t: 82, look: 0.6 },
     f: (p) => { const legs = {}, arms = {}; for (const sd of [1, -1]) { const ph = 2 * Math.PI * p + (sd === 1 ? 0 : Math.PI), x = 8 * Math.sin(ph), up = 5 * Math.max(0, Math.cos(ph)); legs[sd] = { ankle: [-20 + x, B.ankleH + up, 14], toe: [-6 + x, 3 + up, 14], pole: [1, 0, 0.2] }; arms[sd] = { handW: [48 - x, 4 + up, 18], pole: [-1, 0, 0] }; } return { legs, arms }; } },
@@ -797,7 +840,10 @@ Object.assign(MOVES, {
     base: { root: [0, 12], t: 0, look: 0.3, arms: { handW: [-28, 4, 22], pole: [-1, 0, 0.3] } },
     keys: [
       { twist: -25, legs: { 1: { ankle: [30, B.ankleH, -16], pole: [0.5, 0.2, 1] }, [-1]: { ankle: [-36, B.ankleH, 30], pole: [0, 0.2, 1] } } },
+      // Between sides both knees come up, feet wide, so the legs swing over instead of folding under.
+      { twist: 0, legs: { 1: { ankle: [8, B.ankleH, 40], pole: [0.3, 1, 0.3] }, [-1]: { ankle: [8, B.ankleH, 40], pole: [0.3, 1, 0.3] } } },
       { twist: 25, legs: { [-1]: { ankle: [30, B.ankleH, -16], pole: [0.5, 0.2, 1] }, 1: { ankle: [-36, B.ankleH, 30], pole: [0, 0.2, 1] } } },
+      { twist: 0, legs: { 1: { ankle: [8, B.ankleH, 40], pole: [0.3, 1, 0.3] }, [-1]: { ankle: [8, B.ankleH, 40], pole: [0.3, 1, 0.3] } } },
     ] },
   'chest-stretch': { name: 'Chest stretch', sub: 'Forearm on the frame, step through gently', work: ['trunk', 'shoulders'], phases: ['Lean', 'Back'],
     base: { t: 4, legs: { 1: { ankle: [24, B.ankleH, 12], pole: [1, 0, 0.2] }, [-1]: { ankle: [-20, B.ankleH, 12], pole: [1, 0, 0.2] } }, arms: { 1: { upper: [20, 90], fore: [180, 0] }, [-1]: STRAIGHT } },
@@ -902,6 +948,15 @@ Object.assign(MOVES, {
     b: { legs: { 1: { thigh: [0, 72], shin: [-90, 12], foot: [-80, 12] }, [-1]: QUAD.legs } } },
 });
 
+// A bar across the upper back: the hands hold it just outside the shoulders (as in the good morning).
+const BACK_BAR = { hand: [-7, 5, 30], pole: [-0.2, -1, 0.5] };
+MOVES['lunge-bar'] = { ...MOVES.lunge, base: { ...MOVES.lunge.base, arms: BACK_BAR } };
+MOVES['calf-bar'] = { ...MOVES['standing-calf'], base: { ...MOVES['standing-calf'].base, arms: BACK_BAR } };
+// A bar or dumbbell held across the hips through a glute bridge.
+const hipHold = (out) => ({ ...MOVES['glute-bridge'], base: { ...MOVES['glute-bridge'].base, arms: { hand: [15, -B.torso + 3, out], pole: [0.4, 0, 1] } } });
+MOVES['bridge-bar'] = hipHold(24);
+MOVES['bridge-db'] = hipHold(9);
+
 // Gear and setup for each exercise: [movement, extra gear]. The gear's anchor points follow the
 // movement's own positions.
 const CABLE_LOW = [60, 12, 0], CABLE_HIGH = [38, 195, 0];
@@ -934,10 +989,10 @@ export const MOVE_FOR = {
   'db-row': ['db-row', [['db', { one: 1, neutral: 1 }]]], 'kb-row': ['db-row', [['db', { one: 1, neutral: 1 }]]],
   'leg-extension': ['leg-extension', [['pad', { at: 'ankle', dy: 4 }]]], 'single-leg-extension': ['leg-extension', [['pad', { at: 'ankle', dy: 4 }]]],
   'seated-ham-curl': ['seated-ham-curl', [['pad', { at: 'ankle', dy: -4 }]]], 'lying-ham-curl': ['lying-ham-curl', [['pad', { at: 'ankle', dy: 4 }]]],
-  'standing-calf': ['standing-calf', []], 'bw-calf-raise': ['standing-calf', []], 'smith-calf': ['standing-calf', []], 'bb-calf-raise': ['standing-calf', []], 'single-leg-calf': ['standing-calf', [['db', { one: 1 }]]],
+  'standing-calf': ['standing-calf', []], 'bw-calf-raise': ['standing-calf', []], 'smith-calf': ['calf-bar', [['bar', { kind: 'olympic' }]]], 'bb-calf-raise': ['calf-bar', [['bar', { kind: 'olympic' }]]], 'single-leg-calf': ['standing-calf', [['db', { one: 1 }]]],
   'seated-calf': ['seated-calf', [['pad', { at: 'knee', dy: 7 }]]],
   'leg-press': ['leg-press', [['sled', { dir: [0.75, 0.66, 0] }]]], 'single-leg-press': ['leg-press', [['sled', { dir: [0.75, 0.66, 0] }]]],
-  'walking-lunge': ['lunge', [['db', { neutral: 1 }]]], 'reverse-lunge': ['lunge', [['db', { neutral: 1 }]]], 'bodyweight-lunge': ['lunge', []], 'bb-lunge': ['lunge', []],
+  'walking-lunge': ['lunge', [['db', { neutral: 1 }]]], 'reverse-lunge': ['lunge', [['db', { neutral: 1 }]]], 'bodyweight-lunge': ['lunge', []], 'bb-lunge': ['lunge-bar', [['bar', { kind: 'olympic' }]]],
   dip: ['dip', []], 'weighted-dip': ['dip', []], 'assisted-dip': ['dip', []],
   plank: ['plank', []], 'weighted-plank': ['plank', []],
   crunch: ['crunch', []], 'cable-crunch': ['cable-crunch', [['cable', { anchor: [30, 190, 0], rope: 1 }]]],
@@ -947,7 +1002,7 @@ export const MOVE_FOR = {
   'low-high-cable-fly': ['low-cable-fly', [['cable', { anchor: [-10, 12, 70], both: 1 }]]], 'incline-cable-fly': ['low-cable-fly', [['cable', { anchor: [-10, 12, 70], both: 1 }]]],
   'db-rear-delt-fly': ['bent-rear-fly', [['db']]], 'cable-rear-delt-fly': ['cable-rear-fly', [['cable', { anchor: [70, 150, -50], both: 1 }]]],
   'cable-y-raise': ['y-raise', [['cable', { anchor: [30, 12, -40], both: 1 }]]], 'incline-y-raise': ['incline-y-raise', [['db']]],
-  'upright-row': ['upright-row', [['bar']]], 'db-upright-row': ['upright-row', [['db']]],
+  'upright-row': ['upright-row', [['bar', { kind: 'olympic' }]]], 'db-upright-row': ['upright-row', [['db']]],
   'smith-ohp': ['seated-ohp', [['bar', { kind: 'olympic' }]]], 'seated-ohp': ['seated-ohp', [['bar', { kind: 'olympic' }]]],
   'single-arm-pulldown': ['pulldown', [['cable', { anchor: [14, 230, 0], one: 1 }]]], 'single-arm-cable-row': ['cable-row', [['cable', { anchor: [80, 30, 0], one: 1 }]]],
   'chest-supported-db-row': ['chest-row', [['db', { neutral: 1 }]]], 'db-rear-delt-row': ['chest-row', [['db']]], 'chest-supported-tbar': ['chest-row', [['bar', { kind: 'handle' }]]],
@@ -961,14 +1016,14 @@ export const MOVE_FOR = {
   'air-squat': ['squat', []], 'banded-squat': ['squat', []], 'db-squat': ['db-squat', [['db', { neutral: 1 }]]],
   'db-sumo-squat': ['sumo-squat', [['db1']]], 'wall-sit': ['wall-sit', []], 'step-up': ['step-up', [['db', { neutral: 1 }]]], 'step-up-bw': ['step-up', []],
   'sumo-deadlift': ['sumo-deadlift', [['bar', { kind: 'olympic' }]]], 'trap-bar-deadlift': ['trap-deadlift', [['trap']]], 'single-leg-rdl': ['single-leg-rdl', [['db', { neutral: 1 }]]],
-  'bw-split-squat': ['lunge', []], 'bb-split-squat': ['lunge', []], 'smith-split-squat': ['lunge', []], 'bb-walking-lunge': ['lunge', []],
-  'glute-bridge': ['glute-bridge', []], 'bb-glute-bridge': ['glute-bridge', []], 'db-glute-bridge': ['glute-bridge', []],
+  'bw-split-squat': ['lunge', []], 'bb-split-squat': ['lunge-bar', [['bar', { kind: 'olympic' }]]], 'smith-split-squat': ['lunge-bar', [['bar', { kind: 'olympic' }]]], 'bb-walking-lunge': ['lunge-bar', [['bar', { kind: 'olympic' }]]],
+  'glute-bridge': ['glute-bridge', []], 'bb-glute-bridge': ['bridge-bar', [['bar', { kind: 'olympic' }]]], 'db-glute-bridge': ['bridge-db', [['db1', { axis: [0, 0, 1] }]]],
   'single-leg-glute-bridge': ['sl-bridge', []], 'glute-bridge-march': ['sl-bridge', []], 'single-leg-hip-thrust': ['sl-hip-thrust', []],
   'cable-pull-through': ['pull-through', [['cable', { anchor: [-70, 12, 0], rope: 1 }]]], 'band-pull-through': ['pull-through', []],
   'good-morning': ['good-morning', [['bar', { kind: 'olympic' }]]], 'band-good-morning': ['good-morning', []], 'hip-hinge-drill': ['good-morning', []],
-  'cable-kickback': ['kickback-stand', []], 'glute-kickback-machine': ['kickback-stand', []],
-  'standing-ham-curl': ['standing-leg-curl', []], 'cable-leg-curl': ['standing-leg-curl', []], 'ball-ham-curl': ['ball-leg-curl', []],
-  'hip-adductor': ['seated-adduction', []], 'hip-abductor': ['seated-abduction', []], 'cable-hip-abduction': ['standing-abduction', []],
+  'cable-kickback': ['kickback-stand', [['cuff', { anchor: [46, 12, 11] }]]], 'glute-kickback-machine': ['kickback-stand', []],
+  'standing-ham-curl': ['standing-leg-curl', []], 'cable-leg-curl': ['standing-leg-curl', [['cuff', { anchor: [46, 12, 11] }]]], 'ball-ham-curl': ['ball-leg-curl', []],
+  'hip-adductor': ['seated-adduction', []], 'hip-abductor': ['seated-abduction', []], 'cable-hip-abduction': ['standing-abduction', [['cuff', { anchor: [40, 14, -60] }]]],
   'calf-press': ['calf-press', []], 'lateral-lunge': ['lateral-lunge', []], 'lateral-lunge-stretch': ['lateral-lunge', []], 'curtsy-lunge': ['curtsy-lunge', []],
   'vertical-leg-raise': ['hanging-raise', []],
   // Core
@@ -1034,9 +1089,11 @@ export function getMove(id) {
   const m = MOVES[mid];
   const frames = Array.from({ length: N + 1 }, (_, i) => {
     const k = params(m, i / N), J = body(k);
-    J.props = gear(J, [...(k.gear || []), ...extra]);
+    J.mk = (Q) => gear(Q, [...(k.gear || []), ...extra]);
+    J.props = J.mk(J);
     return J;
   });
+  clearFrames(frames);
   const pts = [];
   for (const J of frames) { pts.push(J.head, J.hipC, J.shC); for (const s of [1, -1]) { const L = J.s[s]; pts.push(L.toe, L.heel, L.knee, L.hand, L.elbow); } }
   const lo = [0, 1, 2].map((i) => Math.min(...pts.map((q) => q[i]))), hi = [0, 1, 2].map((i) => Math.max(...pts.map((q) => q[i])));

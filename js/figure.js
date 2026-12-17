@@ -80,6 +80,16 @@ export function flatFoot(ankle, dir) {
 }
 export const footDir = (side, out) => [Math.cos(out * RAD), 0, side * Math.sin(out * RAD)];
 // Sideways distance of p from the line of a foot (seen from above), + toward the outside.
+// A dumbbell handle's axis for a hand: always square to the forearm, as a fist holds it. Neutral
+// grip (palms in) keeps it in the side plane, an overhand or underhand grip keeps it across the body
+// as near as the forearm allows. A dumbbell is the same both ways round, so the sign doesn't matter.
+export function gripAxis(J, k, neutral) {
+  const f = norm(sub(J.s[k].hand, J.s[k].elbow)), off = (v) => sub(v, mul(f, dot(v, f)));
+  const across = off([0, 0, 1]), inPlane = cross(f, [0, 0, 1]);
+  if (neutral) return len(inPlane) > 0.3 ? norm(inPlane) : norm(add(inPlane, mul(across, 0.3)));
+  const l = len(across);
+  return norm(l > 0.6 ? across : add(across, mul(inPlane, (0.6 - l) * 1.6)));
+}
 export function offFoot(p, ankle, dir, side) { const d = sub(p, ankle); return side * (d[2] * dir[0] - d[0] * dir[2]); }
 // A knee bent so it sits over the line of the foot: where the circle of possible knees meets the
 // upright plane through the foot, on the forward side. Solved exactly (no search).
@@ -178,6 +188,92 @@ export function barLegGap(J, c, br = 1.5) {
   }
   return cx < axis ? -Math.abs(g) - (axis - cx) : g;
 }
+// Held gear clear of the body, over a whole rep: a bar, dumbbell or cable bar in the hands must not
+// pass through the legs, trunk, head or upper arms. Each frame carries mk(J), which builds its gear
+// from the hands. Each piece gets one way out for the whole rep (taken where it goes in deepest, and
+// never back through the body), then each frame moves the hands along it just far enough, a bar both
+// hands together, and solves the elbows again so the limbs keep their length (a straight arm turns
+// at the shoulder instead). One direction and a smoothed distance keep the hands from jumping.
+const PAD = 0.6;
+const ptSegV = (p, a, b) => { const ab = sub(b, a), l = dot(ab, ab), t = l ? Math.max(0, Math.min(1, dot(sub(p, a), ab) / l)) : 0; return sub(p, add(a, mul(ab, t))); };
+function heldPieces(J, props) {
+  const mid = mix(J.s[1].hand, J.s[-1].hand, 0.5), out = [];
+  props.forEach((p, i) => {
+    const pts = [];
+    let who;
+    if (p.t === 'bar') {
+      const ax = p.axis || [0, 0, 1], half = (p.len ?? 220) / 2;
+      for (let z = -half; z <= half; z += 3) pts.push([add(p.c, mul(ax, z)), 1.5]);
+      who = [1, -1];
+    } else if (p.t === 'db') {
+      for (const k of [1, -1]) for (let z = 9; z <= 14; z += 2.5) pts.push([add(p.c, mul(p.axis, k * z)), p.r || 6.5]);
+      who = dist(p.c, J.s[1].hand) < 1 ? [1] : dist(p.c, J.s[-1].hand) < 1 ? [-1] : [1, -1];
+    } else if (p.t === 'rod' && !p.col && dist(mix(p.a, p.b, 0.5), mid) < 3) {
+      for (let j = 0; j <= 12; j++) pts.push([mix(p.a, p.b, j / 12), p.r || 1.6]);
+      who = [1, -1];
+    } else return;
+    out.push({ i, pts, who, c: p.t === 'rod' ? mix(p.a, p.b, 0.5) : p.c });
+  });
+  return out;
+}
+function bodyCaps(J) {
+  const caps = limbCaps(J).filter((c) => c.part !== 'hand' && c.part !== 'fore');
+  caps.push({ a: J.hipC, b: J.shC, r: 10.5 }, { a: J.head, b: J.head, r: 9.5 });
+  return caps;
+}
+function pierce(pc, caps) {
+  let worst = 0, dir = [0, 0, 0];
+  for (const [q, r] of pc.pts) for (const c of caps) {
+    const v = ptSegV(q, c.a, c.b), pen = c.r + r + PAD - len(v);
+    if (pen > 0) { dir = add(dir, mul(norm(v), pen)); worst = Math.max(worst, pen); }
+  }
+  return { worst, dir };
+}
+function moveHands(J, who, d) {
+  const s = {};
+  for (const k of [1, -1]) {
+    const L = J.s[k];
+    if (!who.includes(k) || len(d) < 1e-6) { s[k] = L; continue; }
+    // A straight arm has no bend of its own: it bends the natural way, elbow back and a little out.
+    const target = add(L.hand, d), pole = sub(L.elbow, mix(L.sh, L.hand, 0.5));
+    const rest = add(mul(J.fw ? norm(J.fw) : [1, 0, 0], -1), mul(norm(sub(L.sh, J.shC)), 0.3));
+    const elbow = ik(L.sh, target, B.upper, B.fore, len(pole) > 3 ? pole : add(pole, mul(rest, 3 - len(pole))));
+    s[k] = { ...L, elbow, hand: add(elbow, mul(norm(sub(target, elbow)), B.fore)) };
+  }
+  return { ...J, s };
+}
+export function clearFrames(frames) {
+  const n = frames.length, dirs = new Map();
+  // One way out per piece: where it goes in deepest, away from the body's front line.
+  frames.forEach((J) => {
+    const caps = bodyCaps(J), front = J.fw ? norm(J.fw) : null;
+    for (const pc of heldPieces(J, J.props)) {
+      const { worst, dir } = pierce(pc, caps);
+      if (worst < 0.3 || (dirs.get(pc.i)?.worst ?? 0) >= worst) continue;
+      // A bar across the shoulders goes back off them; anything else goes out the front.
+      const away = front && dist(pc.c, J.shC) > 20 ? front : norm(ptSegV(pc.c, J.hipC, J.shC));
+      let nv = len(dir) > 1e-6 ? norm(dir) : away;
+      if (dot(nv, away) < 0) nv = sub(nv, mul(away, 2 * dot(nv, away)));
+      dirs.set(pc.i, { worst, d: norm(add(nv, mul(away, 0.4))), who: pc.who });
+    }
+  });
+  if (!dirs.size) return;
+  // How far along it each frame needs, then a light smoothing that never goes below the need.
+  for (const [i, D] of dirs) {
+    const need = frames.map((J) => {
+      const clear = (t) => { const Q = moveHands(J, D.who, mul(D.d, t)); const pc = heldPieces(Q, J.mk(Q)).find((x) => x.i === i); return !pc || pierce(pc, bodyCaps(Q)).worst < 0.05; };
+      if (clear(0)) return 0;
+      let lo = 0, hi = 4;
+      while (!clear(hi) && hi < 40) { lo = hi; hi *= 1.6; }
+      for (let it = 0; it < 12; it++) { const m = (lo + hi) / 2; if (clear(m)) hi = m; else lo = m; }
+      return hi;
+    });
+    const wide = need.map((_, j) => Math.max(...[-2, -1, 0, 1, 2].map((o) => need[Math.min(n - 1, Math.max(0, j + o))])));
+    const t = wide.map((_, j) => { let a = 0, w = 0; for (const [o, k] of [[-2, 1], [-1, 2], [0, 3], [1, 2], [2, 1]]) { a += wide[Math.min(n - 1, Math.max(0, j + o))] * k; w += k; } return Math.max(need[j], a / w); });
+    frames.forEach((J, j) => { if (t[j] > 0) { const Q = moveHands(J, D.who, mul(D.d, t[j])); J.s = Q.s; } });
+  }
+  for (const J of frames) J.props = J.mk(J);
+}
 // Clear space between each arm and the legs (3D). Negative means they overlap.
 export function armLegGap(J) {
   const caps = limbCaps(J);
@@ -226,6 +322,7 @@ export function camera(cam) {
     return { x: cam.w / 2 + X * s * cam.k, y: cam.h / 2 - Y * s * cam.k, d: depth, s: s * cam.k };
   };
   pr.view = [sy * cp, sp, cy * cp];
+  pr.eye = add(C, mul(pr.view, D)); // where the camera sits, for which face of a thin part shows
   return pr;
 }
 
@@ -246,8 +343,9 @@ export function drawPose(J, pr, opts = {}) {
   const tone = (d) => Math.max(-0.3, Math.min(0.04, d / 300));
   const lw = (s) => Math.max(0.8, 1.15 * s);
   let g = null;
-  const begin = () => { g = { items: [], ds: [] }; };
-  const end = () => { if (g.items.length) out.push({ group: 1, d: g.ds.reduce((a, b) => a + b, 0) / g.ds.length, items: g.items }); g = null; };
+  // b breaks exact ties: left and right limbs in a mirrored pose sit at the same depth.
+  const begin = (b = 0) => { g = { items: [], ds: [], b }; };
+  const end = () => { if (g.items.length) out.push({ group: 1, d: g.ds.reduce((a, b) => a + b, 0) / g.ds.length + g.b, items: g.items }); g = null; };
   const push = (L, d, s) => g.items.push({ L, d, s });
   // A spindle: circles along a to b with radii prof [[t, r]], wrapped in one outline.
   const spindle = (a, b, prof, col, o = {}) => {
@@ -262,7 +360,7 @@ export function drawPose(J, pr, opts = {}) {
     const outer = ring(1, 0, 0);
     if (o.line !== false) push(0, d, { poly: 1, pts: outer, c: P.line, o: 1, s: P.line, sw: r1(2 * w) });
     const op = o.op == null ? 1 : o.op;
-    push(L, d, o.soft ? { poly: 1, pts: outer, c: shade(col, f), o: op, s: shade(col, f - 0.3), sw: r1(w * 0.6), so: op } : { poly: 1, pts: outer, c: shade(col, f), o: op });
+    push(L, d, o.soft ? { poly: 1, pts: outer, c: shade(col, f), o: op, s: shade(col, f - 0.18), sw: r1(w * 0.4), so: op } : o.contour ? { poly: 1, pts: outer, c: shade(col, f), o: op, s: shade(col, f - 0.2), sw: r1(w * 0.55) } : { poly: 1, pts: outer, c: shade(col, f), o: op });
     if (o.hl !== false) push(L + 0.5, d + 0.01, { poly: 1, pts: ring(0.42, -0.3, -0.32), c: shade(col, f + 0.18), o: op });
   };
   const joint = (c, r) => {
@@ -278,7 +376,7 @@ export function drawPose(J, pr, opts = {}) {
   // camera, so nothing pops in or out during a rep. The rest stay inside their limb's outline.
   const muscle = (name, a, b, prof, dir, form) => {
     const c = prime.has(name) ? P.work : second.has(name) ? P.second : null;
-    if (form) spindle(a, b, prof, c || P.body, { free: true, hl: !c });
+    if (form) spindle(a, b, prof, c || P.body, { free: true, hl: !c, contour: true }); // a soft contour, so the form reads inside the outline too
     if (!c) return;
     const v = smooth(-0.75, 0.2, dot(dir, view));
     if (v < 0.03) return;
@@ -297,19 +395,19 @@ export function drawPose(J, pr, opts = {}) {
   for (const k of [1, -1]) {
     const L = J.s[k], out_ = mul(sideH, k), outS = mul(sideS, k);
     // Shoe and ankle
-    begin();
+    begin(k * 1e-3);
     spindle(add(L.heel, [0, 1, 0]), add(L.toe, [0, 0.6, 0]), [[0, 4], [0.35, 4.4], [1, 3]], P.shoe, { hl: false });
     joint(L.ankle, 3.6);
     end();
     // Shin, knee and calf
-    begin();
+    begin(k * 1e-3);
     const sdir = norm(sub(L.ankle, L.knee)), shinFront = norm(cross(sideH, sdir));
     spindle(L.knee, L.ankle, [[0.08, 5], [0.3, 5.3], [0.7, 3.8], [0.92, 3.1]], tint('shin'));
     joint(L.knee, 4.9);
     muscle('calves', add(mix(L.knee, L.ankle, 0.12), mul(shinFront, -2)), add(mix(L.knee, L.ankle, 0.58), mul(shinFront, -1.4)), [[0, 3.6], [0.4, 4.4], [1, 2.4]], mul(shinFront, -1), true);
     end();
     // Thigh
-    begin();
+    begin(k * 1e-3);
     const tdir = norm(sub(L.knee, L.hip)), front = norm(cross(sideH, tdir)), inner = perp(mul(out_, -1), tdir) || mul(out_, -1);
     const on = (t, v, r) => add(mix(L.hip, L.knee, t), mul(v, r));
     spindle(L.hip, L.knee, [[0.06, 7.6], [0.35, 7.9], [0.75, 6.2], [0.94, 5.1]], tint('thigh'));
@@ -319,7 +417,7 @@ export function drawPose(J, pr, opts = {}) {
     muscle('hip-flexors', add(T(0.1, k * 7, 7, 1), [0, 0, 0]), on(0.2, front, 4), [[0, 3.2], [1, 3]], fwH);
     end();
     // Upper arm: shoulder joint, deltoid heads, biceps and triceps
-    begin();
+    begin(k * 1e-3);
     const adir = norm(sub(L.elbow, L.sh)), fdir = norm(sub(L.hand, L.elbow));
     const bend = perp(fdir, adir) || perp(fwS, adir) || fwS;
     spindle(L.sh, L.elbow, [[0.1, 5.2], [0.4, 5.1], [0.9, 3.9]], tint('upper'));
@@ -334,7 +432,7 @@ export function drawPose(J, pr, opts = {}) {
     muscle('triceps', add(mix(L.sh, L.elbow, 0.22), mul(bend, -1.8)), add(mix(L.sh, L.elbow, 0.88), mul(bend, -1.4)), [[0, 3], [0.45, 3.4], [1, 2.4]], mul(bend, -1));
     end();
     // Forearm, wrist and hand
-    begin();
+    begin(k * 1e-3);
     const wrist = add(L.hand, mul(fdir, -5.5));
     spindle(L.elbow, wrist, [[0.08, 4.3], [0.3, 4.5], [0.95, 2.9]], tint('fore'));
     joint(wrist, 2.8);
@@ -360,44 +458,62 @@ export function drawPose(J, pr, opts = {}) {
     push(1.5, d + 0.01, { poly: 1, pts: ptsStr(all.map((q) => ({ x: m.x + (q.x - m.x) * 0.5 - 0.1 * Math.abs(q.x - m.x), y: m.y + (q.y - m.y) * 0.5 - 0.14 * Math.abs(q.y - m.y) }))), c: shade(col, tone(d) + 0.12), o: 1 });
   };
   begin();
-  loft(fem ? [[-0.16, 14, 10.5, -1.2], [0.02, 16.8, 11.5, -1.2], [0.16, 13.5, 9.5, 0]] : [[-0.16, 12.5, 10, -1], [0.02, 14.8, 10.8, -1], [0.16, 12.8, 9.5, 0]], tint('pelvis'));
+  loft(fem ? [[-0.16, 14.5, 10.5, -1.2], [0.02, 17.5, 11.5, -1.2], [0.16, 13.5, 9.5, 0]] : [[-0.16, 12.5, 10, -1], [0.02, 14.8, 10.8, -1], [0.16, 12.8, 9.5, 0]], tint('pelvis'));
   for (const k of [1, -1]) {
-    muscle('glutes', T(0.08, k * (fem ? 7.4 : 6.8), -6.8, 1), T(-0.12, k * (fem ? 6.8 : 6.2), -6.4, 1), fem ? [[0, 5.6], [0.5, 6.3], [1, 5.4]] : [[0, 5.2], [0.5, 5.8], [1, 5]], mul(fwH, -1), true);
+    // The glute runs from the back of the pelvis to the back of the thigh, so it wraps the hip as it
+    // flexes instead of sticking out behind it in a hinge.
+    const Lg = J.s[k], tdir = norm(sub(Lg.knee, Lg.hip)), tback = perp(mul(fwH, -1), tdir) || mul(fwH, -1);
+    const gLow = add(add(add(Lg.hip, mul(tdir, 6)), mul(tback, fem ? 6 : 5.6)), mul(sideH, -k * (fem ? 1.8 : 2.4)));
+    muscle('glutes', T(0.08, k * (fem ? 7.4 : 6.8), -6.8, 1), gLow, fem ? [[0, 5.6], [0.5, 6.3], [1, 5.4]] : [[0, 5.2], [0.5, 5.8], [1, 5]], norm(add(mul(fwH, -1), tback)), true);
     muscle('abductors', T(0.1, k * 11.5, -2, 1), T(0.0, k * 12, -1.5, 1), [[0, 3.8], [1, 3.4]], mul(sideH, k));
   }
   end();
+  const pelvisG = out[out.length - 1];
+  // The waist ball sits inside the trunk: it shows in the gap between the pelvis and the rib cage
+  // and is always drawn just behind both, so it never pops over the glutes or the lower back.
   begin();
-  joint(T(0.27, 0, -0.5, 1), fem ? 8.4 : 9.2);
+  joint(T(0.27, 0, 0.5, 1), fem ? 7.4 : 8);
+  end();
+  const waistG = out[out.length - 1];
+  begin();
   muscle('abs', T(0.12, 0, 6, 1), T(0.58, 0, 7.5), [[0, 4.2], [0.5, 4.8], [1, 4.4]], fwS);
   for (const k of [1, -1]) muscle('obliques', T(0.14, k * 9.5, 2, 1), T(0.5, k * 10.5, 3), [[0, 3.4], [0.5, 3.8], [1, 3]], norm(add(mul(sideS, k), mul(fwS, 0.4))));
   end();
   begin();
-  loft(fem ? [[0.38, 11.5, 9, 0.5], [0.62, 14, 10.5, 1], [0.85, 15, 9.5, 0.5], [0.99, 10.5, 6.8, 0]] : [[0.38, 13, 9.8, 0.5], [0.62, 16, 11.5, 1.5], [0.85, 17.5, 10.5, 0.8], [0.99, 11.5, 7.2, 0]], work.has('trunk') ? P.work : work.has('shoulders') ? P.work : P.body);
+  loft(fem ? [[0.38, 11, 9, 0.5], [0.62, 14, 10.5, 1], [0.85, 15, 9.5, 0.5], [0.99, 10.5, 6.8, 0]] : [[0.38, 13, 9.8, 0.5], [0.62, 16, 11.5, 1.5], [0.85, 17.5, 10.5, 0.8], [0.99, 11.5, 7.2, 0]], work.has('trunk') ? P.work : work.has('shoulders') ? P.work : P.body);
   for (const k of [1, -1]) {
     // Male pecs: a broad, flat plate from the breastbone to the shoulder, high on the rib cage.
     // Female: the breast is part of the body's shape, and a worked chest tints the pectoral above it.
-    if (fem) { muscle('breast', T(0.68, k * 5.5, 8.6), T(0.66, k * 9, 8), [[0, 4.4], [0.5, 4.8], [1, 4]], fwS, true); muscle('chest', T(0.86, k * 1.8, 7.4), T(0.87, k * 11.5, 5.6), [[0, 3], [0.45, 3.4], [1, 2.8]], fwS); }
-    else muscle('chest', T(0.84, k * 1.8, 8.4), T(0.86, k * 12.5, 6.2), [[0, 3.6], [0.45, 4], [1, 3.2]], fwS, true);
-    muscle('lower-back', T(0.08, k * 3.2, -7.4, 1), T(0.62, k * 3.4, -8.2), [[0, 2.8], [0.3, 3.3], [0.7, 3.1], [1, 2.3]], mul(fwS, -1));
-    muscle('lats', T(0.8, k * 11, -4), T(0.36, k * 8.5, -5), [[0, 4.4], [0.4, 4.8], [1, 2.6]], norm(add(mul(fwS, -1), mul(sideS, k * 0.8))));
-    muscle('upper-back', T(0.9, k * 4, -6.6), T(0.7, k * 8.5, -7), [[0, 3.4], [0.5, 3.8], [1, 3]], mul(fwS, -1));
+    if (fem) { muscle('breast', T(0.67, k * 5.8, 8.2), T(0.65, k * 9.2, 7.6), [[0, 4.8], [0.5, 5.4], [1, 4.4]], fwS, true); muscle('chest', T(0.86, k * 1.8, 7.4), T(0.87, k * 11.5, 5.6), [[0, 3], [0.45, 3.4], [1, 2.8]], fwS); }
+    else {
+      // The pectoral is a fan: the upper (clavicular) part along the collarbone, and the larger lower
+      // (sternal) part rising from the breastbone toward the shoulder, so it reads as a chest, not a band.
+      muscle('chest', T(0.84, k * 1.8, 8.4), T(0.86, k * 12.5, 6.2), [[0, 3.6], [0.45, 4], [1, 3.2]], fwS, true);
+      muscle('chest', T(0.67, k * 2.2, 9), T(0.83, k * 12, 6.6), [[0, 3.4], [0.45, 4.4], [1, 3.4]], fwS, true);
+    }
+    // It starts above the glutes, so a lower-back tint never covers them.
+    muscle('lower-back', T(0.17, k * 3.2, -7.6, 1), T(0.62, k * 3.4, -8.2), [[0, 2.8], [0.3, 3.3], [0.7, 3.1], [1, 2.3]], mul(fwS, -1));
+    muscle('lats', T(0.78, k * 11.5, -3.5), T(0.34, k * 6, -6), [[0, 4.2], [0.35, 5.4], [1, 3.4]], norm(add(mul(fwS, -1), mul(sideS, k * 0.8))));
+    muscle('upper-back', T(0.86, k * 2.5, -7), T(0.76, k * 9, -6.6), [[0, 3.6], [0.5, 4.6], [1, 3.6]], mul(fwS, -1));
     muscle('traps', T(1.06, k * 2, -2.5), J.s[k].sh, [[0, 3.6], [0.5, 4.2], [1, 3]], norm(add(u, mul(fwS, -0.6))), true);
     muscle('traps', T(1.0, k * 2, -4.5), T(0.72, k * 4, -7), [[0, 3.4], [1, 2.2]], mul(fwS, -1));
   }
   end();
+  waistG.d = Math.min(pelvisG.d, out[out.length - 1].d) - 0.05;
   // Neck, and the head as an egg with the chin forward, so it shows where the lifter looks.
   const hUp = norm(sub(J.head, J.shC)), face = perp(fwS, hUp) || fwS;
   begin();
   spindle(T(0.97, 0, 0), add(J.head, mul(hUp, -6)), [[0, 4.3], [1, 3.9]], P.body, { hl: false });
   end();
   begin();
-  spindle(add(J.head, add(mul(hUp, 2.5), mul(face, -0.8))), add(J.head, add(mul(hUp, -4), mul(face, 3))), [[0, 9.2], [0.55, 8.4], [1, 6]], P.body);
+  spindle(add(J.head, add(mul(hUp, 3), mul(face, -0.6))), add(J.head, add(mul(hUp, -4.5), mul(face, 2.6))), [[0, 8.4], [0.55, 7.8], [1, 5.4]], P.body);
   end();
 
   // Props, each piece sorted on its own.
   const capP = (a, b, r, c, bias = 0, line = false) => {
     begin();
-    const A = pr(a), Bp = pr(b), d = (A.d + Bp.d) / 2 + bias, w = r * (A.s + Bp.s), f = tone(d), seg = (x1, y1, x2, y2, ww, cc) => ({ line: 1, x1: r1(x1), y1: r1(y1), x2: r1(x2), y2: r1(y2), w: r1(ww), c: cc });
+    // Pieces at the same depth (seen side on) go nearer the eye on top, so their order holds.
+    const A = pr(a), Bp = pr(b), d = (A.d + Bp.d) / 2 + bias + (pr.eye ? -0.002 * dist(mix(a, b, 0.5), pr.eye) : 0), w = r * (A.s + Bp.s), f = tone(d), seg = (x1, y1, x2, y2, ww, cc) => ({ line: 1, x1: r1(x1), y1: r1(y1), x2: r1(x2), y2: r1(y2), w: r1(ww), c: cc });
     g.ds.push(d);
     if (line) push(0, d, seg(A.x, A.y, Bp.x, Bp.y, w + 2 * lw((A.s + Bp.s) / 2), P.line));
     push(1, d, seg(A.x, A.y, Bp.x, Bp.y, w, shade(c, f)));
@@ -421,12 +537,27 @@ function drawProp(p, pr, out, cap, ball, P) {
   if (p.t === 'bar') {
     const ax = p.axis || [0, 0, 1], half = (p.len || 220) / 2;
     const n = Math.ceil((2 * half) / 12); // in short pieces, so each sorts by its own depth
-    for (let i = 0; i < n; i++) cap(add(p.c, mul(ax, -half + (2 * half * i) / n)), add(p.c, mul(ax, -half + (2 * half * (i + 1)) / n)), 1.5, P.steel);
+    // Seen side on, the pieces tie in depth; the one nearer the eye along the bar goes on top, so their
+    // order holds from frame to frame.
+    const tie = (m) => (pr.eye ? -0.005 * Math.abs(dot(ax, sub(m, pr.eye))) : 0);
+    for (let i = 0; i < n; i++) {
+      const a = add(p.c, mul(ax, -half + (2 * half * i) / n)), e = add(p.c, mul(ax, -half + (2 * half * (i + 1)) / n));
+      cap(a, e, 1.5, P.steel, -0.5 + tie(mix(a, e, 0.5)));
+    }
     const f = Math.abs(dot(ax, pr.view)), o = r1((1 - 0.8 * f) * (1 - 0.9 * smooth(0.85, 0.97, f))); // a plate seen face on is all but clear, so the legs behind it show
-    for (const z of p.plates || [70, 76]) for (const k of [1, -1]) plate(add(p.c, mul(ax, k * z)), ax, p.r || 22.5, 5.5, o, pr, out, P);
+    // Seen face on, the rim fades too, so the plates read as faint discs rather than rings across the lifter.
+    const so = r1(0.3 + 0.7 * (1 - smooth(0.8, 0.97, f)));
+    // The plates on each end are one group, drawn from the far one along the bar to the near one, so
+    // two plates side by side never swap when they are seen edge on.
+    for (const k of [1, -1]) {
+      const cs = (p.plates || [70, 76]).map((z) => add(p.c, mul(ax, k * z)));
+      if (pr.eye) cs.sort((x, y) => Math.abs(dot(ax, sub(y, pr.eye))) - Math.abs(dot(ax, sub(x, pr.eye))));
+      const parts = cs.map((c) => plate(c, ax, p.r || 22.5, 5.5, o, pr, P, so));
+      out.push({ group: 1, d: parts.reduce((t, q) => t + q.d, 0) / parts.length, items: parts.flatMap((q, i) => q.shapes.map((sh, j) => ({ L: i * 3 + j, d: q.d, s: sh }))) });
+    }
   } else if (p.t === 'db') {
     const ax = p.axis, hr = p.r || 6.5;
-    cap(add(p.c, mul(ax, -8)), add(p.c, mul(ax, 8)), 1.8, P.steel);
+    cap(add(p.c, mul(ax, -8)), add(p.c, mul(ax, 8)), 1.8, P.steel, -0.5); // under the fist, like a bar
     for (const k of [1, -1]) cap(add(p.c, mul(ax, k * 9)), add(p.c, mul(ax, k * 14)), hr, P.dbHead, 0, true);
   } else if (p.t === 'rod') {
     cap(p.a, p.b, p.r || 1.6, p.col || P.steel, p.bias || 0);
@@ -437,7 +568,7 @@ function drawProp(p, pr, out, cap, ball, P) {
   }
 }
 
-function plate(c, ax, r, th, o, pr, out, P) {
+function plate(c, ax, r, th, o, pr, P, so = 1) {
   const a1 = norm(cross(ax, Math.abs(ax[1]) > 0.9 ? [1, 0, 0] : [0, 1, 0])), a2 = cross(ax, a1);
   const ring = [], f0 = [], f1 = [];
   for (let i = 0; i < 28; i++) {
@@ -445,12 +576,15 @@ function plate(c, ax, r, th, o, pr, out, P) {
     const p0 = pr(add(rim, mul(ax, -th / 2))), p1 = pr(add(rim, mul(ax, th / 2)));
     ring.push(p0, p1); f0.push(p0); f1.push(p1);
   }
-  const c0 = pr(add(c, mul(ax, -th / 2))), c1 = pr(add(c, mul(ax, th / 2))), near = c1.d > c0.d;
-  const d = (c0.d + c1.d) / 2;
-  out.push({ poly: 1, pts: ptsStr(hull(ring)), c: shade(P.plate, -0.45), o, d });
-  out.push({ poly: 1, pts: ptsStr(near ? f1 : f0), c: P.plate, o, s: P.plateEdge, d: d + 0.02 });
-  const hub = near ? c1 : c0;
-  out.push({ dot: 1, x: r1(hub.x), y: r1(hub.y), r: r1(3 * hub.s), c: P.steel, d: d + 0.03 });
+  // The face that shows is the one turned toward the camera itself. Depth alone can't tell when the
+  // plate is edge on, and flipping between the two faces made the plates flicker.
+  const c0 = pr(add(c, mul(ax, -th / 2))), c1 = pr(add(c, mul(ax, th / 2))), near = pr.eye ? dot(ax, sub(pr.eye, c)) > 0 : c1.d > c0.d;
+  const d = (c0.d + c1.d) / 2, hub = near ? c1 : c0;
+  return { d, shapes: [
+    { poly: 1, pts: ptsStr(hull(ring)), c: shade(P.plate, -0.45), o },
+    { poly: 1, pts: ptsStr(near ? f1 : f0), c: P.plate, o, s: P.plateEdge, so },
+    { dot: 1, x: r1(hub.x), y: r1(hub.y), r: r1(3 * hub.s), c: P.steel },
+  ] };
 }
 
 // A box: centre c, unit axes ax[3], half sizes h[3]. Drawn as its outline plus the faces turned to

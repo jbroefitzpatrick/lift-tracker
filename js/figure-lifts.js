@@ -3,7 +3,7 @@
 // p runs 0 to 1 over the first half of a rep (lowering for most lifts) and back.
 import {
   RAD, B, ARM, add, sub, mul, dot, norm, mix, dist, ease, smooth, tilt, rot, angle, bisect, ik, ikTo,
-  flatFoot, footDir, offFoot, kneeOverFoot, com, limbDrift, girdles, barLegGap, armLegGap,
+  flatFoot, footDir, offFoot, kneeOverFoot, com, limbDrift, girdles, barLegGap, armLegGap, gripAxis, limbCaps, segDist,
 } from './figure.js';
 
 const N = 60;
@@ -539,12 +539,16 @@ const hipThrust = () => {
     const ph = phiAt(p), shC = add(C, rot(off0, [0, 0, 1], -ph));
     const dir = [Math.cos(ph * RAD), -Math.sin(ph * RAD), 0], hipC = add(shC, mul(dir, B.torso));
     const nUp = [Math.sin(ph * RAD), Math.cos(ph * RAD), 0];
-    const bar = add(add(hipC, mul(nUp, 14)), mul(dir, 2));
     const g = girdles(hipC, shC), s = {};
-    for (const k of [1, -1]) {
-      const f = flatFoot(ank(k), fd(k)), hand = add(bar, [0, 0, k * 30]);
-      s[k] = { hip: g[k].hip, sh: g[k].sh, ankle: ank(k), heel: f.heel, toe: f.toe, knee: kneeOverFoot(ank(k), g[k].hip, fd(k), k), hand, elbow: ik(g[k].sh, hand, B.upper, B.fore, [-0.5, 1, k * 0.6]) };
-    }
+    for (const k of [1, -1]) { const f = flatFoot(ank(k), fd(k)); s[k] = { hip: g[k].hip, sh: g[k].sh, ankle: ank(k), heel: f.heel, toe: f.toe, knee: kneeOverFoot(ank(k), g[k].hip, fd(k), k) }; }
+    // The bar sits in the hip crease, on the thighs as they rise at the bottom, never inside them.
+    const legs = limbCaps({ s }, true).filter((c) => c.part === 'thigh');
+    const gap = (b) => Math.min(...legs.map((c) => segDist([b[0], b[1], -60], [b[0], b[1], 60], c.a, c.b) - c.r - 1.5));
+    const at = (h) => add(add(hipC, mul(nUp, h)), mul(dir, -1));
+    let h = 13;
+    for (let i = 0; i < 40 && gap(at(h)) < 0.4; i++) h += 0.5;
+    const bar = at(h);
+    for (const k of [1, -1]) { const hand = add(bar, [0, 0, k * 30]); s[k].hand = hand; s[k].elbow = ik(g[k].sh, hand, B.upper, B.fore, [-0.5, 1, k * 0.6]); }
     const head = add(shC, mul([-Math.cos((ph + 37) * RAD), Math.sin((ph + 37) * RAD), 0], B.neck));
     return { hipC, shC, head, s, bar, props: [{ t: 'box', c: [-12.5, 20, 0], ax: [[1, 0, 0], [0, 1, 0], [0, 0, 1]], h: [20.5, 20, 55] }, { t: 'bar', c: bar, mass: 0.8 }] };
   }
@@ -583,7 +587,7 @@ const splitSquat = () => {
       [-1]: { hip: g[-1].hip, sh: g[-1].sh, ankle: rAnk, heel: add(rAnk, [3, 3, 0]), toe: add(rAnk, [-17, -1.5, 0]), knee: ik(rAnk, g[-1].hip, B.shin, B.thigh, [0.4, -1, 0]) },
     };
     for (const k of [1, -1]) {
-      s[k].hand = add(g[k].sh, [0, -REACH, k * 3]);
+      s[k].hand = add(g[k].sh, [0, -REACH, k * 6]);
       s[k].elbow = ik(g[k].sh, s[k].hand, B.upper, B.fore, [-0.3, 0, k * 0.2]);
     }
     const head = add(shC, mul(norm(add(u, [0, 0.8, 0])), B.neck));
@@ -747,8 +751,15 @@ function regear(J, how, railX) {
   const bar = J.props.find((p) => p.t === 'bar');
   if (!bar || !how) return J;
   const rest = J.props.filter((p) => p !== bar);
-  if (how === 'db') return { ...J, props: [...rest, ...[1, -1].map((k) => ({ t: 'db', c: J.s[k].hand, axis: [0, 0, 1] }))] };
-  if (how === 'db1') return { ...J, props: [...rest, { t: 'db', c: bar.c, axis: [0, 0, 1], r: 8 }] };
+  if (how === 'db') return { ...J, props: [...rest, ...[1, -1].map((k) => ({ t: 'db', c: J.s[k].hand, axis: gripAxis(J, k, true) }))] };
+  // One dumbbell across the hips: its heads are thicker than the bar, so it sits higher, clear of the thighs.
+  if (how === 'db1') {
+    const up = norm(sub(bar.c, J.hipC)), legs = limbCaps(J, true).filter((c) => c.part === 'thigh');
+    const gap = (c) => Math.min(...legs.flatMap((l) => [1, -1].map((k) => segDist(add(c, [0, 0, k * 9]), add(c, [0, 0, k * 14]), l.a, l.b) - l.r - 8)));
+    let h = 0;
+    for (let i = 0; i < 40 && gap(add(bar.c, mul(up, h))) < 0.4; i++) h += 0.5;
+    return { ...J, props: [...rest, { t: 'db', c: add(bar.c, mul(up, h)), axis: [0, 0, 1], r: 8 }] };
+  }
   const rails = [1, -1].map((k) => ({ t: 'rod', a: [railX, 0, k * 62], b: [railX, 210, k * 62], r: 2, col: '#55585e', bias: -300 }));
   return { ...J, props: [...rest, ...rails, bar] };
 }

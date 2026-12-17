@@ -2091,6 +2091,8 @@ lift-figure[still] svg, .pick-row .pk-thumb lift-figure svg, .vary-row .pk-thumb
 .pk-thumb > lift-figure { width: 100%; height: 100%; }
 .fig-player { margin: 0 0 12px; }
 .fig-stage { aspect-ratio: 4 / 3; overflow: hidden; border-radius: var(--radius-sm); background: var(--fig-stage); }
+.fig-turn { cursor: grab; touch-action: pan-y; user-select: none; -webkit-user-select: none; }
+.fig-turn:active { cursor: grabbing; }
 .fig-stage svg, .station-big .fig-stage svg { display: block; width: 100%; height: 100%; }
 .fig-bar { display: flex; align-items: center; gap: 8px; margin-top: 8px; }
 .fig-bar .segmented { flex: 1; min-width: 0; }
