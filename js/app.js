@@ -11,7 +11,7 @@ import { blockInfo, focusFor, liftProgress, checkinDue, planCompounds, adherence
 import { TEMPLATES, TEMPLATE_KINDS, templateItems, fmtTarget, METRIC_FIELDS, fieldsFor, condScore, condHistory } from './conditioning.js';
 import { METRICS, MUSCLES, CATEGORIES, PATTERNS, similarExercises, similarity } from './bank.js';
 import { rankOf } from './exercise-rank.js';
-import { DELOAD_ACCESSORIES, DELOAD_STYLES, deloadDose, deloadOf, exactSets, deloadText, seedFromHistory, DAY_NAMES, dayKeyOf, weekInfo, resolveDay, targetsFor, getState, evaluate, groupNum, e1rm, dayPlan, weekOverride, PROGRESSIONS, recommendScheme, schemeFor, repsOnly } from './engine.js';
+import { DELOAD_ACCESSORIES, DELOAD_STYLES, deloadDose, deloadOf, exactSets, deloadText, seedFromHistory, repCue, DAY_NAMES, dayKeyOf, weekInfo, resolveDay, targetsFor, getState, evaluate, groupNum, e1rm, dayPlan, weekOverride, PROGRESSIONS, recommendScheme, schemeFor, repsOnly } from './engine.js';
 import { weekPeek, createPlanScreens } from './screen-plan.js';
 import { TYPES, ROW_ROTATION } from './plan.js';
 import { lineChart } from './chart.js';
@@ -221,7 +221,7 @@ function fmtRest(sec) {
 function fmtLast(last, ex) {
   if (!last) return '';
   const same = last.weights.every((w) => w === last.weights[0]);
-  if (same) return `${last.reps.join(' · ')} @ ${fmtW(last.weights[0], ex)}`;
+  if (same) return `${last.reps.join(', ')} at ${fmtW(last.weights[0], ex)}`;
   return last.reps.map((r, i) => `${r}×${fmtW(last.weights[i], ex).replace(` ${wUnit()}`, '')}`).join(', ');
 }
 
@@ -720,7 +720,7 @@ function finishWorkout() {
       const metric = e.metric || ex.metric || 'reps';
       const done = e.sets.filter((x) => x.done);
       const sc = condScore(metric, done);
-      results.push({ exerciseId: e.exerciseId, name: ex.name, status: done.length ? 'logged' : 'skipped', group: e.group, message: `${done.length} ${done.length === 1 ? 'round' : 'rounds'}${sc && !sc.weak ? ` · ${sc.label}` : ''}` });
+      results.push({ exerciseId: e.exerciseId, name: ex.name, status: done.length ? 'logged' : 'skipped', group: e.group, message: `${done.length} ${done.length === 1 ? 'round' : 'rounds'}${sc && !sc.weak ? `, ${sc.label}` : ''}` });
       // Conditioning records: best average time over the same distance, most calories or reps.
       if (sc && !sc.weak && ex.pattern !== 'mobility') {
         const hist = condHistory(db, e.exerciseId, metric, e.target, finishedAt);
@@ -1265,9 +1265,6 @@ function setPref(id, v) {
   toast(`${db.exercises[id].name} ${SUGGEST_TOAST[v || '']}.`);
 }
 
-// What to aim for on a straight-sets lift: each set's reps, or one number when they're all the same.
-const repAim = (t) => (t.setReps && t.setReps.some((r) => r !== t.setReps[0]) ? `${t.setReps.join(', ')} reps` : `${t.reps} reps a set`);
-
 // Details & options for one exercise: kept off the card so the card stays simple.
 // The three-dot menu: a few plain actions. Details live one tap further in.
 function openExMenu(uid) {
@@ -1308,7 +1305,7 @@ function openExerciseSheet(uid, focus) {
   const i = session ? session.order.indexOf(uid) : items.indexOf(item);
   const count = session ? session.order.length : items.length;
   const aim = t.weight == null && !repsOnly(ex) ? 'Pick a working weight to set your baseline'
-    : t.aim ? t.aim : repAim(t);
+    : t.aim ? t.aim : repCue(t, item, ex);
   const row = (k, v) => (v ? `<div class="kv"><span>${k}</span><b>${v}</b></div>` : '');
   const lastUndone = entry && entry.sets.length > 1 && !entry.sets[entry.sets.length - 1].done;
 

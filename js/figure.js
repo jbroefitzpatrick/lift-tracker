@@ -344,8 +344,9 @@ export function drawPose(J, pr, opts = {}) {
   const lw = (s) => Math.max(0.8, 1.15 * s);
   let g = null;
   // b breaks exact ties: left and right limbs in a mirrored pose sit at the same depth.
-  const begin = (b = 0) => { g = { items: [], ds: [], b }; };
-  const end = () => { if (g.items.length) out.push({ group: 1, d: g.ds.reduce((a, b) => a + b, 0) / g.ds.length + g.b, items: g.items }); g = null; };
+  // p3: points along the part, for telling whether a box (a bench, a pad) is in front of it.
+  const begin = (b = 0) => { g = { items: [], ds: [], b, p3: [] }; };
+  const end = () => { if (g.items.length) out.push({ group: 1, d: g.ds.reduce((a, b) => a + b, 0) / g.ds.length + g.b, items: g.items, p3: g.p3 }); g = null; };
   const push = (L, d, s) => g.items.push({ L, d, s });
   // A spindle: circles along a to b with radii prof [[t, r]], wrapped in one outline.
   const spindle = (a, b, prof, col, o = {}) => {
@@ -356,7 +357,7 @@ export function drawPose(J, pr, opts = {}) {
       return ptsStr(hull(pts));
     };
     const d = C.reduce((s, c) => s + c.d, 0) / C.length + (o.bias || 0), f = tone(d), w = lw(C[0].s), L = o.layer || 1;
-    if (!o.free) g.ds.push(d);
+    if (!o.free) { g.ds.push(d); for (const [t] of prof) g.p3.push(mix(a, b, t)); }
     const outer = ring(1, 0, 0);
     if (o.line !== false) push(0, d, { poly: 1, pts: outer, c: P.line, o: 1, s: P.line, sw: r1(2 * w) });
     const op = o.op == null ? 1 : o.op;
@@ -365,7 +366,7 @@ export function drawPose(J, pr, opts = {}) {
   };
   const joint = (c, r) => {
     const A = pr(c), R = r * A.s, d = A.d, f = tone(d);
-    g.ds.push(d);
+    g.ds.push(d); g.p3.push(c);
     push(0, d, { dot: 1, x: r1(A.x), y: r1(A.y), r: r1(R + lw(A.s)), c: P.line });
     push(1, d, { dot: 1, x: r1(A.x), y: r1(A.y), r: r1(R), c: shade(P.joint, f) });
     push(1.5, d + 0.01, { dot: 1, x: r1(A.x - R * 0.28), y: r1(A.y - R * 0.3), r: r1(R * 0.4), c: shade(P.joint, f + 0.2) });
@@ -448,6 +449,7 @@ export function drawPose(J, pr, opts = {}) {
       const sd = norm(mix(sideH, sideS, smooth(0.15, 0.6, t))), fw = norm(cross(u, sd));
       const c = add(add(J.hipC, mul(u, t * TL)), mul(fw, fo)), pts = [];
       for (let i = 0; i < 16; i++) { const an = (i / 16) * Math.PI * 2; pts.push(pr(add(c, add(mul(sd, hw * Math.cos(an)), mul(fw, hd * Math.sin(an)))))); }
+      g.p3.push(c);
       return { c: pr(c), pts };
     });
     const all = hull(R.flatMap((r) => r.pts)), d = R.reduce((s, r) => s + r.c.d, 0) / R.length, w = lw(R[0].c.s);
@@ -523,6 +525,17 @@ export function drawPose(J, pr, opts = {}) {
   const ballP = (a, r, c, bias = 0) => { begin(); spindle(a, a, [[0, r]], c, { bias }); end(); };
   for (const p of J.props || []) drawProp(p, pr, out, capP, ballP, P);
 
+  // A box goes just in front of every part it hides (a part whose lines of sight pass through the box), and behind everything when it hides nothing: a preacher pad in front of the
+  // chest from the front, a bench over the far leg, a seat back over the back seen from behind.
+  const boxes = out.filter((q) => q.box), parts = out.filter((q) => q.group && !q.box && q.p3?.length);
+  if (boxes.length) {
+    const lo = Math.min(...out.map((q) => q.d));
+    for (const q of boxes) {
+      let top = -Infinity;
+      for (const gp of parts) if (gp.d > top && gp.p3.some((pt) => hides(q.box, pr.eye, pt))) top = gp.d;
+      q.d = (top > -Infinity ? top + 0.02 : lo - 1) + 1e-4 * q.own;
+    }
+  }
   out.sort((a, b) => a.d - b.d);
   const res = [];
   for (const q of out) {
@@ -589,13 +602,31 @@ function plate(c, ax, r, th, o, pr, P, so = 1) {
 
 // A box: centre c, unit axes ax[3], half sizes h[3]. Drawn as its outline plus the faces turned to
 // the camera. bias pushes it behind (negative) or in front of the body in the sort.
+// Whether the line of sight from eye to pt passes through the box (or pt is inside it). The box is
+// taken up to 2 cm smaller, so a foot or hand resting on it does not count.
+function hides(bx, eye, pt) {
+  const { c, ax } = bx, thin = Math.min(...bx.h), h = bx.h.map((x) => x - Math.min(2, 0.3 * thin));
+  let t0 = 0, t1 = 0.999;
+  for (let i = 0; i < 3; i++) {
+    const e = dot(ax[i], sub(eye, c)), q = dot(ax[i], sub(pt, c)), dv = q - e;
+    if (Math.abs(dv) < 1e-9) { if (Math.abs(e) > h[i]) return false; continue; }
+    let a = (-h[i] - e) / dv, b = (h[i] - e) / dv;
+    if (a > b) [a, b] = [b, a];
+    t0 = Math.max(t0, a); t1 = Math.min(t1, b);
+    if (t0 > t1) return false;
+  }
+  // A line of sight that only grazes an edge does not count.
+  return (t1 - t0) * dist(eye, pt) > Math.min(3, thin);
+}
+
 function box(p, pr, out) {
-  const { c, ax, h } = p, base = p.col || COLORS.kit, bias = p.bias == null ? -400 : p.bias;
+  const { c, ax, h } = p, base = p.col || COLORS.kit;
   const corner = (i, j, k) => add(c, add(add(mul(ax[0], i * h[0]), mul(ax[1], j * h[1])), mul(ax[2], k * h[2])));
   const P = [];
   for (const i of [-1, 1]) for (const j of [-1, 1]) for (const k of [-1, 1]) P.push(pr(corner(i, j, k)));
-  const d = pr(c).d + bias;
-  out.push({ poly: 1, pts: ptsStr(hull(P)), c: shade(base, -0.3), o: 1, d });
+  // Its place in the sort is set once the body is drawn (see hides); own keeps boxes in depth order.
+  const own = pr(c).d, d = own, items = [];
+  items.push({ L: 0, d, s: { poly: 1, pts: ptsStr(hull(P)), c: shade(base, -0.3), o: 1 } });
   const light = [0.35, 0.8, 0.45];
   for (let a = 0; a < 3; a++) for (const sgn of [-1, 1]) {
     const n = mul(ax[a], sgn);
@@ -605,8 +636,9 @@ function box(p, pr, out) {
       const v = [0, 0, 0]; v[a] = sgn; v[b1] = i; v[b2] = j;
       f.push(pr(corner(v[0], v[1], v[2])));
     }
-    out.push({ poly: 1, pts: ptsStr(f), c: shade(base, Math.max(-0.25, Math.min(0.25, dot(n, norm(light)) * 0.3))), o: 1, d: d + 0.01 });
+    items.push({ L: 1, d: d + 0.01, s: { poly: 1, pts: ptsStr(f), c: shade(base, Math.max(-0.25, Math.min(0.25, dot(n, norm(light)) * 0.3))), o: 1 } });
   }
+  out.push({ group: 1, box: { c, ax, h }, own, d, items });
 }
 
 // Floor quad, plus world-space guide lines and a path, projected.

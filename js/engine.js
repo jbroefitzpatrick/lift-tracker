@@ -163,6 +163,15 @@ export function resolveDay(db, day, opts = {}) {
 // end near failure (schoenfeld2017load), up to a ceiling where a harder version makes more sense.
 export const repsOnly = (ex, weight) => !!ex && (ex.noLoad || (ex.type === 'bodyweight' && !addsLoad(ex) && !(weight > 0)));
 export const bodyweightCap = (repMax) => Math.max(repMax, Math.min(30, Math.max(repMax + 5, Math.round(repMax * 1.5))));
+// The rep cue on a straight-sets lift: the sets as plain numbers, and a nudge only when hitting them
+// moves the weight up.
+export function repCue(t, item, ex, unit = 'reps') {
+  const r = t.setReps?.length ? t.setReps : Array(t.sets).fill(t.reps);
+  const same = r.every((x) => x === r[0]);
+  const sets = same ? `${r.length} × ${r[0]}` : `${r.join(', ')} ${unit}`;
+  const top = item && !repsOnly(ex, t.weight) && ['double', undefined].includes(t.scheme) && r.every((x) => x >= item.repMax);
+  return top ? `Get ${r.length} × ${item.repMax} to add weight` : sets;
+}
 export const harderOf = (db, ex) => { const id = HARDER[ex?.id]; return id && db.exercises[id] ? db.exercises[id] : null; };
 
 export function getState(db, exId) {
@@ -343,15 +352,15 @@ export function targetsFor(db, item, isDeload) {
       const last = setReps.length - 1;
       const amrap = w.amrap && !isDeload;
       const aim = isDeload ? 'Deload: light sets, leave plenty in reserve'
-        : scheme === 'wave' ? `Week ${w.idx + 1} of 3. Last set: ${setReps[last]}+ reps, as many as you can with good form`
-          : `${w.label} · ${setReps.length} × ${setReps[0]} at about ${pctText(pct[0])} of your max`;
+        : scheme === 'wave' ? `Last set: as many as you can, at least ${setReps[last]}`
+          : `${w.label}: ${setReps.length} × ${setReps[0]} at about ${pctText(pct[0])} of your max`;
       return { ...base, weight: setWeights[last], reps: setReps[last], sets: setReps.length, rir: isDeload ? '3–4' : null, setWeights, setReps, cycle: { ...w, amrap }, wave: scheme === 'wave' ? { week: w.idx + 1, tm: w.tm, amrap } : null, aim, fixedLadder: true };
     }
   }
   if (!isDeload && st.targetWeight != null) {
     if (scheme === 'stages') {
       const g = STAGES[st.stage || 0];
-      return { ...base, weight: st.targetWeight, reps: g.reps, sets: g.sets, rir: null, aim: `${g.sets} × ${g.reps}. Complete every set to add weight next time` };
+      return { ...base, weight: st.targetWeight, reps: g.reps, sets: g.sets, rir: null, aim: `Finish all ${g.sets} × ${g.reps} to add weight` };
     }
     if (scheme === 'topset' || scheme === 'pyramid') {
       const reps = Math.min(Math.max(st.targetReps ?? item.repMin, item.repMin), item.repMax);
@@ -359,13 +368,13 @@ export function targetsFor(db, item, isDeload) {
       const ratios = Array.from({ length: n }, (_, i) => (scheme === 'topset' ? (i ? 0.9 : 1) : 1 - 0.1 * i));
       const setReps = ratios.map((_, i) => (scheme === 'topset' ? reps : reps + 2 * i));
       const setWeights = ratios.map((r) => roundTo(st.targetWeight * r, 5));
-      const aim = scheme === 'topset' ? `Top set: ${reps} reps, about 2 in reserve, then ${n - 1} × ${reps} at 90%` : `Top set: ${reps} reps, then 10% lighter, 2 more reps each set`;
+      const aim = scheme === 'topset' ? `Top set of ${reps}, then ${n - 1} × ${reps} at 90%` : `Top set of ${reps}, then lighter sets of ${setReps.slice(1).join(' and ')}`;
       return { ...base, weight: st.targetWeight, reps, sets: n, rir: null, setWeights, setReps, ratios, aim };
     }
   }
   if (scheme === 'double' && !isDeload && st.setPlan?.length) {
     const p = st.setPlan;
-    return { ...base, weight: Math.max(...p.map((x) => x.weight)), reps: p[0].reps, sets: p.length, rir: null, setWeights: p.map((x) => x.weight), setReps: p.map((x) => x.reps), fixedLadder: true, aim: 'Your weights from last time, one more rep on each set' };
+    return { ...base, weight: Math.max(...p.map((x) => x.weight)), reps: p[0].reps, sets: p.length, rir: null, setWeights: p.map((x) => x.weight), setReps: p.map((x) => x.reps), fixedLadder: true, aim: 'One more rep than last time on each set' };
   }
   const dose = isDeload ? deloadDose(db, item) : { sets: item.sets, load: 1 };
   const sets = dose.sets;
@@ -499,8 +508,10 @@ function evaluateLadder(db, entry, session, ex, st, next, res, done, repMin, rep
   const topReps = Math.max(...done.filter((s) => s.weight === top).map((s) => s.reps));
   const plan = done.map((s) => ({ weight: s.weight, reps: Math.min(repMax, Math.max(repMin, s.reps + 1)) }));
   let status = 'held';
-  if (topReps >= repMax) {
-    for (const p of plan) if (p.weight === top) { p.weight = top + inc; p.reps = repMin; }
+  // Every set that reached the top of the range moves up, not just the heaviest, so a lighter set
+  // never sits at the same weight and reps for weeks.
+  done.forEach((s, i) => { if (s.reps >= repMax) plan[i] = { weight: s.weight + inc, reps: repMin }; });
+  if (topReps >= repMax || done.some((s) => s.reps >= repMax)) {
     status = 'progressed';
     next.lastIncreaseDate = session.date;
   }
@@ -598,8 +609,19 @@ export function evaluate(db, entry, session) {
   const first = evalSets[0];
   const noLoad = repsOnly(ex, topWeight);
   const hi = noLoad ? bodyweightCap(repMax) : repMax;
-  const allTop = evalSets.every((s) => s.reps >= repMax && (s.rir == null || s.rir >= (ex.minRir || 0)));
-  const anyBelow = evalSets.some((s) => s.reps < repMin);
+  const rirOk = evalSets.every((s) => s.rir == null || s.rir >= (ex.minRir || 0));
+  // The top of the range on every set, or one rep short in all with the first set there. ACSM adds
+  // load once the target is met (acsm2009), and adding reps or load grow muscle about equally
+  // (plotkin2022), so stepping up one rep early costs little. Without this app rule a last set that
+  // keeps falling one short would hold the same target for weeks.
+  const evalTotal = evalSets.reduce((a, s) => a + s.reps, 0);
+  const allTop = rirOk && (evalSets.every((s) => s.reps >= repMax)
+    || (!noLoad && evalSets.length > 1 && evalSets[0].reps >= repMax && evalTotal >= evalSets.length * repMax - 1));
+  // Reps fall across hard sets at one weight (refalo2023), so a later set under the range is not a
+  // miss when the first set was in range and the workout beat the last one.
+  const prior0 = st.last;
+  const gained = prior0 && (topWeight > prior0.weight || (topWeight === prior0.weight && totalReps > prior0.totalReps));
+  const anyBelow = evalSets[0].reps < repMin || (evalSets.some((s) => s.reps < repMin) && !gained);
   const rirAll = evalSets.every((s) => s.rir != null);
   const baseline = st.targetWeight == null;
   // Next time: one more rep on every set than this time, within the range (acsm2009, plotkin2022).
@@ -667,7 +689,7 @@ export function evaluate(db, entry, session) {
     next.misses = 0;
     if (judgeTop && !entry.dropSet) {
       next.targetReps = Math.min(repMax, Math.max(...evalSets.map((s) => s.reps)) + 1);
-      message = `Top set in range. Next time aim for ${next.targetReps} reps.`;
+      message = `Next time ${next.targetReps} reps on the top set.`;
     } else {
       setTargets = plusOne();
       next.targetReps = Math.max(...setTargets);
@@ -683,7 +705,7 @@ export function evaluate(db, entry, session) {
   if (status === 'reduced' || status === 'progressed' || !prior || improved) next.stallCount = 0;
   else next.stallCount = st.stallCount + 1;
   if (next.stallCount >= 3) {
-    message += ' Stalled 3 sessions: drop a set for a week, or swap to a variation next block.';
+    message += ' No gain in 3 workouts. Try one fewer set this week.';
   }
   if (baseline && !noLoad) message = `Baseline set at ${wt(topWeight)}. ` + message;
 

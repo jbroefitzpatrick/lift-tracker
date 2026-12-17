@@ -149,7 +149,7 @@ class LiftFigure extends HTMLElement {
     if (!L) return;
     this.L = L; this.drawn = true;
     const n = L.frames().length - 1;
-    if (this.hasAttribute('still')) { this.innerHTML = frameSvg(L, stillView(L), Math.round(n / 2), true, id); return; }
+    if (this.hasAttribute('still')) { this.innerHTML = frameSvg(L, stillView(L), Math.round(n * (L.stillAt ?? 0.5)), true, id); return; }
     if (this.builtFor !== id) {
       this.builtFor = id; this.shown = -1;
       this.view = Math.min(this.view ?? lastView, L.views.length - 1);

@@ -5,7 +5,7 @@ import { APP_NAME } from './brand.js';
 import { isMeetDay } from './event-plan.js';
 import { addDays, dateOfDay, mondayOf, parseDate, todayStr, weekOrder, weekPos } from './store.js';
 import { currentFatigue, dayMode, freshness, liftLoads } from './fatigue.js';
-import { DAY_KEYS, DAY_NAMES, dayKeyOf, dayPlan, evaluate, groupNum, needsRotationPrompt, nextRowCompound, resolveDay, targetsFor, weekInfo, weekOverride } from './engine.js';
+import { DAY_KEYS, DAY_NAMES, dayKeyOf, dayPlan, evaluate, repCue, groupNum, needsRotationPrompt, nextRowCompound, resolveDay, targetsFor, weekInfo, weekOverride } from './engine.js';
 import { cooldownItems, dayExtras, extraStored, warmupItems, warmupMinutes } from './warmcool.js';
 import { EX_INFO } from './exercise-info.js';
 import { hasFigure, figureThumb, figurePlayer } from './figure-view.js';
@@ -349,10 +349,10 @@ export function createWorkoutScreens(A) {
     const showLoad = !conditioning && target != null && !ex.noLoad && ex.type !== 'bodyweight';
     const rowVal = conditioning ? [fmtTarget(metric, item.target), ''] : showLoad ? [toDisp(target), unitLabel(ex)] : [item.repMin === item.repMax ? item.repMin : `${item.repMin}–${item.repMax}`, 'reps'];
     const meta = conditioning
-      ? `${entry && doneN ? `${doneN} of ${sets.length} rounds` : `${t.sets} ${t.sets === 1 ? 'round' : 'rounds'}`} · ${fmtTarget(metric, item.target)}${item.restSec ? ` · rest ${A.fmtRest(item.restSec)}` : ''}`
+      ? `${entry && doneN ? `${doneN} of ${sets.length} rounds` : `${t.sets} ${t.sets === 1 ? 'round' : 'rounds'}`} of ${fmtTarget(metric, item.target)}${item.restSec ? `, rest ${A.fmtRest(item.restSec)}` : ''}`
       : entry && doneN ? `${doneN} of ${sets.length} sets${weight}`
-        : t.setReps ? (t.setReps.every((r) => r === t.setReps[0]) ? `${t.setReps.length} × ${t.setReps[0]}${t.cycle?.amrap ? '+' : ''}` : `${t.setReps.join(' / ')}${t.cycle?.amrap ? '+' : ''} reps`) + (!t.setWeights || t.setWeights.every((w) => w === t.setWeights[0]) ? weight : ` · top set ${A.fmtW(t.weight, ex)}`)
-          : t.scheme === 'linear' || t.scheme === 'stages' ? `${t.sets} × ${t.reps}${weight}` : `${t.sets} ${t.sets === 1 ? 'set' : 'sets'} · ${reps} ${repsLabel(ex, 'reps')}${weight}`;
+        : t.setReps ? (t.setReps.every((r) => r === t.setReps[0]) ? `${t.setReps.length} × ${t.setReps[0]}${t.cycle?.amrap ? '+' : ''}` : `${t.setReps.join(' / ')}${t.cycle?.amrap ? '+' : ''} reps`) + (!t.setWeights || t.setWeights.every((w) => w === t.setWeights[0]) ? weight : `, top set ${A.fmtW(t.weight, ex)}`)
+          : t.scheme === 'linear' || t.scheme === 'stages' ? `${t.sets} × ${t.reps}${weight}` : `${t.sets} × ${reps}${weight}`;
     const checked = sel.has(item.uid);
     const isNext = session && item.uid === A.ui.nextUid;
     return `<div class="ex-item ${allDone ? 'is-done' : ''} ${checked ? 'is-selected' : ''} ${isNext ? 'is-next' : ''}" data-drag-item data-drag-press ${session || (item.phase || 'main') === 'main' ? 'data-drag-join' : ''} data-drag-list="session" data-drag-id="${item.uid}" ${session && !selecting ? `data-swipe="ex-remove" data-swipe-label="Remove" data-uid="${item.uid}"` : ''}>
@@ -380,7 +380,7 @@ export function createWorkoutScreens(A) {
     return `<section class="ex-full ${doneN === sets.length && entry ? 'is-done' : ''}" aria-label="${A.esc(ex.name)}">
       <div class="ex-full-head">
         <button class="ex-item-main" data-a="ex-open" data-uid="${item.uid}"><span class="thumb sm">${thumb(ex)}</span>
-          <span class="grow"><span class="ex-name2">${A.esc(ex.name)}</span>${notices.length ? `<span class="row-notice ${notices[0][0]}">${A.esc(notices[0][1])}</span>` : `<span class="ex-meta">${conditioning ? fmtTarget(metric, item.target) : `${item.repMin === item.repMax ? item.repMin : `${item.repMin}–${item.repMax}`} reps`}${item.restSec ? ` · rest ${A.fmtRest(item.restSec)}` : ''}</span>`}</span></button>
+          <span class="grow"><span class="ex-name2">${A.esc(ex.name)}</span>${notices.length ? `<span class="row-notice ${notices[0][0]}">${A.esc(notices[0][1])}</span>` : `<span class="ex-meta">${conditioning ? fmtTarget(metric, item.target) : `${item.repMin === item.repMax ? item.repMin : `${item.repMin}–${item.repMax}`} reps`}${item.restSec ? `, rest ${A.fmtRest(item.restSec)}` : ''}</span>`}</span></button>
         <button class="icon-btn plain" data-a="ex-sheet" data-uid="${item.uid}" aria-label="Options for ${A.esc(ex.name)}">${icon('more')}</button>
       </div>
       <div class="set-table" role="group" aria-label="Sets">${setHead(conditioning, fields, ex)}${conditioning ? condRows(item, sets, fields, metric, ended, A.train.condPlaceholder(item, ex, metric)) : liftRows(item, sets, ended, t, ex)}</div>
@@ -478,8 +478,8 @@ export function createWorkoutScreens(A) {
     const aim = conditioning ? `${t.sets} × ${fmtTarget(metric, item.target)}${item.restSec ? `, rest ${A.fmtRest(item.restSec)}` : ''}`
       : t.weight == null && !(ex.noLoad || ex.type === 'bodyweight') ? 'Pick a working weight to set your baseline'
       : t.aim ? t.aim
-      : t.scheme === 'linear' ? `${t.sets} × ${t.reps}. Complete every set to add weight next time`
-      : t.setReps && t.setReps.some((r) => r !== t.setReps[0]) ? `Aim for ${t.setReps.join(', ')} ${repsLabel(ex, 'reps')}` : `Aim for ${t.reps} ${repsLabel(ex, 'reps')}`;
+      : t.scheme === 'linear' ? `Finish all ${t.sets} × ${t.reps} to add weight`
+      : repCue(t, item, ex, repsLabel(ex, 'reps'));
 
     const rows = conditioning ? condRows(item, sets, fields, metric, ended, A.train.condPlaceholder(item, ex, metric)) : liftRows(item, sets, ended, t, ex);
 
@@ -509,7 +509,7 @@ export function createWorkoutScreens(A) {
       ${A.db.exNotes?.[ex.id] ? `<button class="ex-note" data-a="ex-note" data-id="${ex.id}">${icon('note')}<span>${A.esc(A.db.exNotes[ex.id])}</span></button>` : ''}
       ${grp.linked ? `<div class="group-note"><b>${linkLabel(grp.items.length)}</b>${entry ? (() => { const n = Math.max(...grp.items.map((i) => session.entries[i.uid]?.sets.length || i.sets)); const r = entry.sets.findIndex((x) => !x.done); return ` · round ${r < 0 ? entry.sets.length : r + 1} of ${n}`; })() : ''} · ${grp.items.map((i) => (i === item ? `<span class="cur">${A.esc(i.ex.name)}</span>` : A.esc(i.ex.name))).join(' → ')}</div>` : ''}
       ${dialBlock(item, session, ex, sets, conditioning, fields, gym, info, ended)}
-      <p class="aim-line">${aim}${conditioning || t.aim ? '' : t.rir || rir ? ` · ${A.effort(t.rir || rir, 'aim')}` : ''} · <button class="aim-rest" data-a="ex-rest" data-uid="${item.uid}" aria-label="Rest time. Change">Rest ${A.fmtRest(item.restSec || grp.items.reduce((a, i) => Math.max(a, i.restSec || 0), 0)) || 'off'}</button></p>
+      <p class="aim-line"><span>${aim}</span>${conditioning || t.aim ? '' : t.rir || rir ? `<span class="muted">${A.effort(t.rir || rir, 'aim').replace(/^./, (c) => c.toUpperCase())}</span>` : ''}<button class="aim-rest" data-a="ex-rest" data-uid="${item.uid}" aria-label="Rest time. Change">Rest ${A.fmtRest(item.restSec || grp.items.reduce((a, i) => Math.max(a, i.restSec || 0), 0)) || 'off'}</button></p>
       ${(() => {
         // A lift never logged before: the weight shown is a starting guess.
         const fresh = !conditioning && !ex.noLoad && ex.type !== 'bodyweight' && !A.db.sessions.some((x) => x.entries.some((e) => e.exerciseId === ex.id));
