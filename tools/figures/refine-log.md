@@ -217,3 +217,24 @@ Sweep:
 - Not run: browser tests (figv, overflow, v36) are not in the cloud repo; the user runs them before merging.
 - sw.js lift-v116.
 - Next: body queue area 1 continued (pelvis corners, glute top into the lower back, female hip flank), then area 2. Next in the rotation: hip-thrust.
+
+## 2026-12-18 scheduled pass: hip-thrust, body queue area 1 (glutes and hips) finished, with the full sweep (v116, no bump)
+Body area 1, glutes and hips (finished this pass):
+- Looked wrong: the pelvis was lofted from three rings, so from behind and in front its outline had corners at the widest ring. The female pelvis read no wider than the male from behind (only the glutes were). Each glute's upper outer circle made a square top corner, so from behind the glutes read as two blocks. The hip flank stepped in from the pelvis to the top of the thigh.
+- Changed (js/figure.js): the pelvis is lofted from seven rings on a rounded profile: narrow at the crotch, widest at the hip bones, tapering into the waist. Female 17.4 cm half width (male 14.6). The glute's upper outer circle sits lower and further out, so its top edge slopes from the sacrum down to the side of the hip. A new hip-side form (gluteus medius over the hip bone and trochanter) fills the step between pelvis and thigh. Its lower circle rides the thigh, so it follows the leg. It is drawn as part of the pelvis outline with no seam, wider on the female build. loft() takes optional depth rings, and the pelvis keeps its old three-ring depth so the new shape does not move it in the draw order. A first try had a one-frame thigh/pelvis pop on elliptical-interval Angle frame 20 (an exact depth tie); this fixed it.
+- Tried and dropped: the hip-side form as an outlined contour blob, then flush with the pelvis but sticking out 2.4 cm from the thigh (read as stuck-on lumps and saddlebags). The first seven-ring profile had a flat-sided, boxy female pelvis from the front; it was rounded off.
+- Left of area 1, minor: the lower-back tint still meets the glute top with a small step from behind. The female pelvis is still a little square at the lower corners from straight in front. Area 1 counts as finished; these can be revisited on the next lap of the queue.
+- Images (tools/figures/out, not committed): before B0male, B0female, F0male, F0female; after B5male, B5female, F7male, F7female, FCfemale (front before and after), STf (deadlift Back and hip-thrust Angle strips, female).
+Rotation (hip-thrust):
+- Looked wrong: at lockout the head tipped back off the bench (the neck bend stayed at 37 degrees as the torso came level), against the app cue "Chin tucked, ribs down". From the feet end at the top the head was hidden behind the bar.
+- Changed (js/figure-lifts.js): the neck bend grows from 37 degrees at the bottom to 60 at the top, so the head pivots on the bench and the eyes stay forward. Form checks unchanged and all pass (torso 0 from level, shins 1 degree, hips 168).
+- Checked: bar on the hip crease through the rep, no clipping, equipment never hidden, glutes read clearly in Angle (under the thigh) and between the thighs from the Front at the top. In Side view the two face-on plates cover the hips, so the glute tint is dim there (plates left as they are, since the Angle view reads). flick hip-thrust 0 pairs, both builds.
+Sweep:
+- undefs clean on all five figure files. nancheck 0 NaN. limbs 0. lifts-check 0 fails. side-check: only the known inchworm toe slide 1.7 cm.
+- flick all 40 pairs (41 before; the stair-climber pair is gone, the others the same, some with a bigger overlap area because the pelvis outline is larger). flick keys 0 (male and female).
+- boxclip 52 over 2.5 cm and clear-check 19 over 1 cm, both unchanged (sl-hip-thrust upper back on the bench 3.9 cm is a contact). jump2, forescan, cues, cues-side and rom ran with the same top entries as before (no motion changed except the hip-thrust head).
+- muscvis all: 102 dips (103 before), no new entries for the glute or hip moves.
+- Key lifts re-rendered small in both builds (KLmale, KL2male, KL3male and the female set): no regressions.
+- Not run: the browser tests (figv, overflow, v36) are not in the cloud repo; the user runs them before merging.
+- sw.js already at lift-v116 on this branch against main, so no bump.
+- Next: body queue area 2 (muscle shape with joint angle: biceps and triceps, quads and hamstrings, calves shorten and bulge as the joint closes). Next in the rotation: front-squat.

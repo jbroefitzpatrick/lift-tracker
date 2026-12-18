@@ -550,7 +550,9 @@ const hipThrust = () => {
     for (let i = 0; i < 40 && gap(at(h)) < 0.4; i++) h += 0.5;
     const bar = at(h);
     for (const k of [1, -1]) { const hand = add(bar, [0, 0, k * 30]); s[k].hand = hand; s[k].elbow = ik(g[k].sh, hand, B.upper, B.fore, [-0.5, 1, k * 0.6]); }
-    const head = add(shC, mul([-Math.cos((ph + 37) * RAD), Math.sin((ph + 37) * RAD), 0], B.neck));
+    // Chin tucked, eyes forward: the head pivots on the bench as the hips rise, so the neck bends more
+    // at lockout instead of the head tipping back off the bench.
+    const nf = ph + 37 + 23 * p, head = add(shC, mul([-Math.cos(nf * RAD), Math.sin(nf * RAD), 0], B.neck));
     return { hipC, shC, head, s, bar, props: [{ t: 'box', c: [-12.5, 20, 0], ax: [[1, 0, 0], [0, 1, 0], [0, 0, 1]], h: [20.5, 20, 55] }, { t: 'bar', c: bar, mass: 0.8 }] };
   }
   return lift({

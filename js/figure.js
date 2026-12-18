@@ -463,7 +463,9 @@ export function drawPose(J, pr, opts = {}) {
   }
 
   // The pelvis, a waist joint and the rib cage, each lofted from oval rings.
-  const loft = (rings, col) => {
+  // dRings, when given, are the [t, fo] centres its depth is taken from, so adding rings for shape
+  // does not move it in the draw order.
+  const loft = (rings, col, dRings) => {
     const R = rings.map(([t, hw, hd, fo]) => {
       const sd = norm(mix(sideH, sideS, smooth(0.15, 0.6, t))), fw = norm(cross(u, sd));
       const c = add(add(J.hipC, mul(u, t * TL)), mul(fw, fo)), pts = [];
@@ -471,7 +473,8 @@ export function drawPose(J, pr, opts = {}) {
       g.p3.push(c);
       return { c: pr(c), pts };
     });
-    const all = hull(R.flatMap((r) => r.pts)), d = R.reduce((s, r) => s + r.c.d, 0) / R.length, w = lw(R[0].c.s);
+    const dc = dRings ? dRings.map(([t, fo]) => pr(add(add(J.hipC, mul(u, t * TL)), mul(norm(cross(u, norm(mix(sideH, sideS, smooth(0.15, 0.6, t))))), fo)))) : R.map((r) => r.c);
+    const all = hull(R.flatMap((r) => r.pts)), d = dc.reduce((s, c) => s + c.d, 0) / dc.length, w = lw(R[0].c.s);
     const m = R.reduce((s, r) => ({ x: s.x + r.c.x / R.length, y: s.y + r.c.y / R.length }), { x: 0, y: 0 });
     g.ds.push(d);
     push(0, d, { poly: 1, pts: ptsStr(all), c: P.line, o: 1, s: P.line, sw: r1(1.5 * w) });
@@ -479,12 +482,19 @@ export function drawPose(J, pr, opts = {}) {
     push(1.5, d + 0.01, { poly: 1, pts: ptsStr(all.map((q) => ({ x: m.x + (q.x - m.x) * 0.5 - 0.1 * Math.abs(q.x - m.x), y: m.y + (q.y - m.y) * 0.5 - 0.14 * Math.abs(q.y - m.y) }))), c: shade(col, tone(d) + 0.12), o: 1 });
   };
   begin();
-  loft(fem ? [[-0.16, 14.5, 10.5, -1.2], [0.02, 17.5, 11.5, -1.2], [0.16, 13.5, 9.5, 0]] : [[-0.16, 12.5, 10, -1], [0.02, 14.8, 10.8, -1], [0.16, 12.8, 9.5, 0]], tint('pelvis'));
+  // The pelvis is lofted from seven rings on a smooth profile, so the hips round off instead of showing
+  // corners: narrow at the crotch, widest at the hip bones, tapering into the waist. The female pelvis
+  // flares wider at the hips and narrows more toward the waist.
+  loft(fem
+    ? [[-0.18, 11, 9.4, -1.2], [-0.12, 15, 10.6, -1.2], [-0.06, 17, 11.4, -1.2], [0, 17.4, 11.6, -1.1], [0.06, 16.6, 11.2, -0.9], [0.12, 14.8, 10.2, -0.4], [0.17, 13, 9.4, 0]]
+    : [[-0.18, 10, 9, -1], [-0.12, 12.8, 10.2, -1], [-0.06, 14.2, 10.8, -1], [0, 14.6, 10.9, -1], [0.06, 14.2, 10.7, -0.8], [0.12, 13.4, 10, -0.4], [0.17, 12.8, 9.5, 0]], tint('pelvis'),
+    fem ? [[-0.16, -1.2], [0.02, -1.2], [0.16, 0]] : [[-0.16, -1], [0.02, -1], [0.16, 0]]);
   for (const k of [1, -1]) {
     // The glute is a rounded quadrant from the sacrum and the back of the iliac crest down to the back
     // of the thigh. Its upper circles ride the pelvis and its lower ones the thigh, so it wraps the hip
     // as it flexes. It keeps its volume: stretched long and flatter in a hinge or squat, shorter and
-    // fuller at lockout, with an extra squeeze as the hip reaches full extension.
+    // fuller at lockout, with an extra squeeze as the hip reaches full extension. Its upper edge slopes
+    // down from the sacrum to the side of the hip, so the outline is rounded, not a square block.
     const Lg = J.s[k], tdir = norm(sub(Lg.knee, Lg.hip)), tback = perp(mul(fwH, -1), tdir) || mul(fwH, -1);
     const th = (d, b, sd) => add(add(add(Lg.hip, mul(tdir, d)), mul(tback, b)), mul(sideH, k * sd));
     const up = T(0.13, k * (fem ? 4.2 : 3.8), fem ? -8.2 : -7.8, 1), fold = th(fem ? 6.5 : 6, fem ? 5.2 : 4.6, fem ? -3.6 : -3.4);
@@ -492,9 +502,15 @@ export function drawPose(J, pr, opts = {}) {
     const sq = Math.max(0.86, Math.min(1.1, Math.sqrt(len0 / Math.max(6, dist(up, fold))))) * (1 + 0.06 * ext);
     const mid = mix(mix(up, fold, 0.5), th(1, fem ? 8.6 : 7.8, fem ? 0.4 : -0.4), 0.5);
     const gl = fem
-      ? [[up, 5.2], [T(0.1, k * 10, -5.6, 1), 5.4], [mid, 6.9 * sq], [th(5.5, 3.8, 2.2), 5.5 * sq], [fold, 5.4 * sq]]
-      : [[up, 4.8], [T(0.1, k * 8.8, -5.4, 1), 4.8], [mid, 6.3 * sq], [th(5.5, 3.4, 1.2), 5 * sq], [fold, 5 * sq]];
+      ? [[up, 5], [T(0.04, k * 10.6, -5.4, 1), 5.2], [mid, 7 * sq], [th(5.5, 3.8, 2.2), 5.5 * sq], [fold, 5.4 * sq]]
+      : [[up, 4.6], [T(0.04, k * 9.4, -5.2, 1), 4.6], [mid, 6.4 * sq], [th(5.5, 3.4, 1.2), 5 * sq], [fold, 5 * sq]];
     formBlob('glutes', gl, norm(add(mul(fwH, -1), tback)));
+    // The side of the hip (gluteus medius over the hip bone and trochanter) fills the step between the
+    // pelvis and the top of the thigh. Its lower circle rides the thigh, so it follows the leg. It is
+    // wider on the female build, so her hips read wider than the waist and the thighs.
+    const hout = perp(mul(sideH, k), tdir) || mul(sideH, k), hl = dist(Lg.hip, Lg.knee);
+    blob([[T(0.06, k * (fem ? 13 : 11.4), -1.8, 1), fem ? 4 : 3.2], [T(-0.05, k * (fem ? 13.6 : 11.8), -1.4, 1), fem ? 4.4 : 3.6],
+      [add(add(Lg.hip, mul(tdir, 0.2 * hl)), mul(hout, fem ? 3.4 : 3)), fem ? 4.6 : 4.4]], tint('pelvis'), { free: true, hl: false });
     muscle('abductors', T(0.1, k * 11.5, -2, 1), T(0.0, k * 12, -1.5, 1), [[0, 3.8], [1, 3.4]], mul(sideH, k));
   }
   end();
