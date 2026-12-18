@@ -112,8 +112,11 @@ function squat(o) {
       s[k].knee = kneeOverFoot(S.ank(k), g[k].hip, S.fd(k), k);
       s[k].hand = add(P.bar, o.held ? add(mul(P.u, 7), [0, 0, k * o.grip]) : [0, 0, k * o.grip]);
       s[k].elbow = o.rack
-        ? ikTo(g[k].sh, s[k].hand, B.upper, B.fore, P.fw, (e) => e[1] - g[k].sh[1]) // front rack: elbows up at shoulder height
+        ? ikTo(g[k].sh, s[k].hand, B.upper, B.fore * 0.78, P.fw, (e) => e[1] - g[k].sh[1] + 4.5) // front rack: elbows forward and up, just under shoulder height
         : ik(g[k].sh, s[k].hand, B.upper, B.fore, o.armPole(P, k));
+      // In the rack the wrist bends back and the fingers rest on the shoulders under the bar, so the grip
+      // lies past the bar along the forearm (the bar sits on the delts, not in the palm).
+      if (o.rack) s[k].hand = add(s[k].elbow, mul(norm(sub(s[k].hand, s[k].elbow)), B.fore));
     }
     const head = add(P.shC, mul(norm(add(P.u, [0, 0.7, 0])), B.neck));
     const prop = o.held ? { t: 'db', c: P.bar, axis: P.u, r: 8, mass: o.held } : { t: 'bar', c: P.bar, mass: 0.6 };
@@ -162,7 +165,7 @@ const gobletSquat = () => squat({
 });
 const frontSquat = () => squat({
   id: 'front-squat', name: 'Front squat', sub: 'Bar on the front of the shoulders, to parallel', work: ['thigh', 'pelvis'],
-  up: 4, fwd: 9, lean: [3, 22], grip: 23, rack: true,
+  up: 4, fwd: 9, lean: [3, 22], grip: 25, rack: true,
   armPole: (P, k) => norm(add(P.fw, [0, 0.35, k * 0.3])),
 });
 

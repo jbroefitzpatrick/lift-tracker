@@ -350,7 +350,8 @@ export function drawPose(J, pr, opts = {}) {
   const end = () => { if (g.items.length) { const ds = g.ds.length ? g.ds : g.items.map((it) => it.d); out.push({ group: 1, d: ds.reduce((a, b) => a + b, 0) / ds.length + g.b, items: g.items, p3: g.p3 }); } g = null; };
   const push = (L, d, s) => g.items.push({ L, d, s });
   // A spindle: circles along a to b with radii prof [[t, r]], wrapped in one outline.
-  const spindle = (a, b, prof, col, o = {}) => blob(prof.map(([t, r]) => [mix(a, b, t), r]), col, o);
+  // A profile entry [t, r, dir, off] sits off the axis by off cm toward dir (a muscle belly).
+  const spindle = (a, b, prof, col, o = {}) => blob(prof.map(([t, r, v, off]) => [v ? add(mix(a, b, t), mul(v, off)) : mix(a, b, t), r]), col, o);
   // A blob: circles [[point, r]] wrapped in one outline (a spindle when the points lie on a line).
   const blob = (cs, col, o = {}) => {
     const C = cs.map(([p, r]) => { const q = pr(p); return { x: q.x, y: q.y, R: r * q.s, d: q.d, s: q.s }; });
@@ -359,8 +360,11 @@ export function drawPose(J, pr, opts = {}) {
       for (const c of C) for (let i = 0; i < 24; i++) { const an = (i / 24) * Math.PI * 2; pts.push({ x: c.x + dx * c.R + c.R * k * Math.cos(an), y: c.y + dy * c.R + c.R * k * Math.sin(an) }); }
       return ptsStr(hull(pts));
     };
-    const d = C.reduce((s, c) => s + c.d, 0) / C.length + (o.bias || 0), f = tone(d), w = lw(C[0].s), L = o.layer || 1;
-    if (!o.free) { g.ds.push(d); for (const [p] of cs) g.p3.push(p); }
+    // o.core: only the first core circles (the bone's axis) set the depth and the box points, so belly
+    // circles that swell and shrink with the joint never move the part in the draw order.
+    const nC = o.core || C.length, Cd = C.slice(0, nC);
+    const d = Cd.reduce((s, c) => s + c.d, 0) / nC + (o.bias || 0), f = tone(d), w = lw(C[0].s), L = o.layer || 1;
+    if (!o.free) { g.ds.push(d); for (const [p] of cs.slice(0, nC)) g.p3.push(p); }
     const outer = ring(1, 0, 0);
     if (o.line !== false) push(0, d, { poly: 1, pts: outer, c: P.line, o: 1, s: P.line, sw: r1(1.5 * w) });
     const op = o.op == null ? 1 : o.op;
@@ -414,17 +418,29 @@ export function drawPose(J, pr, opts = {}) {
     // Shin, knee and calf
     begin(k * 1e-3);
     const sdir = norm(sub(L.ankle, L.knee)), shinFront = norm(cross(sideH, sdir));
+    // The calf follows the ankle: up on the toes it shortens, rises and bulges; with the shin forward over
+    // the foot (a deep squat) it lengthens and thins. Volume is kept, so length and girth trade off.
+    const fd = norm(sub(L.toe, L.heel)), pf = dot(sdir, fd), cUp = smooth(0, 0.5, pf), cDn = smooth(0, 0.45, -pf);
+    const cs = (1 + 0.2 * cUp) * (1 - 0.1 * cDn) * (fem ? 0.94 : 1), cTop = 0.12 - 0.02 * cUp, cEnd = 0.58 - 0.08 * cUp + 0.06 * cDn;
+    const calfOff = (fem ? 1.8 : 2) + 0.9 * cUp - 0.3 * cDn;
     spindle(L.knee, L.ankle, [[0.08, 5], [0.3, 5.3], [0.7, 3.8], [0.92, 3.1]], tint('shin'));
     joint(L.knee, 4.9);
-    muscle('calves', add(mix(L.knee, L.ankle, 0.12), mul(shinFront, -2)), add(mix(L.knee, L.ankle, 0.58), mul(shinFront, -1.4)), [[0, 3.6], [0.4, 4.4], [1, 2.4]], mul(shinFront, -1), true);
+    muscle('calves', add(mix(L.knee, L.ankle, cTop), mul(shinFront, -calfOff)), add(mix(L.knee, L.ankle, cEnd), mul(shinFront, -1.4)), [[0, 3.6 * cs], [0.4 - 0.08 * cUp, 4.4 * cs], [1, 2.4]], mul(shinFront, -1), true);
     end();
     // Thigh
     begin(k * 1e-3);
     const tdir = norm(sub(L.knee, L.hip)), front = norm(cross(sideH, tdir)), inner = perp(mul(out_, -1), tdir) || mul(out_, -1);
     const on = (t, v, r) => add(mix(L.hip, L.knee, t), mul(v, r));
-    spindle(L.hip, L.knee, [[0.06, 7.6], [0.35, 7.9], [0.75, 6.2], [0.94, 5.1]], tint('thigh'));
-    muscle('hamstrings', on(0.18, front, -2.6), on(0.86, front, -2), [[0, 4.4], [0.45, 5], [1, 3]], mul(front, -1));
-    muscle('quads', on(0.2, front, 2.6), on(0.9, front, 2), [[0, 4.6], [0.55, 5], [1, 3.4]], front);
+    // Thigh muscles follow the knee and hip. The quads shorten and fill out at the front as the knee
+    // straightens and lengthen as it bends. The hamstrings cross both joints: knee bend shortens them
+    // (they bulge at the back, as in a leg curl), hip bend stretches them (long and flat in a hinge).
+    const kBend = smooth(0.2, 2.2, Math.acos(Math.max(-1, Math.min(1, dot(tdir, sdir))))), hBend = smooth(0.3, 1.8, Math.acos(Math.max(-1, Math.min(1, -dot(tdir, u)))));
+    const qs = 1 - kBend, hs = Math.max(-1, Math.min(1, kBend - 0.7 * hBend)), hsUp = Math.max(0, hs);
+    spindle(L.hip, L.knee, [[0.06, 7.6], [0.35, 7.9], [0.75, 6.2], [0.94, 5.1],
+      [0.42 + 0.08 * kBend, 6.6 + 0.3 * qs, front, 1.3 + 0.7 * qs],
+      [0.5 - 0.08 * hsUp + 0.05 * Math.max(0, -hs), 6.2 + 0.4 * hsUp, mul(front, -1), 1.6 + 1.1 * hsUp - 0.4 * Math.max(0, -hs)]], tint('thigh'), { core: 4 });
+    muscle('hamstrings', on(0.18 + 0.06 * hsUp, front, -2.6 - 0.8 * hsUp), on(0.86, front, -2), [[0, 4.4 * (1 + 0.08 * hs)], [0.45 - 0.05 * hsUp, 5 * (1 + 0.14 * hs)], [1, 3]], mul(front, -1));
+    muscle('quads', on(0.2 + 0.04 * qs, front, 2.4 + 0.5 * qs), on(0.9, front, 2), [[0, 4.6 * (0.94 + 0.1 * qs)], [0.55 - 0.08 * qs, 5 * (0.92 + 0.14 * qs)], [1, 3.4]], front);
     muscle('adductors', on(0.12, inner, 3), on(0.62, inner, 2.6), [[0, 4.4], [0.4, 4.2], [1, 2.4]], inner);
     muscle('hip-flexors', add(T(0.1, k * 7, 7, 1), [0, 0, 0]), on(0.2, front, 4), [[0, 3.2], [1, 3]], fwH);
     end();
@@ -438,7 +454,13 @@ export function drawPose(J, pr, opts = {}) {
     const phi = Math.atan2(dot(adir, fwS), -dot(adir, u)), ref = perp(add(mul(fwS, Math.cos(phi)), mul(u, Math.sin(phi))), adir) || perp(fwS, adir) || fwS;
     const raw = sub(fdir, mul(adir, dot(fdir, adir))), wb = smooth(0.08, 0.4, len(raw));
     const bend = wb > 0 ? norm(add(mul(ref, 1 - wb), mul(norm(raw), wb))) : ref;
-    spindle(L.sh, L.elbow, [[0.1, 5.2], [0.4, 5.1], [0.9, 3.9]], tint('upper'));
+    // The biceps shortens and peaks as the elbow bends (its belly rises toward the shoulder and stands
+    // off the bone); the triceps is fullest with the elbow straight and flattens as it bends. Both are
+    // bellies of the arm's own outline, so the arm changes shape with the curl, not just the tint.
+    const eBend = smooth(0.3, 2.3, Math.acos(Math.max(-1, Math.min(1, dot(adir, fdir))))), eStr = 1 - eBend, am = fem ? 0.9 : 1;
+    spindle(L.sh, L.elbow, [[0.1, 5.2 * am], [0.4, 5.1 * am], [0.9, 3.9 * am],
+      [0.56 - 0.12 * eBend, (3.7 + 0.8 * eBend) * am, bend, (1.3 + 2 * eBend) * am],
+      [0.42, (3.9 + 0.2 * eStr) * am, mul(bend, -1), (1.2 + 0.4 * eStr) * am]], tint('upper'), { core: 3 });
     joint(L.sh, 5.6);
     joint(L.elbow, 3.9);
     // Delt faces: with the arm pointing straight forward or out, the plain projections have no direction,
@@ -448,8 +470,8 @@ export function drawPose(J, pr, opts = {}) {
     muscle('front-delts', add(L.sh, add(mul(fwA, 2.6), mul(u, 1))), add(mix(L.sh, L.elbow, 0.28), mul(fwA, 2)), [[0, 4.2], [1, 3]], fwA);
     muscle('side-delts', add(L.sh, add(mul(outA, 2.6), mul(u, 1.5))), add(mix(L.sh, L.elbow, 0.3), mul(outA, 2)), [[0, 4.4], [1, 3]], outA);
     muscle('rear-delts', add(L.sh, add(mul(fwA, -2.6), mul(u, 1))), add(mix(L.sh, L.elbow, 0.28), mul(fwA, -2)), [[0, 4.2], [1, 3]], mul(fwA, -1));
-    muscle('biceps', add(mix(L.sh, L.elbow, 0.3), mul(bend, 1.8)), add(mix(L.sh, L.elbow, 0.86), mul(bend, 1.4)), [[0, 2.8], [0.5, 3.3], [1, 2.4]], bend);
-    muscle('triceps', add(mix(L.sh, L.elbow, 0.22), mul(bend, -1.8)), add(mix(L.sh, L.elbow, 0.88), mul(bend, -1.4)), [[0, 3], [0.45, 3.4], [1, 2.4]], mul(bend, -1));
+    muscle('biceps', add(mix(L.sh, L.elbow, 0.3 + 0.06 * eBend), mul(bend, (1.8 + 0.9 * eBend) * am)), add(mix(L.sh, L.elbow, 0.86), mul(bend, 1.4 * am)), [[0, 2.8 * am], [0.28, (3.1 + 0.3 * eBend) * am], [0.5 - 0.12 * eBend, (3.3 + 0.6 * eBend) * am], [0.74, (3 + 0.2 * eBend) * am], [1, 2.4 * am]], bend);
+    muscle('triceps', add(mix(L.sh, L.elbow, 0.22), mul(bend, -(1.8 + 0.2 * eStr) * am)), add(mix(L.sh, L.elbow, 0.88), mul(bend, -1.4 * am)), [[0, 3 * am], [0.45, (3.1 + 0.4 * eStr) * am], [1, 2.4 * am]], mul(bend, -1));
     end();
     // Forearm, wrist and hand
     begin(k * 1e-3);

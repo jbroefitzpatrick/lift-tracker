@@ -238,3 +238,26 @@ Sweep:
 - Not run: the browser tests (figv, overflow, v36) are not in the cloud repo; the user runs them before merging.
 - sw.js already at lift-v116 on this branch against main, so no bump.
 - Next: body queue area 2 (muscle shape with joint angle: biceps and triceps, quads and hamstrings, calves shorten and bulge as the joint closes). Next in the rotation: front-squat.
+
+## 2026-12-18 scheduled pass: front-squat, body queue area 2 (muscle shape with joint angle) started, with the full sweep (v116, no bump)
+Body area 2, muscle shape with joint angle (started this pass):
+- Looked wrong: every arm and leg muscle kept one shape through the rep. The upper arm and thigh outlines were plain spindles, so a curl, a leg curl or a calf raise changed only the joint angle, never the limb's shape; the biceps tint was the same thin pill straight or fully bent.
+- Changed (js/figure.js): spindle() profile entries can sit off the bone ([t, r, dir, off]) and blob() takes a core count, so belly circles change the outline without moving the part in the draw order.
+  - Upper arm: a biceps belly that rises toward the shoulder and stands up to about 3 cm off the bone as the elbow bends, and a triceps belly that is fullest with the elbow straight. The biceps tint shortens and peaks (five circles, smooth), the triceps tint flattens as the elbow bends. Female arms are 10% slimmer with a smaller peak.
+  - Thigh: a quad belly that fills out at the front as the knee straightens and lengthens as it bends; a hamstring belly that bulges with knee bend (leg curl) and lies long and flat with hip bend (RDL hinge), since the hamstrings cross both joints. Tints follow the same rules.
+  - Calf: follows the ankle. Up on the toes it shortens, rises and bulges (up to 20%); with the shin forward over the foot (deep squat) it lengthens and thins. Female calves a little slimmer.
+- Left of area 2: the forearm (brachioradialis swelling near the elbow as it bends), the shin front (tibialis), and a stronger quad shape in the female build (the female thigh still uses the male profile apart from the calf). Next pass: forearm and shin, then the female thigh, then mark area 2 finished.
+- Images (tools/figures/out, not committed): before A0m (curl, leg curl, calf raise side); after A1m, A3m, A4m, A4f (curl zoomed, both builds), L1f (female legs), S1m, S1f (curl strips).
+Rotation (front-squat):
+- Looked wrong: in the front rack the elbows crossed the midline (right elbow 9 cm left of centre and the reverse), so the arms passed through each other and from the front read as crossed arms. Cause: with the hand 11 cm from the shoulder, a 33 cm forearm can only fold sideways, and the elbow-at-shoulder-height solve picked the crossing side.
+- Changed (js/figure-lifts.js): the rack elbow is solved with a shorter elbow to bar span (0.78 of the forearm, as the wrist bends back under the bar) 4.5 cm under shoulder height, then the grip is placed along the forearm at full length, so the fingers rest on the shoulders under the bar and limb lengths stay exact. Grip 23 to 25. Elbows now point forward, 28 to 30 cm ahead of the shoulders, 10 to 15 cm out from the midline, matching the cue "Elbows high". Form checks unchanged and all pass (Elbows up: -4.5 cm, limit -6).
+- Checked: strips in Front, Angle and Side (FSs) show no pops; bar stays on the shoulders; plates never hidden. The upper back (secondary) does not read in any view (front squat has no Back view; the Side view is covered by face-on plates), left as is. Images FS0m, FS0f, FS1m (before), FS2m, FS3f, FSs (after).
+Sweep (compared against the previous commit in a worktree):
+- undefs clean on all five figure files. nancheck 0 NaN. limbs 0. lifts-check 0 fails (only the front squat elbow and balance lines changed). side-check: only the known inchworm toe slide 1.7 cm.
+- clear-check unchanged except front squat: bar in the upper arm 4.7 cm (was 6.2), the bar resting on the front delts. boxclip, jump2, forescan, cues, cues-side and rom identical to before.
+- flick all 40 pairs, the same pairs as before. flick keys 0 male and female.
+- Key lifts re-rendered small in both builds (K1m, K2m, K1f, K2f): no regressions.
+- muscvis all: 102 entries, the same count as before. heel-touch Side low is gone; stretch-9090 Angle low is new (lowest share 0.30, on a held stretch, so a threshold crossing, not a pop). No new dips.
+- Not run: the browser tests (figv, overflow, v36) are not in the cloud repo; the user runs them before merging.
+- sw.js already at lift-v116 on this branch against main, so no bump.
+- Next: body queue area 2 continued (forearm, shin, female thigh). Next in the rotation: goblet-squat.
