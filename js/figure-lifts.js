@@ -157,11 +157,12 @@ const backSquat = () => squat({
   armPole: (P, k) => norm(add(mul(P.fw, -1), [0, -1.2, k * 0.15])),
 });
 // Goblet squat: a dumbbell (about a quarter of bodyweight) held upright against the chest lets the
-// torso stay more upright than in a back squat.
+// torso stay more upright than in a back squat. The hands cup the top bell at the upper chest and the
+// elbows point down along the ribs, so at the bottom they sit inside the knees.
 const gobletSquat = () => squat({
   id: 'goblet-squat', name: 'Goblet squat', sub: 'Dumbbell at the chest, elbows inside the knees', work: ['thigh', 'pelvis'],
-  up: -24, fwd: 21, lean: [2, 26], grip: 5, held: 0.25,
-  armPole: (P, k) => norm(add(P.u, [0, -2.2, -k * 0.5])).map((v, i) => (i === 1 ? -Math.abs(v) : v)),
+  up: -14, fwd: 21, lean: [2, 26], grip: 5, held: 0.25,
+  armPole: (P, k) => norm(add(mul(P.fw, 0.55), add(mul(P.u, -1), [0, 0, -k * 0.3]))),
 });
 const frontSquat = () => squat({
   id: 'front-squat', name: 'Front squat', sub: 'Bar on the front of the shoulders, to parallel', work: ['thigh', 'pelvis'],

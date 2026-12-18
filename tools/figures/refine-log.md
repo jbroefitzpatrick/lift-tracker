@@ -261,3 +261,27 @@ Sweep (compared against the previous commit in a worktree):
 - Not run: the browser tests (figv, overflow, v36) are not in the cloud repo; the user runs them before merging.
 - sw.js already at lift-v116 on this branch against main, so no bump.
 - Next: body queue area 2 continued (forearm, shin, female thigh). Next in the rotation: goblet-squat.
+
+## 2026-12-18 scheduled pass: goblet-squat, body queue area 2 (muscle shape with joint angle) continued, with the full sweep (v116, no bump)
+Body area 2, muscle shape with joint angle (continued this pass):
+- Looked wrong: the forearm was a plain tube that kept one shape through a curl; the shin front was flat; the female thigh used the male profile (straight sides, no fuller upper outer thigh).
+- Changed (js/figure.js):
+  - Forearm: a flexor belly (brachioradialis and flexors) on the face toward the upper arm once the elbow bends (blended from the arm's front when straight, so it never jumps round the arm). It swells and rides up toward the elbow as the elbow closes (radius 3.8 to 4.4 cm, 1.4 to 2.5 cm off the bone), plus a flatter extensor belly on the back. The forearm now tapers from a full top to a slim wrist and fills out at the top of a curl. Female forearms are 10% slimmer, like the upper arm. The forearm tint keeps its old place on the back of the forearm.
+  - Shin: a tibialis belly at the front that shortens and stands out a little below the knee as the shin comes forward over the foot (deep squat, heels down on a step) and lies flat up on the toes. Female shins 5% slimmer.
+  - Female thigh: fuller at the top (8.1 cm), slimmer above the knee (4.7 cm), with an outer upper belly and an inner upper belly, so from the front the outer line curves out from the hip; the quad belly and tint are 8 to 20% softer.
+- Tried and dropped: moving the forearm tint to the flexor face, then to the thumb side. Both made the tint turn away at the top of a curl (muscvis lows on 10 curls, a dead-hang dip), so the tint stays on the back of the forearm.
+- Left of area 2: the upper-arm and forearm shapes do not yet change with forearm turn (palm up against hammer grip), the female upper arm has no shape of its own beyond the 10% scale, and the hamstring and calf tints still use capsules. Next pass: finish those, then mark area 2 finished and start area 3 (shoulder joint and deltoid cap).
+- Images (tools/figures/out, not committed): before A0m (curl close-up), B0m, B0f, L0f (legs); after A3m, A1m, A1f, L3f, cmp (female thigh before and after), cmp2 (curl forearm before and after), S1 (curl, goblet, calf strips).
+Rotation (goblet-squat):
+- Looked wrong: the hands held the dumbbell low and far out, so the IK swung the elbows behind the trunk at the top (10 cm behind the shoulders) and out to shoulder height from the front, like chicken wings. forescan flagged the forearms at 55 degrees from upright. The app cue is "Dumbbell at the chest, elbows inside the knees".
+- Changed (js/figure-lifts.js): the dumbbell sits higher (up -14, was -24) so the hands cup the top bell at the upper chest, and the elbow pole points down and a little forward and in. Elbows now hang along the ribs at the top, forearms upright, and sit inside the knees at the bottom (gap 2.5 cm, check passes). Form checks all pass.
+- Checked: strips in Side, Front and Angle (GSs before; GS1m, GS1f, GS2f after) show no pops; the dumbbell is never hidden or clipped. flick goblet-squat 0 pairs, both builds.
+Sweep (compared against the previous commit):
+- undefs clean on all five figure files. nancheck 0 NaN. limbs 0. lifts-check 0 fails. side-check: only the known inchworm toe slide 1.7 cm.
+- forescan: the goblet-squat 55 degree entry is gone; nothing else changed. boxclip (52 over 2.5 cm), clear-check (19 over 1 cm), jump2, cues, cues-side and rom identical to before.
+- flick all 40 pairs, the same pairs as before (four with a slightly bigger overlap area). flick keys 0 male and female.
+- muscvis all: 110 entries (102 before), no new dips. The 8 new entries are lows: five curls from the front at full flexion (lowest share 0.28, the fuller forearm in front of the biceps), and standing-calf, smith-calf and bb-calf-raise Angle at the heels-down frame (0.22 to 0.27, the near shin covering the far calf). Both are occlusion by a limb in front, not a pop.
+- Key lifts re-rendered small in both builds (KLm, KLf): no regressions.
+- Not run: the browser tests (figv, overflow, v36) are not in the cloud repo; the user runs them before merging.
+- sw.js already at lift-v116 on this branch against main, so no bump.
+- Next: body queue area 2 continued (forearm turn, female upper arm, hamstring and calf tints), then area 3. Next in the rotation: hack-squat.

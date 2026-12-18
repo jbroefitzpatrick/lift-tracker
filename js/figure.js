@@ -423,7 +423,11 @@ export function drawPose(J, pr, opts = {}) {
     const fd = norm(sub(L.toe, L.heel)), pf = dot(sdir, fd), cUp = smooth(0, 0.5, pf), cDn = smooth(0, 0.45, -pf);
     const cs = (1 + 0.2 * cUp) * (1 - 0.1 * cDn) * (fem ? 0.94 : 1), cTop = 0.12 - 0.02 * cUp, cEnd = 0.58 - 0.08 * cUp + 0.06 * cDn;
     const calfOff = (fem ? 1.8 : 2) + 0.9 * cUp - 0.3 * cDn;
-    spindle(L.knee, L.ankle, [[0.08, 5], [0.3, 5.3], [0.7, 3.8], [0.92, 3.1]], tint('shin'));
+    // The shin front (tibialis) is the ankle's lifter: with the shin forward over the foot it shortens and
+    // stands out below the knee; up on the toes it lies long and flat along the bone.
+    const sm = fem ? 0.95 : 1;
+    spindle(L.knee, L.ankle, [[0.08, 5 * sm], [0.3, 5.3 * sm], [0.7, 3.8 * sm], [0.92, 3.1 * sm],
+      [0.3 - 0.04 * cDn + 0.06 * cUp, (3.4 + 0.3 * cDn - 0.3 * cUp) * sm, shinFront, (1.4 + 0.4 * cDn - 0.5 * cUp) * sm]], tint('shin'), { core: 4 });
     joint(L.knee, 4.9);
     muscle('calves', add(mix(L.knee, L.ankle, cTop), mul(shinFront, -calfOff)), add(mix(L.knee, L.ankle, cEnd), mul(shinFront, -1.4)), [[0, 3.6 * cs], [0.4 - 0.08 * cUp, 4.4 * cs], [1, 2.4]], mul(shinFront, -1), true);
     end();
@@ -436,11 +440,14 @@ export function drawPose(J, pr, opts = {}) {
     // (they bulge at the back, as in a leg curl), hip bend stretches them (long and flat in a hinge).
     const kBend = smooth(0.2, 2.2, Math.acos(Math.max(-1, Math.min(1, dot(tdir, sdir))))), hBend = smooth(0.3, 1.8, Math.acos(Math.max(-1, Math.min(1, -dot(tdir, u)))));
     const qs = 1 - kBend, hs = Math.max(-1, Math.min(1, kBend - 0.7 * hBend)), hsUp = Math.max(0, hs);
-    spindle(L.hip, L.knee, [[0.06, 7.6], [0.35, 7.9], [0.75, 6.2], [0.94, 5.1],
-      [0.42 + 0.08 * kBend, 6.6 + 0.3 * qs, front, 1.3 + 0.7 * qs],
-      [0.5 - 0.08 * hsUp + 0.05 * Math.max(0, -hs), 6.2 + 0.4 * hsUp, mul(front, -1), 1.6 + 1.1 * hsUp - 0.4 * Math.max(0, -hs)]], tint('thigh'), { core: 4 });
+    // The female thigh is fuller at the top and outer hip and tapers to a slimmer knee, with a softer quad.
+    const th = fem ? [8.1, 8, 5.9, 4.7, 0.92, 0.8] : [7.6, 7.9, 6.2, 5.1, 1, 1];
+    spindle(L.hip, L.knee, [[0.06, th[0]], [0.35, th[1]], [0.75, th[2]], [0.94, th[3]],
+      [0.42 + 0.08 * kBend, (6.6 + 0.3 * qs) * th[4], front, (1.3 + 0.7 * qs) * th[5]],
+      [0.5 - 0.08 * hsUp + 0.05 * Math.max(0, -hs), 6.2 + 0.4 * hsUp, mul(front, -1), 1.6 + 1.1 * hsUp - 0.4 * Math.max(0, -hs)],
+      ...(fem ? [[0.22, 6.6, out_, 3.4], [0.26, 6.2, inner, 2.6]] : [])], tint('thigh'), { core: 4 });
     muscle('hamstrings', on(0.18 + 0.06 * hsUp, front, -2.6 - 0.8 * hsUp), on(0.86, front, -2), [[0, 4.4 * (1 + 0.08 * hs)], [0.45 - 0.05 * hsUp, 5 * (1 + 0.14 * hs)], [1, 3]], mul(front, -1));
-    muscle('quads', on(0.2 + 0.04 * qs, front, 2.4 + 0.5 * qs), on(0.9, front, 2), [[0, 4.6 * (0.94 + 0.1 * qs)], [0.55 - 0.08 * qs, 5 * (0.92 + 0.14 * qs)], [1, 3.4]], front);
+    muscle('quads', on(0.2 + 0.04 * qs, front, (2.4 + 0.5 * qs) * th[5]), on(0.9, front, 2 * th[5]), [[0, 4.6 * (0.94 + 0.1 * qs) * th[4]], [0.55 - 0.08 * qs, 5 * (0.92 + 0.14 * qs) * th[4]], [1, 3.4 * th[4]]], front);
     muscle('adductors', on(0.12, inner, 3), on(0.62, inner, 2.6), [[0, 4.4], [0.4, 4.2], [1, 2.4]], inner);
     muscle('hip-flexors', add(T(0.1, k * 7, 7, 1), [0, 0, 0]), on(0.2, front, 4), [[0, 3.2], [1, 3]], fwH);
     end();
@@ -476,11 +483,17 @@ export function drawPose(J, pr, opts = {}) {
     // Forearm, wrist and hand
     begin(k * 1e-3);
     const wrist = add(L.hand, mul(fdir, -5.5));
-    spindle(L.elbow, wrist, [[0.08, 4.3], [0.3, 4.5], [0.95, 2.9]], tint('fore'));
+    // The forearm's flexor side faces the upper arm once the elbow bends (blended from the arm's front when
+    // straight). Its upper belly (brachioradialis and flexors) swells and rides up toward the elbow as the
+    // elbow closes, so the forearm tapers from a full top to a slim wrist; the back of it stays flatter.
+    const ffr0 = perp(bend, fdir) || fwS, ffrB = perp(mul(adir, -1), fdir) || ffr0, ffr = norm(add(mul(ffr0, 1 - wb), mul(ffrB, wb)));
+    spindle(L.elbow, wrist, [[0.08, 4.3 * am], [0.3, 4.5 * am], [0.95, 2.9 * am],
+      [0.28 - 0.06 * eBend, (3.8 + 0.6 * eBend) * am, ffr, (1.4 + 1.1 * eBend) * am],
+      [0.32, 3.7 * am, mul(ffr, -1), 0.9 * am]], tint('fore'), { core: 3 });
     joint(wrist, 2.8);
     spindle(add(wrist, mul(fdir, 2.6)), add(L.hand, mul(fdir, 1.5)), [[0, 3.4], [0.6, 4], [1, 3.4]], P.body);
     const fside = perp(mul(bend, -1), fdir) || outS;
-    muscle('forearms', add(mix(L.elbow, wrist, 0.1), mul(fside, 1)), add(mix(L.elbow, wrist, 0.62), mul(fside, 0.6)), [[0, 3.4], [0.4, 3.8], [1, 2.4]], fside);
+    muscle('forearms', add(mix(L.elbow, wrist, 0.1), mul(fside, 1)), add(mix(L.elbow, wrist, 0.62), mul(fside, 0.6)), [[0, 3.4 * am], [0.4, 3.8 * am], [1, 2.4 * am]], fside);
     end();
   }
 
