@@ -13,9 +13,3 @@ tools/figures/out/
 # MakeHuman sources for tools/body/build.mjs (fetch.sh downloads them)
 tools/body/src/
 
-# Bodies made from Mixamo characters (X Bot, Y Bot): kept out of the public repo until the user
-# decides on Mixamo's terms. Remove these lines to commit them.
-assets/body-male.bin
-assets/body-female.bin
-tools/body/male-src.bin
-tools/body/female-src.bin

@@ -18,9 +18,7 @@ The 3D bodies the passes refine:
   and tools/body/mannequin.mjs's rig on the hands. The user wants it more refined, more natural and
   more human-like. Its rigged rest mesh is tools/body/sculpt-src.bin.
 - Mixamo's X Bot (male) and Y Bot (female): assets/body-male.bin and body-female.bin. Their rigged
-  rest meshes are tools/body/male-src.bin and female-src.bin when those are in the repo (the user
-  decides, because of Mixamo's terms); if they are not, work on the sculpt only and leave the bots'
-  files alone. The FBX sources are never in the repo.
+  rest meshes are tools/body/male-src.bin and female-src.bin. The FBX sources are never in the repo.
 
 How the pieces fit:
 - Motion: the joint solvers (js/figure-lifts.js key lifts, js/figure-side.js, js/figure-moves.js)
@@ -30,8 +28,7 @@ How the pieces fit:
   skinning). It serves all three bodies: a change there must keep the bots right too.
 - Drawing: js/figure-gl.js (three.js renderer, skin shader with the muscle and clothes fields,
   simple gear, camera framing). js/figure-view.js picks 3D or SVG and makes the thumbnails.
-- The build: `node tools/body/build.mjs sculpt` (and `male`, `female` when their -src.bin files
-  are there). Without the local sources (always, in the cloud) each starts from its
+- The build: `node tools/body/build.mjs sculpt` (and `male`, `female`). Without the local sources (always, in the cloud) each starts from its
   tools/body/<which>-src.bin, the rigged rest mesh (do not edit or regenerate those), and runs
   finishBody() in tools/body/bot.mjs (limbs to the app's lengths, head size) and the muscle fields
   in tools/body/muscles.mjs. Shape and weight work goes in finishBody() (or functions it calls, per
@@ -79,7 +76,7 @@ never deploy. The user reviews the branch and merges it.
 ## Each pass
 1. Read tools/figures/refine-log.md to see what earlier passes did. Pick the next area in the
    sculpt queue below that the log has not finished, and the next lift in the rotation.
-2. Render the sculpt next to X Bot (`b=male+sculpt`, when the bots' files are there) on every key lift at several phases, small and
+2. Render the sculpt next to X Bot (`b=male+sculpt`) on every key lift at several phases, small and
    large, plus close-ups of the area you are working on. Write down what looks least human first.
 3. Sculpt improvement (required every pass, this is the main work): a real, visible step on the
    queue area. Big areas are done gradually: one solid step per pass, and the log says what is left.
