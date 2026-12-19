@@ -1,0 +1,250 @@
+// The bodies from Mixamo's stock characters (tools/body/src/X Bot.fbx male, Y Bot.fbx female,
+// downloaded by the user as FBX in T-pose; git-ignored). They come rigged and weighted by hand, so
+// this keeps their weights and only maps Mixamo's bones onto the app's (tools/body/bones.mjs):
+// arms lowered out of the T-pose with the rig's own skinning, the joint rings thinned, the frame
+// turned to the app's (cm, x forward, y up, z to the lifter's right, soles on y = 0, 178 cm tall),
+// and the limbs set to the app's lengths (mannequin.mjs reshape).
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { deps } from './mannequin-src.mjs';
+import { reshape } from './mannequin.mjs';
+import { BONES } from './bones.mjs';
+import { HEIGHT } from './load.mjs';
+
+const SRC = path.join(path.dirname(fileURLToPath(import.meta.url)), 'src');
+// sculpt: the sculpted mannequin (mannequin-36k.obj from sculpt-obj.mjs) rigged by Mixamo's auto-rigger,
+// which gave its hands one finger chain: their weights and joints come from mannequin.mjs instead.
+const FILES = { male: 'X Bot.fbx', female: 'Y Bot.fbx', sculpt: 'mannequin-36k_skel.fbx' };
+const ARM_DOWN = 58;
+const HEADS = { male: { scale: 0.86, back: 2 }, female: { scale: 0.84, back: 3.5 }, sculpt: { scale: 0.85, back: 2 } }; // degrees the arms come down from the T-pose (the rest pose's arms hang about 30 out)
+
+async function three() {
+  const { url } = await deps();
+  globalThis.self = globalThis; globalThis.window = globalThis;
+  globalThis.document ||= { createElementNS: () => ({ style: {}, addEventListener() {}, getContext: () => null }) };
+  const T = await import(url('three/build/three.module.js'));
+  const { FBXLoader } = await import(url('three/examples/jsm/loaders/FBXLoader.js'));
+  const { MeshoptSimplifier } = await import(url('meshoptimizer/index.js'));
+  await MeshoptSimplifier.ready;
+  return { T, FBXLoader, M: MeshoptSimplifier };
+}
+
+// Mixamo bone (without the mixamorig prefix) to app bone, per side.
+function appBone(name) {
+  const m = name.replace(/^mixamorig:?/, '');
+  if (m === 'Hips' || m === 'Spine') return ['torso'];
+  if (m === 'Spine1') return ['torso', 'chest'];
+  if (m === 'Spine2') return ['chest'];
+  if (m === 'Neck') return ['neck'];
+  if (m === 'Head' || m === 'HeadTop_End') return ['head'];
+  const r = m.match(/^(Left|Right)(.*)$/);
+  if (!r) return ['torso'];
+  const s = r[1] === 'Right' ? 'R' : 'L', p = r[2];
+  const fing = p.match(/^Hand(Thumb|Index|Middle|Ring|Pinky)(\d)$/);
+  if (fing) {
+    const f = { Thumb: 1, Index: 2, Middle: 3, Ring: 4, Pinky: 5 }[fing[1]], j = Math.min(3, +fing[2]);
+    return [`f${f}-${j}.${s}`];
+  }
+  const map = { Shoulder: 'chest', Arm: 'upperarm.' + s, ForeArm: 'forearm', Hand: 'hand.' + s, UpLeg: 'thigh.' + s, Leg: 'shin.' + s, Foot: 'foot.' + s, ToeBase: 'foot.' + s, Toe_End: 'foot.' + s };
+  return [map[p] === 'forearm' ? 'forearm.' + s : map[p] || 'torso'];
+}
+
+export async function buildBot(sex, { ringTris = 5000, armDown = sex === 'sculpt' ? 0 : ARM_DOWN, hands = null } = {}) {
+  const { T, FBXLoader, M } = await three();
+  const buf = fs.readFileSync(path.join(SRC, FILES[sex]));
+  const g = new FBXLoader().parse(buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.length), '');
+  g.updateMatrixWorld(true);
+  const meshes = [];
+  g.traverse((o) => { if (o.isSkinnedMesh) meshes.push(o); });
+  meshes.sort((a, b) => (/Surface/.test(a.name) ? -1 : 1) - (/Surface/.test(b.name) ? -1 : 1));
+  // Each name can appear on more than one object: use the skinned meshes' own bones.
+  const bones = {}, all = new Set();
+  for (const m of meshes) for (const b of m.skeleton.bones) { all.add(b); bones[b.name.replace(/^mixamorig:?/, '')] ||= b; }
+  const named = {}; // end points the skin's skeleton leaves out (Y Bot's fingertips, head top)
+  g.traverse((o) => { named[o.name.replace(/^mixamorig:?/, '')] ||= o; });
+  const bare = (b) => b.name.replace(/^mixamorig:?/, '');
+  // The T-pose: every vertex in world space, every bone's world matrix.
+  const v = new T.Vector3(), V0 = meshes.map((mesh) => {
+    const pa = mesh.geometry.attributes.position, out = new Float32Array(pa.count * 3);
+    for (let i = 0; i < pa.count; i++) { v.fromBufferAttribute(pa, i); mesh.applyBoneTransform(i, v); v.applyMatrix4(mesh.matrixWorld); out[i * 3] = v.x; out[i * 3 + 1] = v.y; out[i * 3 + 2] = v.z; }
+    return out;
+  });
+  const before = new Map([...all].map((b) => [b, b.matrixWorld.clone()]));
+  const armX = { Right: new T.Vector3().setFromMatrixPosition(bones.RightArm.matrixWorld).x, Left: new T.Vector3().setFromMatrixPosition(bones.LeftArm.matrixWorld).x };
+  // Lower the arms (about the character's forward axis, Mixamo +Z).
+  for (const b of all) {
+    const n = bare(b), sgn = n === 'RightArm' ? 1 : n === 'LeftArm' ? -1 : 0;
+    if (!sgn || (b.parent && bare(b.parent) === n)) continue; // a nested copy turns with its parent
+    const pq = new T.Quaternion(); b.parent.getWorldQuaternion(pq);
+    const qW = new T.Quaternion().setFromAxisAngle(new T.Vector3(0, 0, 1), (sgn * armDown * Math.PI) / 180);
+    b.quaternion.premultiply(pq.clone().invert().multiply(qW).multiply(pq));
+  }
+  g.updateMatrixWorld(true);
+  const delta = new Map([...all].map((b) => [b, b.matrixWorld.clone().multiply(before.get(b).clone().invert())]));
+  // The app moves no collarbone, so the outer shoulder the collarbone carries goes to the arm.
+  const sm = (a0, a1, x) => { const t = Math.max(0, Math.min(1, (x - a0) / (a1 - a0))); return t * t * (3 - 2 * t); };
+  // Bake each mesh (with those weights), weld its corners by position, keep its weights by app bone.
+  const P = [], W = [], I = [], piece = [];
+  for (const [mi, mesh] of meshes.entries()) {
+    const G = mesh.geometry, pa = G.attributes.position, si = G.attributes.skinIndex, sw = G.attributes.skinWeight;
+    const sk = mesh.skeleton.bones, weld = new Map(), base = P.length / 3, idx = [], v0 = V0[mi];
+    for (let i = 0; i < pa.count; i++) {
+      const x0 = v0[i * 3], y0 = v0[i * 3 + 1], z0 = v0[i * 3 + 2];
+      const ws = [];
+      for (let k = 0; k < 4; k++) { const ww = sw.getComponent(i, k); if (ww > 0) ws.push([sk[si.getComponent(i, k)], ww]); }
+      // (Only where the arms were lowered here: on a body already in an A-pose it drags the chest.)
+      if (armDown) for (const side of ['Right', 'Left']) {
+        const sh = ws.find(([bb]) => bare(bb) === side + 'Shoulder');
+        if (!sh) continue;
+        const t = sm(Math.abs(armX[side]) - 7, Math.abs(armX[side]) - 1, Math.abs(x0)) * (Math.sign(x0) === Math.sign(armX[side]) ? 1 : 0);
+        if (!t) continue;
+        const move = sh[1] * t; sh[1] -= move;
+        const arm = ws.find(([bb]) => bare(bb) === side + 'Arm');
+        if (arm) arm[1] += move; else ws.push([bones[side + 'Arm'], move]);
+      }
+      v.set(0, 0, 0);
+      const tmp = new T.Vector3();
+      for (const [bb, ww] of ws) { tmp.set(x0, y0, z0).applyMatrix4(delta.get(bb) || delta.get(bones[bare(bb)])); v.addScaledVector(tmp, ww); }
+      const key = `${v.x.toFixed(3)},${v.y.toFixed(3)},${v.z.toFixed(3)}`;
+      let j = weld.get(key);
+      if (j === undefined) {
+        j = P.length / 3; weld.set(key, j); P.push(v.x, v.y, v.z); piece.push(mi);
+        const w = {};
+        for (const [bb, ww] of ws) { const ab = appBone(bb.name); for (const n of ab) w[n] = (w[n] || 0) + ww / ab.length; }
+        W.push(w);
+      }
+      idx.push(j);
+    }
+    // The joint rings are dense for what they show: thin them.
+    if (mi > 0) {
+      const loc = Uint32Array.from(idx, (j) => j - base), Q = Float32Array.from(P.slice(base * 3));
+      const [out] = M.simplify(loc, Q, 3, ringTris * 3, 0.02, []);
+      for (const j of out) I.push(j + base);
+    } else I.push(...idx);
+  }
+  // Drop the vertices no triangle uses any more.
+  const used = new Int32Array(P.length / 3).fill(-1), keep = [];
+  for (const j of I) if (used[j] < 0) { used[j] = keep.length; keep.push(j); }
+  const nv = keep.length, tris = Uint32Array.from(I, (j) => used[j]);
+  // App frame: x = Mixamo z (forward), y up, z = -Mixamo x (the character's right). Scale to HEIGHT.
+  let lo = Infinity, hi = -Infinity;
+  for (const j of keep) { lo = Math.min(lo, P[j * 3 + 1]); hi = Math.max(hi, P[j * 3 + 1]); }
+  const sc = HEIGHT / (hi - lo), toApp = (x, y, z) => [z * sc, (y - lo) * sc, -x * sc];
+  const bp = (n) => { const w = new T.Vector3(); (bones[n] || named[n]).getWorldPosition(w); return toApp(w.x, w.y, w.z); };
+  const hipC = bp('Hips'), cx = hipC[0];
+  const pos = new Float32Array(nv * 3);
+  keep.forEach((j, i) => { const a = toApp(P[j * 3], P[j * 3 + 1], P[j * 3 + 2]); pos[i * 3] = a[0] - cx; pos[i * 3 + 1] = a[1]; pos[i * 3 + 2] = a[2]; });
+  const J = {}, jp = (n) => { const a = bp(n); return [a[0] - cx, a[1], a[2]]; };
+  for (const [s, M2] of [['R', 'Right'], ['L', 'Left']]) {
+    J[`upperleg01.${s}.h`] = jp(M2 + 'UpLeg'); J[`lowerleg01.${s}.h`] = jp(M2 + 'Leg'); J[`foot.${s}.h`] = jp(M2 + 'Foot');
+    J[`upperarm01.${s}.h`] = jp(M2 + 'Arm'); J[`lowerarm01.${s}.h`] = jp(M2 + 'ForeArm'); J[`wrist.${s}.h`] = jp(M2 + 'Hand');
+    if (!hands) ['Thumb', 'Index', 'Middle', 'Ring', 'Pinky'].forEach((F, f) => {
+      for (let j = 1; j <= 3; j++) { J[`finger${f + 1}-${j}.${s}.h`] = jp(`${M2}Hand${F}${j}`); J[`finger${f + 1}-${j}.${s}.t`] = jp(`${M2}Hand${F}${j + 1}`); }
+    });
+  }
+  let shorts = null, near = null;
+  if (hands) {
+    // Same mesh: line it up with the mannequin's (centroids), then each hand vertex takes the
+    // mannequin's hand and finger weights from its nearest vertex, in proportion to how much of it
+    // Mixamo gave the hand.
+    const cA = [0, 0, 0], cB = [0, 0, 0], nH = hands.nv;
+    for (let i = 0; i < nv; i++) for (let a = 0; a < 3; a++) cA[a] += pos[i * 3 + a] / nv;
+    for (let i = 0; i < nH; i++) for (let a = 0; a < 3; a++) cB[a] += hands.flat[i * 3 + a] / nH;
+    const d = [cB[0] - cA[0], cB[1] - cA[1], cB[2] - cA[2]], cell = 1, grid = new Map();
+    const key = (x, y, z) => `${Math.floor(x / cell)},${Math.floor(y / cell)},${Math.floor(z / cell)}`;
+    for (let i = 0; i < nH; i++) { const k = key(hands.flat[i * 3], hands.flat[i * 3 + 1], hands.flat[i * 3 + 2]); if (!grid.has(k)) grid.set(k, []); grid.get(k).push(i); }
+    const isHand = (n) => /^(hand|f\d)/.test(n);
+    shorts = new Float32Array(nv); near = new Int32Array(nv).fill(-1);
+    keep.forEach((j, i) => {
+      const w = W[j], wh = Object.entries(w).reduce((t, [n, x]) => t + (isHand(n) ? x : 0), 0);
+      const x = pos[i * 3] + d[0], y = pos[i * 3 + 1] + d[1], z = pos[i * 3 + 2] + d[2];
+      let best = -1, bd = Infinity;
+      for (let r = 1; r <= 3 && best < 0; r++) for (let a = -r; a <= r; a++) for (let b = -r; b <= r; b++) for (let c = -r; c <= r; c++) {
+        for (const m of grid.get(key(x + a * cell, y + b * cell, z + c * cell)) || []) { const q = (hands.flat[m * 3] - x) ** 2 + (hands.flat[m * 3 + 1] - y) ** 2 + (hands.flat[m * 3 + 2] - z) ** 2; if (q < bd) { bd = q; best = m; } }
+      }
+      if (best < 0) return;
+      shorts[i] = hands.shorts[best]; near[i] = best; // the sculpt's own shorts, from its waistband and hems
+      if (!wh) return;
+      const mw = {}; let ms = 0;
+      for (let k = 0; k < 4; k++) { const n = BONES[hands.bi[best * 4 + k]], x8 = hands.bw[best * 4 + k] / 255; if (x8 && isHand(n)) { mw[n] = (mw[n] || 0) + x8; ms += x8; } }
+      if (!ms) return;
+      const nw = {};
+      for (const [n, x2] of Object.entries(w)) if (!isHand(n)) nw[n] = x2;
+      for (const [n, x2] of Object.entries(mw)) nw[n] = (nw[n] || 0) + (wh * x2) / ms;
+      W[j] = nw;
+    });
+    for (const [n, p] of Object.entries(hands.Jflat)) if (n.startsWith('finger') || n.startsWith('wrist.')) J[n] = [p[0] - d[0], p[1] - d[1], p[2] - d[2]];
+  }
+  J['neck01.h'] = jp('Neck');
+  const hd = jp('Head'), top = jp('HeadTop_End');
+  J.headC = [(hd[0] + top[0]) / 2, (hd[1] + top[1]) / 2, 0];
+  // App bones and weights (4 per vertex, bytes). The forearm splits into its two bones along its
+  // length (forearm2 carries the twist at the wrist).
+  const B = Object.fromEntries(BONES.map((b, i) => [b, i]));
+  const bi = new Uint8Array(nv * 4), bw = new Uint8Array(nv * 4);
+  const segT = (p, a, b) => { const ab = [b[0] - a[0], b[1] - a[1], b[2] - a[2]]; return Math.max(0, Math.min(1, ((p[0] - a[0]) * ab[0] + (p[1] - a[1]) * ab[1] + (p[2] - a[2]) * ab[2]) / (ab[0] ** 2 + ab[1] ** 2 + ab[2] ** 2))); };
+  const smooth = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+  keep.forEach((j, i) => {
+    const w = { ...W[j] }, p = [pos[i * 3], pos[i * 3 + 1], pos[i * 3 + 2]];
+    for (const s of ['R', 'L']) {
+      const f = w['forearm.' + s];
+      if (f) { const t2 = smooth(0.2, 0.9, segT(p, J[`lowerarm01.${s}.h`], J[`wrist.${s}.h`])); w['forearm1.' + s] = f * (1 - t2); w['forearm2.' + s] = f * t2; delete w['forearm.' + s]; }
+    }
+    const top4 = Object.entries(w).filter(([, x]) => x > 0).sort((a, b) => b[1] - a[1]).slice(0, 4);
+    const sum = top4.reduce((a, [, x]) => a + x, 0) || 1;
+    // Rounded, with what rounding leaves over given to the largest (a last weight of 255 - sum could
+    // go below 0 and wrap round to 255).
+    const r8 = top4.map(([, x]) => Math.round((x / sum) * 255));
+    r8[0] += 255 - r8.reduce((t, x) => t + x, 0);
+    top4.forEach(([n], k) => { bi[i * 4 + k] = B[n]; bw[i * 4 + k] = r8[k]; });
+  });
+  // Heel and toe: the back and front of each sole.
+  for (const s of ['R', 'L']) {
+    const k = s === 'R' ? 1 : -1, fb = B['foot.' + s];
+    let heel = null, toe = null;
+    for (let i = 0; i < nv; i++) {
+      if (bi[i * 4] !== fb || pos[i * 3 + 1] > 2.5 || pos[i * 3 + 2] * k < 0) continue;
+      const p = [pos[i * 3], pos[i * 3 + 1], pos[i * 3 + 2]];
+      if (!heel || p[0] < heel[0]) heel = p;
+      if (!toe || p[0] > toe[0]) toe = p;
+    }
+    J['heel.' + s] = heel; J['toe.' + s] = toe;
+  }
+  // Smooth normals over the welded surface.
+  const nrm = new Float32Array(nv * 3);
+  for (let t = 0; t < tris.length; t += 3) {
+    const [a, b, c] = [tris[t], tris[t + 1], tris[t + 2]];
+    const e1 = [pos[b * 3] - pos[a * 3], pos[b * 3 + 1] - pos[a * 3 + 1], pos[b * 3 + 2] - pos[a * 3 + 2]], e2 = [pos[c * 3] - pos[a * 3], pos[c * 3 + 1] - pos[a * 3 + 1], pos[c * 3 + 2] - pos[a * 3 + 2]];
+    const n = [e1[1] * e2[2] - e1[2] * e2[1], e1[2] * e2[0] - e1[0] * e2[2], e1[0] * e2[1] - e1[1] * e2[0]];
+    for (const q of [a, b, c]) for (let k = 0; k < 3; k++) nrm[q * 3 + k] += n[k];
+  }
+  for (let i = 0; i < nv; i++) {
+    // The sculpt's normals come from its full 1M-triangle surface (mannequin.mjs), smoother than these.
+    if (near && near[i] >= 0) for (let k = 0; k < 3; k++) nrm[i * 3 + k] = hands.nrm[near[i] * 3 + k];
+    const l = Math.hypot(nrm[i * 3], nrm[i * 3 + 1], nrm[i * 3 + 2]) || 1; for (let k = 0; k < 3; k++) nrm[i * 3 + k] /= l;
+  }
+  // Mixamo's T-pose palms face down (the sculpt hangs its arms, palms in): each palm's direction turned with its hand.
+  const palm = {};
+  for (const [s, M2] of [['R', 'Right'], ['L', 'Left']]) { const d = new T.Vector3(0, -1, 0).transformDirection(delta.get(bones[M2 + 'Hand'])); palm[s] = hands ? [0, 0, s === 'R' ? -1 : 1] : [d.z, d.y, -d.x]; }
+  return finishBody({ pos, tris, nrm, nv, J, bi, bw, palm, shorts }, sex);
+}
+
+// The rigged mesh to the app's body: limbs to the app's lengths (no slimming), the head smaller and
+// back over the neck. src is the rigged rest mesh (buildBot's, or tools/body/sculpt-src.bin).
+export function finishBody(src, sex) {
+  const { tris, nrm, nv, bi, bw, palm, shorts } = src, J = JSON.parse(JSON.stringify(src.J));
+  const B = Object.fromEntries(BONES.map((b, i) => [b, i]));
+  const rest = reshape(src.pos, nrm, nv, bi, bw, J, { upperarm: 1, forearm1: 1, forearm2: 1, thigh: 1, shin: 1 });
+  // The bots' heads are big and sit forward of the head the figures plan for (bars pass in front of
+  // the face in presses and over it in pull-ups): smaller, and back over the neck.
+  const HEAD = HEADS[sex], hb = B.head, piv = [J['neck01.h'][0] + 0.35 * (J.headC[0] - J['neck01.h'][0]), J['neck01.h'][1] + 0.35 * (J.headC[1] - J['neck01.h'][1]), 0];
+  for (let i = 0; i < nv; i++) {
+    let w = 0;
+    for (let k = 0; k < 4; k++) if (bi[i * 4 + k] === hb) w += bw[i * 4 + k] / 255;
+    if (!w) continue;
+    for (let a = 0; a < 3; a++) rest[i * 3 + a] += w * ((piv[a] + (rest[i * 3 + a] - piv[a]) * HEAD.scale - rest[i * 3 + a]) + (a === 0 ? -HEAD.back : 0));
+  }
+  J.headC = [piv[0] + (J.headC[0] - piv[0]) * HEAD.scale - HEAD.back, piv[1] + (J.headC[1] - piv[1]) * HEAD.scale, 0];
+  return { pos: rest, tris, nrm, nv, J, bi, bw, palm, shorts, src };
+}

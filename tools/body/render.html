@@ -1,0 +1,53 @@
+<!doctype html>
+<!-- Body render page: render.html?w=420&h=420&b=male#id:yaw:pitch:phase,...  One canvas per item.
+     grip=wrap:{json} tries a hand shape; nn uses normals from the posed mesh, not the sculpt's.
+     Items can also use a view name (Side, Front, Angle, Back). Sets document.title to "done" when drawn.
+     play loops each figure at its rep speed (drag to turn); b=both shows the male and female builds side by side (or b=male+sculpt, any list). -->
+<meta charset="utf-8">
+<style>body{margin:0;background:#1d1e21;color:#aaa;font:12px sans-serif;display:flex;flex-wrap:wrap}div{position:relative}span{position:absolute;left:6px;top:4px}canvas{display:block}</style>
+<body>
+<script type="module">
+import { getLift, hasLift } from '../../js/figure-lifts.js';
+import { getSide, hasSide } from '../../js/figure-side.js';
+import { getMove } from '../../js/figure-moves.js';
+const getAny = (id) => (hasLift(id) ? getLift(id) : hasSide(id) ? getSide(id) : getMove(id));
+import { GLFigure, loadBody } from '../../js/figure-gl.js';
+import { GRIPS } from '../../js/body-pose.js';
+import { BANK } from '../../js/bank.js';
+const q = new URLSearchParams(location.search), w = +q.get('w') || 420, h = +q.get('h') || w, sex = q.get('b') || 'male';
+const bodies = await Promise.all((sex === 'both' ? 'male+female' : sex).split(/[+ ]/).map((b) => loadBody(b))), body = bodies[0];
+// grip=name:JSON tries a hand shape, e.g. grip=wrap:{"curl":[[...]]}; curl=0 ignores the body's rest curl.
+if (q.get('grip')) { const [g, j] = q.get('grip').split(/:(.*)/s); Object.assign(GRIPS[g], JSON.parse(j)); }
+if (q.has('nn')) for (const b of bodies) b.nrm = null; // normals from the posed mesh instead of the sculpt's
+const players = [];
+for (const it0 of decodeURIComponent(location.hash.slice(1)).split(',')) for (const body of bodies) {
+  const it = it0;
+  let [id, yaw, pitch, ph] = it.split(':');
+  const L = getAny(id), v = L.views.find((x) => x[0] === yaw);
+  if (v) { ph = pitch; yaw = v[1]; pitch = v[2]; }
+  const d = document.createElement('div'), c = document.createElement('canvas');
+  c.style.width = w + 'px'; c.style.height = h + 'px';
+  d.append(c); const s = document.createElement('span'); s.textContent = it; d.append(s); document.body.append(d);
+  const b = BANK[id] || {};
+  const f = new GLFigure(c, body, L, { prime: q.has('m') ? q.get('m').split(/[+ ]/).filter(Boolean) : b.primary, second: q.has('m2') ? q.get('m2').split(/[+ ]/).filter(Boolean) : q.has('m') ? [] : b.secondary, keep: 1 });
+  const n = L.frames().length - 1;
+  f.noPlates = q.has('np');
+  if (q.get('zoom')) { f.zoom = +q.get('zoom'); const [a, k, j] = (q.get('at') || 's.1.hand').split('.'); f.focus = (J) => (a === 's' ? J.s[k][j] : J[a]); }
+  f.render(Math.round((+ph || 0) * n), +yaw, +pitch);
+  if (q.has('play')) {
+    // As the app plays them (js/figure-view.js show): there and back in one rep time, eased.
+    const p = { f, n, yaw: +yaw, pitch: +pitch, ms: L.ms || 2600, loop: L.loop };
+    players.push(p);
+    let drag = null;
+    c.onpointerdown = (e) => { drag = e.clientX; c.setPointerCapture(e.pointerId); };
+    c.onpointermove = (e) => { if (drag !== null) { p.yaw -= (e.clientX - drag) * 0.6; drag = e.clientX; } };
+    c.onpointerup = () => { drag = null; };
+  }
+}
+if (players.length) {
+  const t0 = performance.now();
+  const step = (now) => { for (const p of players) { const t = ((now - t0) / p.ms) % 1, ph = p.loop ? t : 0.5 - 0.5 * Math.cos(2 * Math.PI * t); p.f.render(Math.round(ph * p.n), p.yaw, p.pitch); }; requestAnimationFrame(step); };
+  requestAnimationFrame(step);
+}
+document.title = 'done';
+</script>

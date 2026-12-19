@@ -993,7 +993,7 @@ export const MOVE_FOR = {
   'lat-pulldown': ['pulldown', [['cable', { anchor: [14, 230, 0], bar: 45 }]]], 'wide-grip-pulldown': ['pulldown', [['cable', { anchor: [14, 230, 0], bar: 50 }]]],
   'close-grip-pulldown': ['pulldown', [['cable', { anchor: [14, 230, 0], bar: 45 }]]], 'underhand-pulldown': ['pulldown', [['cable', { anchor: [14, 230, 0], bar: 45 }]]],
   'machine-pulldown': ['pulldown', []], 'band-lat-pulldown': ['pulldown', []],
-  chinup: ['chinup', [['rod', { a: [0, 230, -70], b: [0, 230, 70] }]]], 'weighted-chinup': ['chinup', [['rod', { a: [0, 230, -70], b: [0, 230, 70] }]]],
+  chinup: ['chinup', [['rod', { a: [0, 230, -70], b: [0, 230, 70], sup: 1 }]]], 'weighted-chinup': ['chinup', [['rod', { a: [0, 230, -70], b: [0, 230, 70], sup: 1 }]]],
   'neutral-pullup': ['chinup', [['rod', { a: [0, 230, -70], b: [0, 230, 70] }]]],
   'cable-row': ['cable-row', [['cable', { anchor: [80, 30, 0], bar: 12 }]]], 'wide-cable-row': ['cable-row', [['cable', { anchor: [80, 30, 0], bar: 30 }]]],
   'band-row': ['cable-row', []], 'machine-row': ['cable-row', []], 'low-row-machine': ['cable-row', []],

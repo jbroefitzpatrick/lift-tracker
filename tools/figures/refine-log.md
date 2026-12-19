@@ -190,3 +190,34 @@ Next in the rotation: bb-row, with the full sweep.
 - Plates seen edge-on stay half opaque with a solid rim. Arm muscle reference turns with the arm (phi): muscvis dips 63 to a handful; the chin-up Front dip at the bottom is the biceps turning away (natural).
 - The tools moved from a temp folder to tools/figures/ so cloud passes can run them; passes now push to the figure-refine branch.
 Next in the rotation: bb-row, with the full sweep.
+
+## 2026-12-17 user-requested change: 3D body for every figure (v117)
+- Every figure is now drawn as a 3D body with WebGL: MakeHuman's CC0 base mesh (tools/body/), posed from the same solved joints by js/body-pose.js, drawn by js/figure-gl.js (three.js r187, parts bundled in js/vendor/three.js). The SVG manikin stays as the fallback without WebGL. The target look is the user's reference: smooth light grey body, dark shorts (and a sports top on the female build), worked muscles as flat orange patches (#f06a1d main, #f4b183 also worked).
+- Bones: pelvis follows the hip line and chest the shoulder line (twists), neck and head turn from the figure's head point, arms and legs stretch to the app's segment lengths, hands take a grip from the gear (bar or rod wrapped with the bar placed by search, dumbbell, flat on the floor, otherwise relaxed), fingers curled per grip.
+- Muscles and clothes are signed per-vertex fields in body.bin (tools/body/muscles.mjs), drawn with a sharp edge in the shader.
+- Thumbnails are 3D too: one shared renderer draws every figure, and strips are drawn into images.
+- tools/body/check.mjs: 474 figures, no throws or NaN; 14 just past the stretch limits (push-ups 1.35, the arm's 1.23 plus the flat hand; seated calf 0.71).
+- Known: hips balloon a little at the bottom of deep squats (linear blend skinning); upper arm stretches 1.23 everywhere; cable handles use a relaxed hand.
+- REFINE.md rewritten for the 3D body: the SVG body queue is retired, the new queue starts with grips.
+
+## 2026-12-18 user feedback: "terrifying", too gangly, should have no face, muscles track poorly
+- tools/body/sculpt.mjs (new, run by build.mjs): mannequin head (the inward skin of mouth, eye sockets and ears dropped, openings closed, head moved onto a skull-and-jaw surface, smooth head normals stored in body.bin as hnMale/hnFemale/hw and used by figure-gl.js), nipples and navel smoothed flat, light skin smoothing, upper arm lengthened to 31 cm (was 26: posing stretched it 1.23 and made the arms thin), limbs and trunk bulked round their bones. MakeHuman shape moved to muscle 1, weight 0.5 (female 0.85, 0.5).
+- Muscles: fields smoothed over the skin (clean edges), chest as one slab sternum to armpit, lats as a wing from the low spine to the armpit. Tried a skin gap between neighbouring muscles: jagged where fields overlap, reverted.
+- Skin drawn double-sided (hairline gaps in the head no longer show the background).
+- Still to do: the male chest still reads a little rounded from the front; shorts show in small patches between worked hip muscles; muscles that overlap (upper back, traps, lats) need cleaner borders between them.
+
+## 2026-12-18 user-requested change: mannequin body for the male build (v118)
+- The male build is now a free AI-generated sculpted mannequin the user supplied (base.usdz, 1M triangles, no rig), kept in tools/body/src (git-ignored, 68 MB). tools/body/mannequin.mjs reads it (mannequin-src.mjs), cuts it to 36k triangles (meshoptimizer, hands kept finer), takes smooth normals from the full mesh, rigs it automatically (parts from cross-sections, joints from section centroids, fingertips found on the full-detail hand), sets weights (hard labels, then smoothing, arm kept off the chest), lengthens and slims the limbs to the app's lengths, straightens the fingers flat and marks the shorts from the mesh's own waistband and hems.
+- One body file per build: assets/body-male.bin, assets/body-female.bin (format v2, tools/body/pack.mjs). The female build is still MakeHuman.
+- Skinning is now dual quaternion (body-pose.js): no more candy-wrapper arms or ballooning hips. The male bar grip is fitted to the mesh (body.grips in the file) and holds bars of radius 1.4 to 2 in both hands.
+- Muscles stay in the app's blue (the user rejected orange); fields use the sculpt's normals and more smoothing, so edges are curves.
+- check.mjs: 474 figures, 0 flagged, both builds. Tests: quick suite (known evt fails only), figv, v36, overflow.
+- Left: the neck is a little long (the mannequin's head sits about 29 cm above the shoulder line, the figure's 24); a small fold at the rear delt in some poses; hip thrust armpit. A female mannequin is wanted to match (the user is looking for one).
+
+## 2026-12-19 user-requested change: Mixamo bots for the app, the sculpt for the passes
+- The first mannequin build looked terrible to the user (big head, bodybuilder bulk, messy hands). The app now uses Mixamo's X Bot and Y Bot (tools/body/bot.mjs), rigged and weighted by hand: arms lowered out of the T-pose with the collarbone's outer weight moved to the arm, palm directions stored, wrap fitted per body (male curl 65, female 80, wrapMax 4 so rods sit in the palm), heads 14 to 16 percent smaller and 2 to 3.5 cm back (bars passed through the face).
+- js/body-pose.js: body.palm, body.wrapMax; rod grips measured from the bar's middle (one end gave a mixed grip on pull-ups); `sup` rods (chin-ups) give palms toward the lifter.
+- Weight bytes no longer overflow (a last weight of 255 minus the rest could wrap to 255 and throw a vertex far out).
+- The sculpt (assets/body-sculpt.bin): the user rigged tools/body/sculpt-obj.mjs's export in Mixamo (one finger chain), so the body takes Mixamo's weights and the hands mannequin.mjs's. Its rigged mesh is tools/body/sculpt-src.bin, so passes can rebuild it. Left: shoulders fold and tear with the arms up or back, bodybuilder detail and bulk.
+- REFINE.md rewritten: passes refine the sculpt (queue starts with the shoulders), the bots are not rebuilt in the cloud.
+- render.html: b=male+sculpt+female (any list), play (loops as the app plays them). check.mjs checks every built body: 474 figures, 0 flagged.
