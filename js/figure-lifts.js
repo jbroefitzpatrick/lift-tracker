@@ -112,8 +112,11 @@ function squat(o) {
       s[k].knee = kneeOverFoot(S.ank(k), g[k].hip, S.fd(k), k);
       s[k].hand = add(P.bar, o.held ? add(mul(P.u, 7), [0, 0, k * o.grip]) : [0, 0, k * o.grip]);
       s[k].elbow = o.rack
-        ? ikTo(g[k].sh, s[k].hand, B.upper, B.fore, P.fw, (e) => e[1] - g[k].sh[1]) // front rack: elbows up at shoulder height
+        ? ikTo(g[k].sh, s[k].hand, B.upper, B.fore * 0.78, P.fw, (e) => e[1] - g[k].sh[1] + 4.5) // front rack: elbows forward and up, just under shoulder height
         : ik(g[k].sh, s[k].hand, B.upper, B.fore, o.armPole(P, k));
+      // In the rack the wrist bends back and the fingers rest on the shoulders under the bar, so the grip
+      // lies past the bar along the forearm (the bar sits on the delts, not in the palm).
+      if (o.rack) s[k].hand = add(s[k].elbow, mul(norm(sub(s[k].hand, s[k].elbow)), B.fore));
     }
     const head = add(P.shC, mul(norm(add(P.u, [0, 0.7, 0])), B.neck));
     const prop = o.held ? { t: 'db', c: P.bar, axis: P.u, r: 8, mass: o.held } : { t: 'bar', c: P.bar, mass: 0.6 };
@@ -124,7 +127,8 @@ function squat(o) {
   return lift({
     ...o, views: sideViews, phases: ['Down', 'Up'], S,
     pose: (p) => body(place(p, Y0 + (Y1 - Y0) * p)),
-    guides: (frames) => plumbGuides(S, frames, (J) => J.props[0].c),
+    // The bar's path (a Smith machine puts its rails before the bar in props).
+    guides: (frames) => plumbGuides(S, frames, (J) => (J.props.find((p) => p.t === 'bar' || p.t === 'db') || J.props[0]).c),
     checks(frames) {
       const bot = frames[N], L = bot.s[1];
       let drift = 0;
@@ -154,15 +158,16 @@ const backSquat = () => squat({
   armPole: (P, k) => norm(add(mul(P.fw, -1), [0, -1.2, k * 0.15])),
 });
 // Goblet squat: a dumbbell (about a quarter of bodyweight) held upright against the chest lets the
-// torso stay more upright than in a back squat.
+// torso stay more upright than in a back squat. The hands cup the top bell at the upper chest and the
+// elbows point down along the ribs, so at the bottom they sit inside the knees.
 const gobletSquat = () => squat({
   id: 'goblet-squat', name: 'Goblet squat', sub: 'Dumbbell at the chest, elbows inside the knees', work: ['thigh', 'pelvis'],
-  up: -24, fwd: 21, lean: [2, 26], grip: 5, held: 0.25,
-  armPole: (P, k) => norm(add(P.u, [0, -2.2, -k * 0.5])).map((v, i) => (i === 1 ? -Math.abs(v) : v)),
+  up: -14, fwd: 21, lean: [2, 26], grip: 5, held: 0.25,
+  armPole: (P, k) => norm(add(mul(P.fw, 0.55), add(mul(P.u, -1), [0, 0, -k * 0.3]))),
 });
 const frontSquat = () => squat({
   id: 'front-squat', name: 'Front squat', sub: 'Bar on the front of the shoulders, to parallel', work: ['thigh', 'pelvis'],
-  up: 4, fwd: 9, lean: [3, 22], grip: 23, rack: true,
+  up: 4, fwd: 9, lean: [3, 22], grip: 25, rack: true,
   armPole: (P, k) => norm(add(P.fw, [0, 0.35, k * 0.3])),
 });
 
@@ -550,7 +555,9 @@ const hipThrust = () => {
     for (let i = 0; i < 40 && gap(at(h)) < 0.4; i++) h += 0.5;
     const bar = at(h);
     for (const k of [1, -1]) { const hand = add(bar, [0, 0, k * 30]); s[k].hand = hand; s[k].elbow = ik(g[k].sh, hand, B.upper, B.fore, [-0.5, 1, k * 0.6]); }
-    const head = add(shC, mul([-Math.cos((ph + 37) * RAD), Math.sin((ph + 37) * RAD), 0], B.neck));
+    // Chin tucked, eyes forward: the head pivots on the bench as the hips rise, so the neck bends more
+    // at lockout instead of the head tipping back off the bench.
+    const nf = ph + 37 + 23 * p, head = add(shC, mul([-Math.cos(nf * RAD), Math.sin(nf * RAD), 0], B.neck));
     return { hipC, shC, head, s, bar, props: [{ t: 'box', c: [-12.5, 20, 0], ax: [[1, 0, 0], [0, 1, 0], [0, 0, 1]], h: [20.5, 20, 55] }, { t: 'bar', c: bar, mass: 0.8 }] };
   }
   return lift({
