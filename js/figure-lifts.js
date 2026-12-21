@@ -124,7 +124,8 @@ function squat(o) {
   return lift({
     ...o, views: sideViews, phases: ['Down', 'Up'], S,
     pose: (p) => body(place(p, Y0 + (Y1 - Y0) * p)),
-    guides: (frames) => plumbGuides(S, frames, (J) => J.props[0].c),
+    // The bar's path (a Smith machine puts its rails before the bar in props).
+    guides: (frames) => plumbGuides(S, frames, (J) => (J.props.find((p) => p.t === 'bar' || p.t === 'db') || J.props[0]).c),
     checks(frames) {
       const bot = frames[N], L = bot.s[1];
       let drift = 0;
