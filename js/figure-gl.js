@@ -3,7 +3,7 @@
 // posed body from body-pose.js, worked muscles painted on the skin, and simple gear. Loaded only when
 // a figure opens; figure-view.js falls back to the SVG figure without WebGL.
 import * as THREE from './vendor/three.js';
-import { parseBody, poseBody, muscleValues, clothValues, headNormals } from './body-pose.js';
+import { parseBody, poseBody, muscleValues, clothValues, shortsValues, headNormals } from './body-pose.js';
 import { add, sub, mul, norm, len, cross, dot } from './figure.js';
 
 // Plate look: a light matte body, worked muscles in one strong colour.
@@ -26,10 +26,10 @@ function skinMaterial() {
     sh.uniforms.workC = { value: new THREE.Color(GL_COLORS.work) };
     sh.uniforms.secondC = { value: new THREE.Color(GL_COLORS.second) };
     sh.uniforms.clothC = { value: new THREE.Color(GL_COLORS.cloth) };
-    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float mA;\nattribute float mB;\nattribute float mC;\nvarying float vA;\nvarying float vB;\nvarying float vC;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvA = mA; vB = mB; vC = mC;');
-    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec3 workC;\nuniform vec3 secondC;\nuniform vec3 clothC;\nvarying float vA;\nvarying float vB;\nvarying float vC;\nfloat edge(float v){ float w = max(fwidth(v), 1e-4); return smoothstep(-w, w, v); }')
-      .replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb = mix(diffuseColor.rgb, clothC, edge(vC));\ndiffuseColor.rgb = mix(diffuseColor.rgb, secondC, edge(vB));\ndiffuseColor.rgb = mix(diffuseColor.rgb, workC, edge(vA));');
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float mA;\nattribute float mB;\nattribute float mC;\nattribute float mS;\nvarying float vA;\nvarying float vB;\nvarying float vC;\nvarying float vS;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvA = mA; vB = mB; vC = mC; vS = mS;');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec3 workC;\nuniform vec3 secondC;\nuniform vec3 clothC;\nvarying float vA;\nvarying float vB;\nvarying float vC;\nvarying float vS;\nfloat edge(float v){ float w = max(fwidth(v), 1e-4); return smoothstep(-w, w, v); }')
+      .replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb = mix(diffuseColor.rgb, clothC, edge(vC));\ndiffuseColor.rgb = mix(diffuseColor.rgb, secondC, edge(vB));\ndiffuseColor.rgb = mix(diffuseColor.rgb, workC, edge(vA));\ndiffuseColor.rgb = mix(diffuseColor.rgb, mix(clothC, diffuseColor.rgb, 0.6), edge(vS));');
   };
   return m;
 }
@@ -127,7 +127,10 @@ export class GLFigure {
     this.geo.setAttribute('mA', new THREE.BufferAttribute(a, 1));
     this.geo.setAttribute('mB', new THREE.BufferAttribute(b, 1));
   }
-  setCloth() { this.geo.setAttribute('mC', new THREE.BufferAttribute(clothValues(this.body), 1)); }
+  setCloth() {
+    this.geo.setAttribute('mC', new THREE.BufferAttribute(clothValues(this.body), 1));
+    this.geo.setAttribute('mS', new THREE.BufferAttribute(shortsValues(this.body), 1));
+  }
   // Positions and normals for frame i, kept once made.
   frame(i) {
     let f = this.cache.get(i);

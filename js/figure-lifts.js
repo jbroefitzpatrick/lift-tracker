@@ -188,15 +188,20 @@ const hackSquat = () => {
       const a = ank(k), d = fd(k);
       s[k] = { ankle: a, heel: add(a, add(mul(d, -B.footBack), mul([-d[1], d[0], 0], -3))), toe: add(a, add(mul(d, B.footFwd), mul([-d[1], d[0], 0], -3.4))), hip: g[k].hip, sh: g[k].sh };
       s[k].knee = kneeOverFoot(a, g[k].hip, d, k);
-      s[k].hand = add(add(g[k].sh, mul(fw, 14)), add(mul(u, -6), [0, 0, k * 6]));
+      s[k].hand = add(add(g[k].sh, mul(fw, 19)), add(mul(u, -6), [0, 0, k * 6]));
       s[k].elbow = ik(g[k].sh, s[k].hand, B.upper, B.fore, add(mul(u, -1), [0, 0, k * 0.6]));
     }
     const head = add(shC, mul(norm(add(u, mul(fw, 0.25))), B.neck));
     const back = sub(mix(hipC, shC, 0.55), mul(fw, B.r.trunk + 3.5)), padAx = [u, fw, [0, 0, 1]];
     const n = [-fw[0], -fw[1], 0], plat = mix(ank(1), ank(-1), 0.5), pn = [-Math.sin(TILT * RAD), Math.cos(TILT * RAD), 0];
+    // Handles: a short grip along the sled through each hand, on an arm from its shoulder pad, so the
+    // hands hold something (the top end first: the index finger points up the grip).
+    const pad = (k) => add(add(shC, mul(u, B.r.shoulders + 4)), [0, 0, k * 14]);
     const props = [
+      ...[1, -1].map((k) => ({ t: 'rod', a: add(s[k].hand, mul(u, 7)), b: add(s[k].hand, mul(u, -5)), r: 1.6, col: '#55585e', bias: 0 })),
+      ...[1, -1].map((k) => ({ t: 'rod', a: pad(k), b: add(s[k].hand, mul(u, 7)), r: 1.2, col: '#55585e', bias: 0 })),
       { t: 'box', c: back, ax: padAx, h: [40, 3, 15], col: '#3d3f44', bias: -400 },
-      ...[1, -1].map((k) => ({ t: 'box', c: add(add(shC, mul(u, B.r.shoulders + 4)), [0, 0, k * 14]), ax: padAx, h: [4, 7, 6], col: '#3d3f44', bias: 0 })),
+      ...[1, -1].map((k) => ({ t: 'box', c: pad(k), ax: padAx, h: [4, 7, 6], col: '#3d3f44', bias: 0 })),
       ...[1, -1].map((k) => ({ t: 'rod', a: add(add(R0, mul(n, 22)), add(mul(u, 90), [0, 0, k * 26])), b: add(add(R0, mul(n, 22)), add(mul(down, 95), [0, 0, k * 26])), r: 2.2, col: '#55585e', bias: -200 })),
       { t: 'box', c: add(plat, mul(pn, -(B.ankleH + 1.5))), ax: [[Math.cos(TILT * RAD), Math.sin(TILT * RAD), 0], pn, [0, 0, 1]], h: [22, 1.5, 30], col: '#4a4c52', bias: -300 },
     ];

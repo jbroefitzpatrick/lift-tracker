@@ -246,5 +246,46 @@ export function finishBody(src, sex) {
     for (let a = 0; a < 3; a++) rest[i * 3 + a] += w * ((piv[a] + (rest[i * 3 + a] - piv[a]) * HEAD.scale - rest[i * 3 + a]) + (a === 0 ? -HEAD.back : 0));
   }
   J.headC = [piv[0] + (J.headC[0] - piv[0]) * HEAD.scale - HEAD.back, piv[1] + (J.headC[1] - piv[1]) * HEAD.scale, 0];
-  return { pos: rest, tris, nrm, nv, J, bi, bw, palm, shorts, src };
+  return { pos: rest, tris, nrm, nv, J, bi, bw, palm, shorts: shorts && trimShorts(src.pos, nrm, nv, tris, shorts), src };
+}
+
+// The sculpt's shorts field (taken from mannequin.mjs's planes on the full sculpt) ran 1 to 6 cm above
+// the sculpted waistband, so a strip of skin above the band was drawn black, with a ragged edge. The
+// band's top is a ledge (skin facing up) that sits lower at the front than the back: find it in 10
+// degree steps round the waist, cut the field there, then smooth it over the skin so the waist edge
+// and the hems are clean curves.
+function trimShorts(pos, nrm, nv, tris, shorts) {
+  const f = Float32Array.from(shorts), ang = (i) => (Math.atan2(Math.abs(pos[i * 3 + 2]), pos[i * 3]) * 180) / Math.PI;
+  const ledge = new Array(19).fill(-Infinity);
+  for (let i = 0; i < nv; i++) {
+    const y = pos[i * 3 + 1];
+    if (nrm[i * 3 + 1] > 0.6 && y > 99 && y < 106.5 && Math.abs(pos[i * 3 + 2]) < 22 && shorts[i] > 0) { const b = Math.round(ang(i) / 10); ledge[b] = Math.max(ledge[b], y); }
+  }
+  // The band rises from the front to the back: a ledge lower than the step before is the hip's, not the band's.
+  for (let b = 1, last = -Infinity; b < 19; b++) if (ledge[b] > -Infinity) { if (ledge[b] < last - 0.5) ledge[b] = -Infinity; else last = ledge[b]; }
+  // Steps with no ledge (the band is level with the belly there) take the nearest steps that have one.
+  const have = ledge.map((y, b) => (y > -Infinity ? b : -1)).filter((b) => b >= 0);
+  const top = ledge.map((y, b) => {
+    if (y > -Infinity) return y;
+    const lo = have.filter((h) => h < b).pop(), hi = have.find((h) => h > b);
+    if (lo === undefined) return ledge[hi]; if (hi === undefined) return ledge[lo];
+    return ledge[lo] + ((ledge[hi] - ledge[lo]) * (b - lo)) / (hi - lo);
+  });
+  if (process.env.DBG) console.log(ledge.map((y) => y.toFixed(1)).join(" "));
+  const sm = top.map((_, b) => { let s = 0, w = 0; for (let d = -1; d <= 1; d++) { const k = Math.abs(b + d) > 18 ? 36 - Math.abs(b + d) : Math.abs(b + d); s += top[k] * (d ? 1 : 2); w += d ? 1 : 2; } return s / w; });
+  for (let i = 0; i < nv; i++) {
+    const y = pos[i * 3 + 1];
+    if (y < 95 || y > 115) continue;
+    const a = ang(i) / 10, b0 = Math.floor(a), t = a - b0, cut = sm[b0] + (sm[Math.min(18, b0 + 1)] - sm[b0]) * t + 0.2;
+    f[i] = Math.min(f[i], Math.max(-1, Math.min(1, (cut - y) / 0.6)));
+  }
+  const nb = Array.from({ length: nv }, () => new Set());
+  for (let i = 0; i < tris.length; i += 3) for (let j = 0; j < 3; j++) { nb[tris[i + j]].add(tris[i + ((j + 1) % 3)]); nb[tris[i + ((j + 1) % 3)]].add(tris[i + j]); }
+  let g = f;
+  for (let it = 0; it < 4; it++) {
+    const h = new Float32Array(nv);
+    for (let i = 0; i < nv; i++) { let s = 0; for (const j of nb[i]) s += g[j]; h[i] = 0.5 * g[i] + 0.5 * (nb[i].size ? s / nb[i].size : g[i]); }
+    g = h;
+  }
+  return g;
 }

@@ -189,7 +189,8 @@ async function bot(which) {
   const sex = which === 'sculpt' ? 'male' : which;
   const m = await rigged(which);
   const pos = Array.from({ length: m.nv }, (_, i) => [m.pos[i * 3], m.pos[i * 3 + 1], m.pos[i * 3 + 2]]);
-  const fields = muscleFields({ pos, joints: m.J, bi: m.bi, bw: m.bw, BONES, tris: m.tris, nrm: m.nrm, smooth: 6 });
+  // The sculpt's mesh is denser than the bots': more passes for the same clean edge.
+  const fields = muscleFields({ pos, joints: m.J, bi: m.bi, bw: m.bw, BONES, tris: m.tris, nrm: m.nrm, smooth: which === 'sculpt' ? 12 : 6 });
   const nm = MUSCLE_NAMES.length, ti = MUSCLE_NAMES.indexOf('top'), si = MUSCLE_NAMES.indexOf('shorts');
   if (sex === 'male') for (let i = 0; i < m.nv; i++) fields[i * nm + ti] = -127;
   if (m.shorts) for (let i = 0; i < m.nv; i++) fields[i * nm + si] = Math.round(m.shorts[i] * 127);

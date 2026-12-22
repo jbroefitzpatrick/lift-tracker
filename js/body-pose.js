@@ -343,12 +343,28 @@ export function poseBody(body, J, opts = {}) {
 export function muscleValues(body, prime = [], second = []) {
   const n = body.nV, nm = body.muscles.length, a = new Float32Array(n).fill(-1), b = new Float32Array(n).fill(-1);
   const ix = (list) => list.map((m) => body.muscles.indexOf(m)).filter((i) => i >= 0);
-  const P = ix(prime), S = ix(second).filter((i) => !P.includes(i));
+  const P = ix(prime), S = ix(second).filter((i) => !P.includes(i)), under = underShorts(body), sI = body.muscles.indexOf('shorts');
+  // The shorts cover the skin under them: a muscle that lies outside them (abs, lats, quads)
+  // stops at their edge. One that lies under them (glutes, hip muscles) stays, drawn on the cloth (figure-gl.js).
+  const val = (v, m) => { const f = body.mfield[v * nm + m] / 127; return under.has(m) || sI < 0 ? f : Math.min(f, -body.mfield[v * nm + sI] / 127); };
   for (let v = 0; v < n; v++) {
-    for (const m of P) a[v] = Math.max(a[v], body.mfield[v * nm + m] / 127);
-    for (const m of S) b[v] = Math.max(b[v], body.mfield[v * nm + m] / 127);
+    for (const m of P) a[v] = Math.max(a[v], val(v, m));
+    for (const m of S) b[v] = Math.max(b[v], val(v, m));
   }
   return [a, b];
+}
+
+// The muscles that sit under the shorts: drawn on the cloth rather than cut off by it.
+const UNDER_SHORTS = ['glutes', 'abductors', 'hip-flexors', 'adductors'];
+function underShorts(body) {
+  return (body.under ||= new Set(UNDER_SHORTS.map((m) => body.muscles.indexOf(m)).filter((i) => i >= 0)));
+}
+
+// The shorts alone (positive on them): the shader lays them over any muscle under them.
+export function shortsValues(body) {
+  const nm = body.muscles.length, sI = body.muscles.indexOf('shorts'), a = new Float32Array(body.nV).fill(-1);
+  if (sI >= 0) for (let v = 0; v < body.nV; v++) a[v] = body.mfield[v * nm + sI] / 127;
+  return a;
 }
 
 // Clothes: shorts, and a sports top on the female build.
