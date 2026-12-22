@@ -5,8 +5,7 @@ import { icon } from './icons.js';
 import { fmtDur } from './event-plan.js';
 import { DAY_KEYS, RECOVERY_GROUPS, resolveDay, weekOverride, groupOf } from './engine.js';
 import { todayStr, mondayOf, addDays, weekOrder } from './store.js';
-import { estimateMinutes } from './builder.js';
-import { weekShapes, composeWeek, adjustDay, splitDay, liftTemplates, doneTemplates, missedTemplates, todayKey, dayIndex, shiftWeek, moveDay, skipDay, planSpread, previewSpread } from './week.js';
+import { weekShapes, composeWeek, adjustDay, splitDay, liftTemplates, doneTemplates, missedTemplates, todayKey, dayIndex, shiftWeek, moveDay, skipDay, planSpread, previewSpread, paceMinutes, realMinutes, setupMinutes, usualMinutes } from './week.js';
 import { applyMakeUp, logOff, makeUpChoices, missedLastWeek } from './makeup.js';
 import { dueChecks, record, notReady, learnSlowRecovery, RATINGS, groupSets } from './recovery.js';
 import { TEMPLATES, buildFinisher, condHistory, condTarget, fmtTarget } from './conditioning.js';
@@ -22,7 +21,8 @@ export function createTrain(ctx) {
   const { $, esc } = ctx;
   // The finisher varies by date unless shuffled; alt steps a single move to its next option.
   const st = { avail: null, fin: { minutes: 10, mode: 'burn', format: 'rounds', shuffle: Math.floor(Date.now() / 864e5) % 5, alt: [] }, adjust: null, run: null };
-  const defMin = () => +ctx.db.profile?.sessionMin || 60;
+  // The choice closest to how long their workouts really take.
+  const defMin = () => { const u = usualMinutes(ctx.db); return MIN_CHOICES.reduce((a, m) => (Math.abs(m - u) < Math.abs(a - u) ? m : a)); };
 
   // ---------- Week planner ----------
 
@@ -30,7 +30,9 @@ export function createTrain(ctx) {
     const db = ctx.db;
     const from = dayIndex(todayKey());
     const days = weekOrder().filter((d) => dayIndex(d) >= from);
-    const prev = db.week?.start === mondayOf(todayStr()) ? db.week.avail || {} : {};
+    const same = db.week?.start === mondayOf(todayStr()) ? db.week.avail || {} : {};
+    // Times picked before weeks were timed at the lifter's pace meant the estimate, so they start over.
+    const prev = db.week?.paced ? same : Object.fromEntries(Object.entries(same).map(([d, a]) => [d, { ...a, minutes: defMin() }]));
     const done = doneTemplates(db);
     const out = {};
     if (n != null) {
@@ -56,14 +58,15 @@ export function createTrain(ctx) {
       ${gyms ? `<select data-wk="${d}:gymId" aria-label="${FULL[d]} gym" ${a.on ? '' : 'disabled'}><option value="">Usual gym</option>${db.gyms.map((g) => `<option value="${g.id}" ${a.gymId === g.id ? 'selected' : ''}>${esc(g.name)}</option>`).join('')}</select>` : ''}
     </div>`).join('');
     const shapes = weekShapes(db, st.avail);
+    const setup = setupMinutes(db);
     if (!shapes.some((o) => o.key === st.shape)) st.shape = shapes[0]?.key || null;
     const { week, summary } = composeWeek(db, st.avail, undefined, { shape: st.shape });
-    const shapeCards = shapes.length > 1 ? `<h3 class="sheet-h">How to split it</h3><div class="list-group wk-shapes" role="radiogroup" aria-label="How to split the week">${shapes.map((o) => `<button class="list-row ${o.key === st.shape ? 'picked' : ''}" data-a="wk-shape" data-v="${o.key}" role="radio" aria-checked="${o.key === st.shape}"><span class="grow"><b>${esc(o.name)}${o.recommended ? ' <small class="wk-rec">Recommended</small>' : ''}</b><span class="pick-sub">${esc(o.why)}</span><span class="pick-sub">${o.keptSets} of ${o.totalSets} sets · ${Math.min(...o.minutes)}–${Math.max(...o.minutes)} min${o.overlap ? ' · same muscles on back-to-back days' : ''}</span></span>${o.key === st.shape ? icon('check', 'chev') : ''}</button>`).join('')}</div>` : '';
+    const shapeCards = shapes.length > 1 ? `<h3 class="sheet-h">How to split it</h3><div class="list-group wk-shapes" role="radiogroup" aria-label="How to split the week">${shapes.map((o) => `<button class="list-row ${o.key === st.shape ? 'picked' : ''}" data-a="wk-shape" data-v="${o.key}" role="radio" aria-checked="${o.key === st.shape}"><span class="grow"><b>${esc(o.name)}${o.recommended ? ' <small class="wk-rec">Recommended</small>' : ''}</b><span class="pick-sub">${esc(o.why)}</span><span class="pick-sub">${o.keptSets} of ${o.totalSets} sets · ${realMinutes(Math.min(...o.minutes), setup)}–${realMinutes(Math.max(...o.minutes), setup)} min${o.overlap ? ' · same muscles on back-to-back days' : ''}</span></span>${o.key === st.shape ? icon('check', 'chev') : ''}</button>`).join('')}</div>` : '';
     const preview = weekOrder().filter((d) => st.avail[d]).map((d) => {
       const v = week.days[d];
       if (!v?.items?.length) return `<div class="wk-day muted"><b>${SHORT[d]}</b><span>${st.avail[d].on ? 'Free: cardio or recovery' : 'Rest'}</span></div>`;
       const lifts = v.items.filter((i) => db.exercises[i.exerciseId]?.category !== 'conditioning');
-      return `<details class="wk-day-more"><summary class="wk-day"><b>${SHORT[d]}</b><span class="grow"><b>${esc(v.name)}</b> · ${lifts.length} exercises · ~${estimateMinutes(lifts)} min</span>${icon('right', 'chev')}</summary><div class="wk-lifts">${lifts.map((i) => `<div><span>${esc(db.exercises[i.exerciseId].name)}</span><b>${i.sets} × ${i.repMin === i.repMax ? i.repMin : `${i.repMin}–${i.repMax}`}</b></div>`).join('')}</div></details>`;
+      return `<details class="wk-day-more"><summary class="wk-day"><b>${SHORT[d]}</b><span class="grow"><b>${esc(v.name)}</b> · ${lifts.length} exercises · ~${paceMinutes(db, lifts)} min</span>${icon('right', 'chev')}</summary><div class="wk-lifts">${lifts.map((i) => `<div><span>${esc(db.exercises[i.exerciseId].name)}</span><b>${i.sets} × ${i.repMin === i.repMax ? i.repMin : `${i.repMin}–${i.repMax}`}</b></div>`).join('')}</div></details>`;
     }).join('');
     return `<div class="avail-list">${rows}</div>
       ${shapeCards}
@@ -118,7 +121,7 @@ export function createTrain(ctx) {
     const row = (how, title, sub, to = '') => `<button class="list-row" data-a="makeup" data-v="${how}"${to ? ` data-to="${to}"` : ''}><span class="grow"><b>${title}</b>${how === c.best ? '<span class="tag pick">Suggested</span>' : ''}<span class="pick-sub">${sub}</span></span>${icon('right', 'chev')}</button>`;
     const moved = c.shift?.moves.map((m) => `${esc(m.name)} ${SHORT[m.to]}`).join(', ');
     ctx.openSheet(`<h2>Missed ${FULL[t.day]}'s ${name}</h2>
-      <p class="muted small">From last week. ${c.trained ? 'You trained most of these muscles in the last two days, so skipping it is fine.' : `It takes about ${estimateMinutes(t.items)} min. It doesn't replace this week's ${name}.`}</p>
+      <p class="muted small">From last week. ${c.trained ? 'You trained most of these muscles in the last two days, so skipping it is fine.' : `It takes about ${paceMinutes(db, t.items)} min. It doesn't replace this week's ${name}.`}</p>
       <div class="list-group menu">
         ${c.canToday && !c.todayLift ? row('today', 'Do it today', 'The rest of the week stays as planned') : ''}
         ${c.shift ? row('shift', 'Do it today and move the week back a day', `Then ${moved || 'nothing else moves'}${c.shift.dropped ? `. ${esc(c.shift.dropped)} drops off this week` : ''}`) : ''}
@@ -185,7 +188,7 @@ export function createTrain(ctx) {
     const o = weekOverride(db, day);
     st.adjust = { day, minutes: o?.minutes || null, gymId: o?.gymId || '' };
     const lifts = resolveDay(db, day).filter((i) => i.ex.category !== 'conditioning');
-    const est = estimateMinutes(lifts);
+    const est = paceMinutes(db, lifts);
     ctx.openSheet(`<h2>Adjust ${day === todayKey() ? 'today' : FULL[day]}</h2>
       <p class="muted small">Planned: about ${est} min. Pick the time you have. Supersets and accessories adjust to fit, and focus lifts stay.</p>
       <div class="field"><span>Time available</span><div class="chips">${MIN_CHOICES.map((m) => `<button class="chip ${st.adjust.minutes === m ? 'on' : ''}" data-a="adj-min" data-v="${m}">${m} min</button>`).join('')}</div></div>

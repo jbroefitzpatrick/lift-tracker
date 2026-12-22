@@ -3,8 +3,10 @@
 //
 // 1. Pool every exercise from the sessions still to do, merging repeats.
 // 2. Sort each by movement (push, pull, legs, core) and place it in a day of the chosen split.
-// 3. Trim to the time available, taking from whichever muscle is best covered, so accessories
-//    and focus lifts both stay balanced. Focus lifts go last, and no muscle loses its only lift.
+// 3. One lift per movement a day (focus lifts aside), so days don't stack similar lifts.
+// 4. Trim to the time available: a second big lift for the same muscle gives up sets first, then
+//    whichever muscle is best covered. Focus lifts go last, and no muscle loses its only lift.
+// 5. Time left goes to the muscles furthest behind.
 //
 // Why: with weekly volume matched, how often a muscle trains makes little difference to growth or
 // strength (schoenfeld2019freq, grgic2018freq), so a split can change for a week if the sets are
@@ -16,6 +18,8 @@ import { groupNum } from './engine.js';
 import { estimateMinutes } from './builder.js';
 
 const SESSION_CAP = 11; // hard sets per muscle in one session, counting helpers as half
+const SOLID = 10; // weekly sets most guidance treats as a solid dose
+const SETS_MAX = 4; // sets for one exercise in a day
 const MAINTAIN = 6; // sets per muscle per week that hold size and strength
 const MAIN_MUSCLES = ['chest', 'lats', 'upper-back', 'side-delts', 'rear-delts', 'biceps', 'triceps', 'quads', 'hamstrings', 'glutes', 'calves'];
 const BUCKET = {
@@ -58,7 +62,16 @@ function shapesFor(n, names) {
   return [];
 }
 
-// Every exercise once. A lift that appears on two days keeps its combined sets, up to a sensible limit.
+// An exercise's own rest, for when it isn't the first half of a superset any more.
+// An accessory's stored rest can be its old partner's longer one, so it's held to 90 seconds.
+export const ownRest = (ex, it) => {
+  if (ex?.category === 'conditioning') return it.restSec || 0;
+  const own = it.soloRest || it.restSec;
+  return ex?.category === 'compound' ? own || 120 : Math.min(90, own || 75);
+};
+
+// Every exercise once. A big lift on two days keeps one day's sets (the larger), so one session
+// doesn't absorb both; an accessory combines them, up to the usual limit.
 function poolOf(db, sessions, skip) {
   const out = new Map();
   for (const s of sessions) {
@@ -68,7 +81,7 @@ function poolOf(db, sessions, skip) {
       const ex = db.exercises[raw.exerciseId];
       if (!ex || skip.has(raw.exerciseId)) continue;
       const have = out.get(raw.exerciseId);
-      if (have) { have.sets = Math.min(ex.category === 'compound' ? 5 : 4, have.sets + raw.sets); have._orig += raw.sets; have._from.add(s.day); continue; }
+      if (have) { have.sets = ex.category === 'compound' ? Math.max(have.sets, raw.sets) : Math.max(have.sets, Math.min(SETS_MAX, have.sets + raw.sets)); have._orig += raw.sets; have._from.add(s.day); continue; }
       const { ex: _x, ...it } = raw;
       out.set(raw.exerciseId, { ...it, _orig: raw.sets, _from: new Set([s.day]), _link: sizes[groupNum(raw.group)] > 1 ? `${s.day}:${groupNum(raw.group)}` : null });
     }
@@ -97,7 +110,12 @@ function arrange(db, slot, focus) {
   let n = 0; const seen = {};
   for (const it of order) {
     const linked = it._link && counts[it._link] > 1;
-    if (!linked) { n++; it.group = String(n); continue; }
+    if (!linked) { n++; it.group = String(n); it.restSec = it._rest; continue; }
+    // Linked exercises rest after the round: only the last one carries the rest.
+    const mates = order.filter((x) => x._link === it._link);
+    const last = mates[mates.length - 1] === it;
+    it.restSec = last ? Math.max(...mates.map((x) => x._round || 0)) || it._rest : 0;
+    if (!last) it.soloRest = it._rest;
     if (!(it._link in seen)) { n++; seen[it._link] = { n, i: 0 }; }
     it.group = `${seen[it._link].n}${'abcdef'[seen[it._link].i++]}`;
   }
@@ -107,7 +125,7 @@ function arrange(db, slot, focus) {
 function build(db, pool, days, avail, focus, key, fallback) {
   const def = SHAPES[key];
   const slots = def.slots.map((s, i) => ({ ...s, day: days[i], budget: +avail[days[i]]?.minutes || fallback, items: [] }));
-  const items = pool.map((it) => ({ ...it, _from: new Set(it._from) }));
+  const items = pool.map((it) => ({ ...it, _from: new Set(it._from), _round: it.restSec, _rest: ownRest(db.exercises[it.exerciseId], it) }));
   const original = musclesOf(db, items.map((it) => ({ ...it, sets: it._orig })));
   const est = (s) => { arrange(db, s, focus); return estimateMinutes(s.items); };
   // Biggest and most important first, each to the lightest day that takes it and doesn't already
@@ -143,13 +161,30 @@ function build(db, pool, days, avail, focus, key, fallback) {
       s.items.splice(s.items.indexOf(it), 1);
     }
   }
+  // One lift per movement a day: a second squat or pulldown gives its time to everything else.
+  // Focus lifts always stay. One set aside comes back at the end if there's time for it after all.
+  const parked = [];
+  for (const s of slots) {
+    const have = new Set();
+    for (const it of [...s.items].sort((a, b) => rankIn(db, a, focus) - rankIn(db, b, focus))) {
+      const ex = db.exercises[it.exerciseId];
+      if (ex?.category !== 'compound' || !ex.pattern) continue;
+      if (have.has(ex.pattern) && rankIn(db, it, focus) === 1) { s.items.splice(s.items.indexOf(it), 1); parked.push({ s, it }); }
+      have.add(ex.pattern);
+    }
+  }
   const all = () => slots.flatMap((s) => s.items);
-  const covered = (it) => { const now = musclesOf(db, all()); return Math.max(...(db.exercises[it.exerciseId]?.primary || ['']).map((p) => (now[p] || 0) / (original[p] || 1))); };
+  // How close a muscle is to its usual week, or to a solid dose if the usual week is more.
+  const share = (now, p) => (now[p] || 0) / Math.min(original[p] || 1, SOLID);
+  const covered = (it) => { const now = musclesOf(db, all()); return Math.max(...(db.exercises[it.exerciseId]?.primary || ['']).map((p) => share(now, p))); };
+  // Another big lift that day already leads for the same muscle (incline after bench).
+  const second = (s, x) => rankIn(db, x, focus) === 1 && s.items.some((y) => y !== x && db.exercises[y.exerciseId]?.category === 'compound' && db.exercises[y.exerciseId]?.primary?.[0] === db.exercises[x.exerciseId]?.primary?.[0] && s.items.indexOf(y) < s.items.indexOf(x));
   const others = (it) => all().some((x) => x !== it && x.exerciseId !== it.exerciseId && (db.exercises[x.exerciseId]?.primary || []).some((p) => db.exercises[it.exerciseId]?.primary?.[0] === p));
   const best = (list) => list.reduce((a, x) => (covered(x) > covered(a) ? x : a));
   // Cut one thing from a day that's too long or too heavy on a muscle.
   const cut = (s, only) => {
     const can = (t) => s.items.filter((x) => rankIn(db, x, focus) === t && (!only || (db.exercises[x.exerciseId]?.primary || []).includes(only)));
+    const extra = can(1).filter((x) => x.sets > 3 && second(s, x)); if (extra.length) { best(extra).sets--; return true; }
     const acc = [...can(2), ...can(3)];
     const a = acc.filter((x) => x.sets > 2); if (a.length) { best(a).sets--; return true; }
     const d = acc.filter(others); if (d.length) { s.items.splice(s.items.indexOf(best(d)), 1); return true; }
@@ -158,6 +193,20 @@ function build(db, pool, days, avail, focus, key, fallback) {
     const f = can(0).filter((x) => x.sets > 2); if (f.length) { best(f).sets--; return true; }
     return false;
   };
+  // Accessories without a partner pair up, each with one for different muscles.
+  const pair = (s, enough) => {
+    const free = s.items.filter((x) => rankIn(db, x, focus) >= 2 && !s.items.some((y) => y !== x && x._link && y._link === x._link));
+    while (free.length > 1 && !enough()) {
+      const a = free.shift();
+      const i = free.findIndex((x) => !(db.exercises[x.exerciseId]?.primary || []).some((p) => db.exercises[a.exerciseId]?.primary?.includes(p)));
+      if (i < 0) continue;
+      const [b] = free.splice(i, 1);
+      a._link = b._link = `pair:${a.exerciseId}`;
+      a._round = a._rest;
+      b._round = b._rest;
+    }
+  };
+  const tight = new Set();
   for (const s of slots) {
     for (let g = 0; g < 120; g++) {
       const m = musclesOf(db, s.items);
@@ -165,24 +214,63 @@ function build(db, pool, days, avail, focus, key, fallback) {
       if (!heavy || !cut(s, heavy)) break;
     }
     // Short on time: pair accessories for different muscles before removing work.
-    if (est(s) > s.budget + 2) {
-      const free = s.items.filter((x) => rankIn(db, x, focus) >= 2 && !x._link);
-      while (free.length > 1 && est(s) > s.budget + 2) {
-        const a = free.shift();
-        const i = free.findIndex((x) => !(db.exercises[x.exerciseId]?.primary || []).some((p) => db.exercises[a.exerciseId]?.primary?.includes(p)));
-        if (i < 0) continue;
-        const [b] = free.splice(i, 1);
-        a._link = b._link = `pair:${a.exerciseId}`;
-      }
-    }
+    const short = est(s) > s.budget + 2;
+    if (short) { tight.add(s); pair(s, () => est(s) <= s.budget + 2); }
     for (let g = 0; g < 120 && est(s) > s.budget + 2; g++) if (!cut(s)) break;
+    // Any left without a partner pair up again, which frees time for the muscles behind.
+    if (short) pair(s, () => false);
     arrange(db, s, focus);
   }
+  // Fill in the muscles furthest behind, one set at a time: with time left, or with sets from
+  // exercises whose muscles are better covered.
+  const fits = (s) => est(s) <= s.budget + 2 && !Object.entries(musclesOf(db, s.items)).some(([p, v]) => v > SESSION_CAP && s.items.some((x) => db.exercises[x.exerciseId]?.primary?.includes(p)));
+  const fill = () => {
+    const now = musclesOf(db, all());
+    const behind = MAIN_MUSCLES.filter((m) => original[m] && share(now, m) < 1).sort((a, b) => share(now, a) - share(now, b));
+    for (const m of behind) {
+      for (const s of slots) {
+        const ups = s.items.filter((x) => x.sets < (rankIn(db, x, focus) === 2 && (now[m] || 0) < MAINTAIN ? SETS_MAX + 1 : SETS_MAX) && rankIn(db, x, focus) !== 3 && !second(s, x) && db.exercises[x.exerciseId]?.primary?.includes(m)).sort((a, b) => rankIn(db, b, focus) - rankIn(db, a, focus) || a.sets - b.sets);
+        for (const up of ups) {
+          up.sets++;
+          if (fits(s)) return true;
+          const after = share(musclesOf(db, all()), m);
+          // Up to three sets from better-covered muscles; an accessory down to its last two can go.
+          const before = s.items.map((x) => [x, x.sets]);
+          for (let g = 0; g < 3; g++) {
+            const now2 = musclesOf(db, all());
+            const spare = (x, n) => (db.exercises[x.exerciseId]?.primary || []).every((p) => !MAIN_MUSCLES.includes(p) || share({ [p]: (now2[p] || 0) - n }, p) >= after);
+            const from = s.items.filter((x) => x !== up && !(db.exercises[x.exerciseId]?.primary || []).includes(m)).sort((a, b) => covered(b) - covered(a));
+            const give = from.find((x) => (rankIn(db, x, focus) >= 2 ? x.sets > 2 : second(s, x) && x.sets > 3) && spare(x, 1));
+            const drop = give ? null : from.find((x) => rankIn(db, x, focus) === 2 && x.sets <= 2 && others(x) && spare(x, x.sets));
+            if (give) give.sets--;
+            else if (drop) s.items.splice(s.items.indexOf(drop), 1);
+            else break;
+            if (fits(s)) return true;
+          }
+          s.items = before.map(([x, n]) => { x.sets = n; return x; });
+          up.sets--;
+        }
+      }
+    }
+    return false;
+  };
+  for (let round = 0; round < 2; round++) {
+    for (let g = 0; g < 60 && fill(); g++);
+    for (const s of tight) pair(s, () => false); // one left alone by a dropped partner
+  }
+  for (const { s, it } of parked) {
+    const now = musclesOf(db, all());
+    if (!(db.exercises[it.exerciseId]?.primary || []).some((p) => (now[p] || 0) < (original[p] || 0))) continue;
+    s.items.push(it);
+    it.sets = Math.min(it.sets, 3);
+    if (!fits(s)) s.items.splice(s.items.indexOf(it), 1);
+  }
+  for (const s of slots) arrange(db, s, focus);
   const kept = musclesOf(db, all());
   const main = MAIN_MUSCLES.filter((m) => original[m] >= MAINTAIN);
   const under = main.filter((m) => (kept[m] || 0) < MAINTAIN);
   // How well each main muscle is covered, up to the 10 weekly sets most guidance treats as a solid dose.
-  const coverage = main.length ? main.reduce((a, m) => a + Math.min(1, (kept[m] || 0) / Math.min(original[m], 10)), 0) / main.length : 1;
+  const coverage = main.length ? main.reduce((a, m) => a + Math.min(1, (kept[m] || 0) / Math.min(original[m], SOLID)), 0) / main.length : 1;
   const totalSets = pool.reduce((a, x) => a + x._orig, 0);
   const keptSets = all().reduce((a, x) => a + x.sets, 0);
   // Back-to-back days training the same muscles leave less recovery.
@@ -193,7 +281,7 @@ function build(db, pool, days, avail, focus, key, fallback) {
   return {
     key, name: def.name, why: def.why, totalSets, keptSets, under, overlap, coverage,
     minutes: slots.map((s) => estimateMinutes(s.items)),
-    days: slots.map((s) => ({ day: s.day, name: s.name, from: [...new Set(s.items.flatMap((x) => [...x._from]))], items: s.items.map(({ _orig, _from, _link, ...x }) => x) })),
+    days: slots.map((s) => ({ day: s.day, name: s.name, from: [...new Set(s.items.flatMap((x) => [...x._from]))], items: s.items.map(({ _orig, _from, _link, _rest, _round, ...x }) => x) })),
     score: coverage * 100 - under.length * 5 - overlap * 10,
   };
 }
@@ -207,12 +295,12 @@ export function weekShapes(db, sessions, days, avail, focus, order, skip = new S
   const ctx = { ...avail, _order: order };
   const opts = keys.map((k) => build(db, pool, days, ctx, focus, k, fallback));
   if (!opts.length) return [];
-  // The split closest to their usual training wins unless it covers the muscles clearly worse, leaves a main
-  // muscle short, or stacks the same muscles on back-to-back days. Sticking with what's familiar
+  // The split closest to their usual training wins unless it covers the muscles clearly worse, leaves more than
+  // one extra main muscle short, or stacks the same muscles on back-to-back days. Sticking with what's familiar
   // costs little here, since matched weekly volume matters more than the split.
   const best = Math.max(...opts.map((o) => o.coverage));
   const fewestShort = Math.min(...opts.map((o) => o.under.length));
   const top = Math.max(...opts.map((o) => o.score));
-  const pick = opts.find((o) => o.coverage >= best - 0.1 && o.under.length <= fewestShort && !o.overlap) || opts.find((o) => o.score === top);
+  const pick = opts.find((o) => o.coverage >= best - 0.1 && o.under.length <= fewestShort + 1 && !o.overlap) || opts.find((o) => o.score === top);
   return [pick, ...opts.filter((o) => o !== pick)].map((o, i) => ({ ...o, recommended: i === 0 }));
 }

@@ -12,6 +12,7 @@ import { hasFigure, figureThumb, figureBig } from './figure-view.js';
 import { bodyPair, muscleIcon, MUSCLE_NAMES } from './body.js';
 import { PHASE_TYPES, activePhase } from './year.js';
 import { icon } from './icons.js';
+import { realMinutes, setupMinutes } from './week.js';
 import { estimateMinutes, volumeTarget, WARMUP_ALLOWANCE } from './builder.js';
 import { activeGym, isAvailable, plateText, roundToGym, warmupSets } from './gym.js';
 import { GROUPS, groupById, groupFreshness, groupOfMuscle, weeklySets as setsByPart } from './groups.js';
@@ -222,8 +223,10 @@ export function createWorkoutScreens(A) {
     const done = counts.reduce((a, c) => a + c.done, 0);
     // The estimate already allows a few minutes to warm up; a warm-up routine takes the place of that.
     const warmIdx = items.map((i, k) => (i.phase === 'warmup' ? k : -1)).filter((k) => k >= 0);
-    const est = estimateMinutes(items.map((i, k) => ({ group: i.group, sets: counts[k].total || i.sets, restSec: i.restSec, metric: i.metric, target: i.target, paceSec: i.paceSec })).filter((_, k) => !warmIdx.includes(k)))
-      + (warmIdx.length ? warmupMinutes(warmIdx.map((k) => items[k])) - WARMUP_ALLOWANCE : 0);
+    // Once there are enough workouts to go by, it's timed by those, which includes the warm-up.
+    const setup = setupMinutes(A.db);
+    const est = realMinutes(estimateMinutes(items.map((i, k) => ({ group: i.group, sets: counts[k].total || i.sets, restSec: i.restSec, metric: i.metric, target: i.target, paceSec: i.paceSec })).filter((_, k) => !warmIdx.includes(k))), setup)
+      + (warmIdx.length && !setup ? warmupMinutes(warmIdx.map((k) => items[k])) - WARMUP_ALLOWANCE : 0);
     const left = Math.max(0, Math.round(est * (1 - (total ? done / total : 0))));
     if (items.length) {
       html += session
