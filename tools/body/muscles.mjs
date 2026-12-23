@@ -76,8 +76,10 @@ export function muscleFields({ pos, joints: J, bi, bw, BONES, tris, nrm, smooth 
       // Traps: a kite from the neck to the shoulders and down the spine.
       const trapW = Y > shY ? 13 - (Y - shY) * 0.65 : 4 + (Y - (shY - 22)) * 0.42;
       F.traps[i] = and(nb + 0.25, (trapW - Z) / 2.5, (Y - (shY - 22)) / 2, (neckY + 5 - Y) / 2, Y > shY - 2 ? 1 : nb - 0.2);
-      // Lower back: the spinal erectors, two columns in the small of the back.
-      F['lower-back'][i] = and(nb - 0.35, ell([Z, 4.2, 3.6], [Y, hipY + 15, 16]), (Z - 0.5) / 1);
+      // Lower back: the spinal erectors, two columns in the small of the back, from the sacrum up to the
+      // lower ribs, as wide at the waistband as higher up (an ellipse centred low left only its narrow
+      // top showing above the shorts), tapering to a rounded top.
+      F['lower-back'][i] = and(nb - 0.2, (Z - 0.6) / 0.8, (7.5 - Z) / 1.2, (Y - (hipY - 2)) / 2, ell([Z, 4, 5.5], [Y, hipY + 20, 17]));
       // Glutes: from the back of the pelvis to the fold under the buttock.
       F.glutes[i] = and(nb + 0.05, ell([Z, 7, 11], [Y, hipY - 5, 15]), 1.1 - nside * 0.9);
       // Abductors: glute medius and the hip's outer side, above the thigh.
@@ -127,7 +129,9 @@ export function muscleFields({ pos, joints: J, bi, bw, BONES, tris, nrm, smooth 
   for (let i = 0; i < tris.length; i += 3) for (let j = 0; j < 3; j++) { nb[tris[i + j]].add(tris[i + ((j + 1) % 3)]); nb[tris[i + ((j + 1) % 3)]].add(tris[i + j]); }
   const nbl = nb.map((x) => [...x]);
   for (const m of MUSCLE_NAMES) {
-    let f = fields[m];
+    // Clamped first: a term far outside its bound (a width limit 10 cm away gives -10) would otherwise
+    // pull the edge inward as the passes average it in, and narrow muscles shrank to strips.
+    let f = fields[m].map((v) => Math.max(-1, Math.min(1, v)));
     for (let it = 0; it < smooth; it++) {
       const g = new Float32Array(nV);
       for (let i = 0; i < nV; i++) { let t = 0; for (const j of nbl[i]) t += f[j]; g[i] = 0.4 * f[i] + 0.6 * (nbl[i].length ? t / nbl[i].length : f[i]); }
