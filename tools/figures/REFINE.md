@@ -21,8 +21,7 @@ Issues the user has seen in the figures (check these first and keep them fixed):
 - Pull-ups and chin-ups: both hands use the same grip (overhand for pull-ups, underhand for
   chin-ups), never one of each.
 - Hands do not close round the bar or handle.
-- Muscle tints showing past the shorts or from under them, and worked muscles not tinted where the
-  bank says they work.
+- Worked muscles not tinted where the bank says they work, or tints spilling past the muscle.
 - Motion that looks too slow for the lift.
 
 ## Branch (read this first)
