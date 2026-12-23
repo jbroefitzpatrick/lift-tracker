@@ -120,8 +120,11 @@ export function muscleFields({ pos, joints: J, bi, bw, BONES, tris, nrm, smooth 
       F.calves[i] = and(ell([c.t, 0.3, 0.32], [angDiff(c.ang, 180), 0, 80]), (c.t - 0.03) / 0.05);
     }
     // ---- Clothes: shorts to mid thigh, and a sports top (worn by the female build) ----
-    F.shorts[i] = and((hipY + 9 - Y) / 1.5, thigh > 0.35 ? (0.44 - limb(p, s, 'upperleg01', 'lowerleg01', [1, 0, 0]).t) / 0.03 : (Y - (hipY - 30)) / 1.5, trunk + thigh - 0.3);
-    F.top[i] = and((Y - (shY - 26 + 3 * (Z < 6 ? 1 - Z / 6 : 0))) / 1.2, (shY + 4 - Y) / 1.2, trunk - 0.2, (Z < 14 && Y > shY - 3) ? (Z > 9 ? 1 : (Y < shY - 1 ? 1 : -1)) : 1, (17.5 - Z) / 1.2);
+    // The clothes' edges are planes in rest space: their fields ramp over 8 cm (not 1.5), so on the bots'
+    // large triangles the drawn edge falls inside each triangle where the plane does, instead of
+    // zigzagging along triangle edges between saturated vertices.
+    F.shorts[i] = and((hipY + 9 - Y) / 8, thigh > 0.35 ? (0.44 - limb(p, s, 'upperleg01', 'lowerleg01', [1, 0, 0]).t) / 0.18 : (Y - (hipY - 30)) / 8, (trunk + thigh - 0.3) * 4);
+    F.top[i] = and((Y - (shY - 26 + 3 * (Z < 6 ? 1 - Z / 6 : 0))) / 6, (shY + 4 - Y) / 6, (trunk - 0.2) * 4, (Z < 14 && Y > shY - 3) ? (Z > 9 ? 1 : (Y < shY - 1 ? 1 : -1)) : 1, (17.5 - Z) / 6);
   }
   // Smooth each field over the skin, so its zero line (the drawn edge) is a clean curve rather than
   // following the mesh's edges.
@@ -132,7 +135,8 @@ export function muscleFields({ pos, joints: J, bi, bw, BONES, tris, nrm, smooth 
     // Clamped first: a term far outside its bound (a width limit 10 cm away gives -10) would otherwise
     // pull the edge inward as the passes average it in, and narrow muscles shrank to strips.
     let f = fields[m].map((v) => Math.max(-1, Math.min(1, v)));
-    for (let it = 0; it < smooth; it++) {
+    // The clothes' fields are already smooth ramps from planes; averaging over an uneven mesh only bends them.
+    for (let it = 0; it < (m === 'shorts' || m === 'top' ? 0 : smooth); it++) {
       const g = new Float32Array(nV);
       for (let i = 0; i < nV; i++) { let t = 0; for (const j of nbl[i]) t += f[j]; g[i] = 0.4 * f[i] + 0.6 * (nbl[i].length ? t / nbl[i].length : f[i]); }
       f = g;
