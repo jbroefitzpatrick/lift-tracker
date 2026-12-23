@@ -108,7 +108,8 @@ export function muscleFields({ pos, joints: J, bi, bw, BONES, tris, nrm, smooth 
       const c = limb(p, s, 'upperleg01', 'lowerleg01', [1, 0, 0]), a = c.ang;
       // Quads: the front, with the inner teardrop low down.
       F.quads[i] = or(ell([c.t, 0.53, 0.42], [angDiff(a, 8), 0, 72]), ell([c.t, 0.83, 0.13], [angDiff(a, -55), 0, 35]));
-      F.hamstrings[i] = and(ell([c.t, 0.55, 0.44], [angDiff(a, 180), 0, 62]), (c.t - 0.16) / 0.08);
+      // Hamstrings: the back of the thigh, reaching round the outside (biceps femoris) to the quads' edge.
+      F.hamstrings[i] = and(ell([c.t, 0.55, 0.44], [angDiff(a, 168), 0, 74]), (c.t - 0.16) / 0.08);
       F.adductors[i] = ell([c.t, 0.2, 0.42], [angDiff(a, -95), 0, 36 - 20 * Math.max(0, c.t)]);
       F['hip-flexors'][i] = or(F['hip-flexors'][i], and(ell([c.t, 0.05, 0.16], [angDiff(a, -18), 0, 32]), nf - 0.2));
     }
