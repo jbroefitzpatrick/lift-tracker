@@ -246,7 +246,98 @@ export function finishBody(src, sex) {
     for (let a = 0; a < 3; a++) rest[i * 3 + a] += w * ((piv[a] + (rest[i * 3 + a] - piv[a]) * HEAD.scale - rest[i * 3 + a]) + (a === 0 ? -HEAD.back : 0));
   }
   J.headC = [piv[0] + (J.headC[0] - piv[0]) * HEAD.scale - HEAD.back, piv[1] + (J.headC[1] - piv[1]) * HEAD.scale, 0];
+  shoulderCap(rest, nv, bi, bw, J, B, CAP[sex]);
+  armpits(rest, nv, tris, bi, bw, J, B, ARMPIT[sex]);
   return { pos: rest, tris, nrm, nv, J, bi, bw, palm, shorts: shorts && trimShorts(src.pos, nrm, nv, tris, shorts), src };
+}
+
+// The sculpt's shoulder top: Mixamo's auto-rig gave the upper arm 20 to 60 percent of the skin up to 12 cm
+// above the shoulder joint and 15 cm in toward the neck (the trap), where the bots' arm weight stops 4 to
+// 6 cm above the joint. With the arm forward or up and rolled, that skin blended the arm's turn with the
+// chest's and stood up in horns and tears. Fade the arm's weight there to the chest: full up to `lo` cm
+// above the joint, none past `hi`, and none `in` cm toward the neck.
+const CAP = { sculpt: { lo: 3, hi: 9, in: [4, 11] } };
+function shoulderCap(pos, nv, bi, bw, J, B, opt) {
+  if (!opt) return;
+  const sm = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+  for (const [s, k] of [['R', 1], ['L', -1]]) {
+    const sh = J[`upperarm01.${s}.h`], ua = B['upperarm.' + s], ch = B.chest;
+    for (let i = 0; i < nv; i++) {
+      const dy = pos[i * 3 + 1] - sh[1], lat = (pos[i * 3 + 2] - sh[2]) * k;
+      if (dy <= opt.lo && lat > -opt.in[0]) continue;
+      if (Math.hypot(pos[i * 3] - sh[0], dy, pos[i * 3 + 2] - sh[2]) > 20) continue;
+      const keep = (1 - sm(opt.lo, opt.hi, dy)) * (1 - sm(opt.in[0], opt.in[1], -lat));
+      let moved = 0, ci = -1;
+      for (let j = 0; j < 4; j++) {
+        if (bi[i * 4 + j] === ua && bw[i * 4 + j]) { const m = Math.round(bw[i * 4 + j] * (1 - keep)); bw[i * 4 + j] -= m; moved += m; }
+        if (bi[i * 4 + j] === ch && bw[i * 4 + j]) ci = j;
+      }
+      if (!moved) continue;
+      if (ci < 0) for (let j = 0; j < 4; j++) if (!bw[i * 4 + j]) { ci = j; bi[i * 4 + j] = ch; break; }
+      if (ci < 0) { let lo = 0; for (let j = 1; j < 4; j++) if (bw[i * 4 + j] < bw[i * 4 + lo]) lo = j; moved += bw[i * 4 + lo]; bw[i * 4 + lo] = 0; bi[i * 4 + lo] = ch; ci = lo; }
+      bw[i * 4 + ci] += moved;
+    }
+  }
+}
+
+// The armpit: the rest meshes hang the arm against the trunk, and their weights change from trunk to
+// arm across a row or two of vertices where the inside of the arm meets the side of the chest. With
+// the arm raised (presses, pull-ups, squats) that row became a sheet torn out between arm and trunk.
+// Smooth the trunk and arm weights over the skin round the armpit (full within r of its deepest point,
+// none past 2r), so the stretch spreads over the side of the chest and the inside of the arm, as the
+// lats and the armpit skin take it. passes: smoothing passes; r: radius in cm.
+const ARMPIT = { sculpt: { passes: 150, r: 13 }, male: { passes: 40, r: 7 }, female: { passes: 40, r: 7 } };
+export function armpits(pos, nv, tris, bi, bw, J, B, opt) {
+  if (!opt || !opt.passes) return;
+  const nb = Array.from({ length: nv }, () => new Set());
+  for (let t = 0; t < tris.length; t += 3) for (const [a, b] of [[tris[t], tris[t + 1]], [tris[t + 1], tris[t + 2]], [tris[t + 2], tris[t]]]) { nb[a].add(b); nb[b].add(a); }
+  const P = (i) => [pos[i * 3], pos[i * 3 + 1], pos[i * 3 + 2]], d3 = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+  const wOf = (i, b) => { let w = 0; for (let k = 0; k < 4; k++) if (bi[i * 4 + k] === b) w += bw[i * 4 + k] / 255; return w; };
+  for (const s of ['R', 'L']) {
+    const sh = J[`upperarm01.${s}.h`], ua = B['upperarm.' + s], trunk = [B.torso, B.chest];
+    // The armpit's deepest point: where trunk and arm weights meet, well below the shoulder joint.
+    let c = [0, 0, 0], n = 0;
+    for (let i = 0; i < nv; i++) {
+      const p = P(i), wu = wOf(i, ua), wt = wOf(i, B.torso) + wOf(i, B.chest);
+      if (d3(p, sh) < 26 && sh[1] - p[1] > 8 && wu > 0.25 && wt > 0.25) { c = c.map((v, k) => v + p[k]); n++; }
+    }
+    if (!n) continue;
+    c = c.map((v) => v / n);
+    const bones = [ua, ...trunk], region = [], amt = new Float32Array(nv);
+    for (let i = 0; i < nv; i++) {
+      const d = d3(P(i), c), t = Math.max(0, Math.min(1, (d - opt.r) / opt.r)), a = 1 - t * t * (3 - 2 * t);
+      if (a > 0) { region.push(i); amt[i] = a; }
+    }
+    // Weights of the three bones per vertex; the other bones' share stays as it is.
+    let W = new Map(region.map((i) => [i, bones.map((b) => wOf(i, b))]));
+    const get = (j) => W.get(j) || bones.map((b) => wOf(j, b));
+    for (let it = 0; it < opt.passes; it++) {
+      const next = new Map();
+      for (const i of region) {
+        const w = W.get(i), tot = w.reduce((a, b) => a + b, 0);
+        if (tot < 1e-3) { next.set(i, w); continue; }
+        const avg = [0, 0, 0];
+        for (const j of nb[i]) { const v = get(j), tv = v.reduce((a, b) => a + b, 0) || 1; for (let k = 0; k < 3; k++) avg[k] += v[k] / tv; }
+        const m = nb[i].size || 1;
+        next.set(i, w.map((v, k) => (1 - 0.5 * amt[i]) * v + 0.5 * amt[i] * (avg[k] / m) * tot));
+      }
+      W = next;
+    }
+    // Write back: keep the other bones' weights, put the three back, then the four largest, summing to 255.
+    for (const i of region) {
+      const m = new Map();
+      for (let k = 0; k < 4; k++) if (bw[i * 4 + k] && !bones.includes(bi[i * 4 + k])) m.set(bi[i * 4 + k], (m.get(bi[i * 4 + k]) || 0) + bw[i * 4 + k] / 255);
+      W.get(i).forEach((v, k) => { if (v > 1e-4) m.set(bones[k], v); });
+      const top = [...m.entries()].sort((a, b) => b[1] - a[1]).slice(0, 4), sum = top.reduce((a, e) => a + e[1], 0);
+      let left = 255;
+      for (let k = 0; k < 4; k++) {
+        const e = top[k];
+        const q = !e ? 0 : k === top.length - 1 ? left : Math.min(left, Math.round((255 * e[1]) / sum));
+        bi[i * 4 + k] = e ? e[0] : 0; bw[i * 4 + k] = q; left -= q;
+      }
+    }
+    console.log(`armpit ${s}: centre ${c.map((v) => v.toFixed(1)).join(' ')}, ${region.length} vertices`);
+  }
 }
 
 // The sculpt's shorts field (taken from mannequin.mjs's planes on the full sculpt) ran 1 to 6 cm above

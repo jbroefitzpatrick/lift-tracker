@@ -12,12 +12,15 @@ import { getSide, hasSide } from '../../js/figure-side.js';
 import { getMove } from '../../js/figure-moves.js';
 const getAny = (id) => (hasLift(id) ? getLift(id) : hasSide(id) ? getSide(id) : getMove(id));
 import { GLFigure, loadBody } from '../../js/figure-gl.js';
-import { GRIPS } from '../../js/body-pose.js';
+import { GRIPS, setRoll, setGirdle } from '../../js/body-pose.js';
 import { BANK } from '../../js/bank.js';
 const q = new URLSearchParams(location.search), w = +q.get('w') || 420, h = +q.get('h') || w, sex = q.get('b') || 'male';
 const bodies = await Promise.all((sex === 'both' ? 'male+female' : sex).split(/[+ ]/).map((b) => loadBody(b))), body = bodies[0];
 // grip=name:JSON tries a hand shape, e.g. grip=wrap:{"curl":[[...]]}; curl=0 ignores the body's rest curl.
 if (q.get('grip')) { const [g, j] = q.get('grip').split(/:(.*)/s); Object.assign(GRIPS[g], JSON.parse(j)); for (const b of bodies) if (b.grips?.[g]) Object.assign(b.grips[g], JSON.parse(j)); }
+// roll=from:to:g tries how the upper arm's roll spreads along the arm (see setRoll in body-pose.js).
+if (q.get('roll')) setRoll(...q.get('roll').split(':').map(Number));
+if (q.has('girdle')) setGirdle(+q.get('girdle')); // degrees the shoulder girdle turns up overhead
 if (q.has('nn')) for (const b of bodies) b.nrm = null; // normals from the posed mesh instead of the sculpt's
 const players = [];
 for (const it0 of decodeURIComponent(location.hash.slice(1)).split(',')) for (const body of bodies) {

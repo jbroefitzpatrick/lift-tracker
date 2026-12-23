@@ -83,6 +83,21 @@ function dualQuat(m) {
   const tx = m[3], ty = m[7], tz = m[11];
   return [w, x, y, z, -0.5 * (tx * x + ty * y + tz * z), 0.5 * (tx * w + ty * z - tz * y), 0.5 * (-tx * z + ty * w + tz * x), 0.5 * (tx * y - ty * x + tz * w)];
 }
+// A dual quaternion flipped, if need be, onto the same half as ref (so the two blend the short way).
+function alignQ(q, ref) { return q[0] * ref[0] + q[1] * ref[1] + q[2] * ref[2] + q[3] * ref[3] < 0 ? q.map((v) => -v) : q; }
+// How much of the arm's roll the skin takes, by its place along the rest upper arm (0 shoulder, 1 elbow).
+const smooth = (u) => { const t = Math.max(0, Math.min(1, (u - ROLL_FROM) / (ROLL_TO - ROLL_FROM))); return t * t * (3 - 2 * t); };
+let GIRDLE = 18; // degrees the girdle turns up with the arm straight overhead
+const sm01 = (t) => { t = Math.max(0, Math.min(1, t)); return t * t * (3 - 2 * t); };
+// setGirdle and setRoll are for tuning (render.html girdle= and roll=); the app keeps the defaults.
+export function setGirdle(d) { GIRDLE = d; }
+// The roll fades in from 20% down the upper arm to past the elbow; ROLL_G gives the shoulder a share
+// of it at every angle (0: none).
+let ROLL_FROM = 0.2, ROLL_TO = 1.1, ROLL_G = 0, UP0 = 100, UP1 = 140;
+// Overhead (the arm swung far from the chest) the arm's full roll reaches the shoulder too: the
+// shortest swing from a hanging arm is no longer how a raised arm turns, and the deltoid needs the roll.
+const up = (deg) => { const t = Math.max(0, Math.min(1, (deg - UP0) / (UP1 - UP0))); return t * t * (3 - 2 * t); };
+export function setRoll(a, b, g = 0, u0 = 100, u1 = 140) { ROLL_FROM = a; ROLL_TO = b; ROLL_G = g; UP0 = u0; UP1 = u1; }
 // The shortest turn taking unit a to unit b.
 function turnFrom(a, b) {
   const c = cross(a, b), sn = len(c);
@@ -150,6 +165,19 @@ function restOf(body) {
       fingers: [1, 2, 3, 4, 5].map((f) => [1, 2, 3].map((j) => ({ h: P(`finger${f}-${j}.${s}.h`), t: P(`finger${f}-${j}.${s}.t`) }))),
       grips: {},
     };
+  }
+  // The shoulder girdle (collarbone and shoulder blade, which the rig has no bone for): a pivot near
+  // the top of the breastbone, and how much of each vertex's chest weight rides on it, full round the
+  // shoulder joint and none past 17 cm or toward the middle.
+  const sm = (a, b, v) => { const t = clamp01((v - a) / (b - a)); return t * t * (3 - 2 * t); };
+  R.gw = {};
+  for (const s of ['R', 'L']) {
+    const k = s === 'R' ? 1 : -1, sh = R[s].sh, sc = (R[s].sc = mix(R.shMid, sh, 0.15)), g = new Float32Array(body.nV);
+    for (let i = 0; i < body.nV; i++) {
+      const p = [body.pos[i * 3], body.pos[i * 3 + 1], body.pos[i * 3 + 2]];
+      g[i] = (1 - sm(7, 17, dist(p, sh))) * sm(0, 6, dot(sub(p, sc), R.shSide) * k);
+    }
+    R.gw[s] = g;
   }
   return (body.rest = R);
 }
@@ -276,12 +304,19 @@ export function poseBody(body, J, opts = {}) {
   const tside = norm(applyV(C, R.side));
   M[B.head] = boneM(R.headF, R.neck, frame(applyV(tilt, applyV(C, R.headAx)), applyV(tilt, tside)), N);
   M[B.neck] = boneM(R.neckF, R.neck, frame(applyV(half, applyV(C, R.neckF[0])), applyV(half, tside)), N);
-  const hands = opts.hands || handsFor(J, opts);
+  const hands = opts.hands || handsFor(J, opts), GM = {};
   for (const k of [1, -1]) {
     const s = k === 1 ? 'R' : 'L', H = R[s], L = J.s[k], b = (n) => B[`${n}.${s}`];
     // Arm. The shoulder rides on the trunk, moved by any shrug the figure has.
     const shrug = sub(L.sh, add(J.shC, mul(sideS, k * 19)));
-    const sh = add(apply(C, H.sh), len(shrug) < 10 ? shrug : [0, 0, 0]), el = L.elbow;
+    const sh0 = add(apply(C, H.sh), len(shrug) < 10 ? shrug : [0, 0, 0]), el = L.elbow;
+    // Shoulder rise: an arm raised toward overhead lifts the shoulder girdle, turning it up about the
+    // chest's front axis round the breastbone, so the shoulder joint rises and the chest skin round it
+    // follows (as the collarbone and shoulder blade do), instead of the armpit and trap tearing.
+    const Cr = C.rig || C, upC = norm(applyV(Cr, R.torsoAx)), sc = add(apply(C, H.sc), sub(sh0, apply(C, H.sh)));
+    const lift = GIRDLE * sm01((dot(norm(sub(el, sh0)), upC) - 0.1) / 0.85);
+    const G = rotAbout(mul(fwd, -k), lift, sc), sh = apply(G, sh0);
+    GM[s] = lift > 0.01 ? compose(G, Cr) : null;
     const hd = hands[k], g = gripOf(body, R, s, hd.grip, hd.rb);
     const back = norm(add(mul(fwd, -1), mul(side, 0.25 * k)));
     // Hand first: its grip point goes on the figure's hand point, its axis along the forearm (or
@@ -292,7 +327,15 @@ export function poseBody(body, J, opts = {}) {
     M[b('hand')] = hM;
     for (let f = 1; f <= 5; f++) for (let j = 1; j <= 3; j++) M[b(`f${f}-${j}`)] = compose(hM, g[`f${f}-${j}`]);
     const ob = elbowBack(sh, el, wr, back);
-    M[b('upperarm')] = boneM(H.uaF, H.sh, frame(sub(el, sh), ob), sh, dist(el, sh) / H.uaL);
+    const uaS = dist(el, sh) / H.uaL, ua = boneM(H.uaF, H.sh, frame(sub(el, sh), ob), sh, uaS);
+    // The arm's roll about its own length (the olecranon's turn) is taken by the skin near the elbow;
+    // the skin round the shoulder takes only the arm's swing away from the chest, as the humerus
+    // turns under the deltoid. Skin weighted to both chest and arm then blends two frames that differ
+    // by the swing alone, so it does not tear when the arm is rolled far (back squat, overhead).
+    const Gr = GM[s] || Cr, a0 = norm(applyV(Gr, H.uaF[0])), ad = norm(sub(el, sh)), swing = turnFrom(a0, ad);
+    ua.sw = boneM(H.uaF, H.sh, frame(ad, applyV(swing, applyV(Gr, H.uaF[1]))), sh, uaS);
+    ua.tw = { h: H.sh, a: H.uaF[0], L: H.uaL, g: up((Math.acos(Math.max(-1, Math.min(1, dot(a0, ad)))) * 180) / Math.PI) };
+    M[b('upperarm')] = ua;
     M[b('forearm1')] = boneM(H.fa1F, H.el, frame(sub(wr, el), ob), el, dist(wr, el) / H.faL);
     M[b('forearm2')] = boneM(H.fa2F, H.el, frame(sub(wr, el), hFt[1]), el, dist(wr, el) / H.faL);
     // Leg. The hip joint rides on the pelvis.
@@ -301,22 +344,31 @@ export function poseBody(body, J, opts = {}) {
     M[b('shin')] = boneM(H.shF, H.knee, frame(sub(L.ankle, L.knee), kf), L.knee, dist(L.ankle, L.knee) / H.shL);
     M[b('foot')] = boneM(H.ftF, H.ank, frame(sub(L.toe, L.heel), [0, 1, 0]), L.ankle);
   }
-  if (opts.mats) opts.mats.head = M[B.head];
+  // opts.mats: the head's transform for the renderer, and the chest and upper arms for the checks.
+  if (opts.mats) { opts.mats.head = M[B.head]; opts.mats.ua = M[B['upperarm.R']]; opts.mats.uaL = M[B['upperarm.L']]; opts.mats.ch = M[B.chest]; }
   const src = body.pos, bi = body.bi, bw = body.bw, n = body.nV, out = opts.out || new Float32Array(n * 3);
   const rn = opts.normals && body.nrm, on = opts.normals;
   // Dual quaternion skinning: each vertex's bones blended as rigid moves (linear blending of
   // matrices pulls skin in toward a joint and folds it when the bones turn far apart). Stretch
   // along a bone is blended first, on its own.
   const DQ = M.map((m) => (m ? dualQuat(m.rig || m) : null));
+  const SW = M.map((m) => (m && m.sw ? alignQ(dualQuat(m.sw.rig || m.sw), dualQuat(m.rig || m)) : null));
+  const GQ = ['R', 'L'].map((s) => (GM[s] ? [R.gw[s], alignQ(dualQuat(GM[s]), DQ[B.chest])] : null)).filter(Boolean);
   for (let i = 0; i < n; i++) {
     let x = src[i * 3], y = src[i * 3 + 1], z = src[i * 3 + 2];
-    const b0 = bi[i * 4], q0 = DQ[b0];
-    let sx = 0, sy = 0, sz = 0, W = 0;
+    let sx = 0, sy = 0, sz = 0, W = 0, q0 = null;
     const d = [0, 0, 0, 0, 0, 0, 0, 0];
     for (let j = 0; j < 4; j++) {
       const w8 = bw[i * 4 + j];
       if (!w8) continue;
-      const b = bi[i * 4 + j], m = M[b], q = DQ[b], w = w8 / 255;
+      const b = bi[i * 4 + j], m = M[b], w = w8 / 255;
+      let q = DQ[b];
+      if (SW[b]) {
+        const t = m.tw, f = smooth(((x - t.h[0]) * t.a[0] + (y - t.h[1]) * t.a[1] + (z - t.h[2]) * t.a[2]) / t.L), g = ROLL_G + (1 - ROLL_G) * t.g, ff = g + (1 - g) * f;
+        q = q.map((v, k) => SW[b][k] * (1 - ff) + v * ff);
+      }
+      if (b === B.chest) for (const [gw, gq] of GQ) if (gw[i] > 0) { const u = gw[i]; q = q.map((v, k) => v * (1 - u) + gq[k] * u); }
+      if (!q0) q0 = q; // the other bones blend the short way from this vertex's own first bone
       const st = m.str;
       if (st) { const e = ((x - st.h[0]) * st.a[0] + (y - st.h[1]) * st.a[1] + (z - st.h[2]) * st.a[2]) * st.k; sx += w * (x + st.a[0] * e); sy += w * (y + st.a[1] * e); sz += w * (z + st.a[2] * e); }
       else { sx += w * x; sy += w * y; sz += w * z; }
