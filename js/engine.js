@@ -183,6 +183,7 @@ export function getState(db, exId) {
     targetReps: st.targetReps ?? null,
     targetTotal: st.targetTotal ?? null,
     targetSetReps: st.targetSetReps || null, // next time's reps for each set: one more than last time (double progression)
+    fillReps: st.fillReps ?? null, // reps for a planned set that wasn't done last time
     ladder: st.ladder || null, // mixed weights in one workout: 'keep' copies them, 'straight' plans every set at the top weight
     tm: st.tm ?? null, // training max, for percentage cycles
     cycleIdx: st.cycleIdx || 0, // where a per-session rotation (heavy, medium, light) is up to
@@ -384,7 +385,7 @@ export function targetsFor(db, item, isDeload) {
   // One more rep on each set than last time, set by set.
   const clampReps = (r) => Math.min(Math.max(r, item.repMin), repMax);
   const setReps = !isDeload && scheme === 'double' && st.targetSetReps?.length
-    ? Array.from({ length: sets }, (_, i) => clampReps(st.targetSetReps[Math.min(i, st.targetSetReps.length - 1)])) : null;
+    ? Array.from({ length: sets }, (_, i) => clampReps(i < st.targetSetReps.length ? st.targetSetReps[i] : st.fillReps ?? st.targetSetReps[st.targetSetReps.length - 1])) : null;
   if (setReps) reps = Math.max(...setReps);
   // A deload never goes up: it starts from what you lifted last time, not the raised target.
   let from = st.targetWeight;
@@ -624,13 +625,18 @@ export function evaluate(db, entry, session) {
   const anyBelow = evalSets[0].reps < repMin || (evalSets.some((s) => s.reps < repMin) && !gained);
   const rirAll = evalSets.every((s) => s.rir != null);
   const baseline = st.targetWeight == null;
+  // A planned set that wasn't done (short on time) comes back at the fewest reps done at this weight,
+  // not one more: getting that set in is already the step up, and reps fall across sets (refalo2023).
+  const planned = entry.sets.filter((s) => s.type !== 'w' && s.type !== 'd').length;
+  const fillReps = Math.min(hi, Math.max(repMin, Math.min(...work.map((s) => s.reps))));
+  const fill = (r) => (planned > r.length ? [...r, ...Array(planned - r.length).fill(fillReps)] : r);
   // Next time: one more rep on every set than this time, within the range (acsm2009, plotkin2022).
   const plusOne = () => {
     const r = evalSets.map((s) => Math.min(hi, Math.max(repMin, s.reps + 1)));
     // A set that was lighter by mistake gets the same aim as the hardest of the others.
-    if (!res.lighter) return r;
+    if (!res.lighter) return fill(r);
     let k = 0;
-    return done.map((s) => (s.weight === topWeight ? r[k++] : Math.min(...r)));
+    return fill(done.map((s) => (s.weight === topWeight ? r[k++] : Math.min(...r))));
   };
   const list = (r) => (r.every((x) => x === r[0]) ? `${r.length} × ${r[0]}` : r.join(', '));
   const at = (w) => (noLoad ? '' : ` at ${wt(w)}`);
@@ -698,6 +704,7 @@ export function evaluate(db, entry, session) {
   }
   if (res.lighter) message = `Set ${res.lighter.sets.join(' and ')} was lighter, so next time every set is ${wt(topWeight)}. ` + message;
   next.targetSetReps = setTargets;
+  next.fillReps = setTargets ? fillReps : null;
 
   // Stall detection: no increase in weight or total reps vs last counted session.
   const prior = st.last;

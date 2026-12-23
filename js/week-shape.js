@@ -3,7 +3,11 @@
 //
 // 1. Pool every exercise from the sessions still to do, merging repeats.
 // 2. Sort each by movement (push, pull, legs, core) and place it in a day of the chosen split.
-// 3. One lift per movement a day (focus lifts aside), so days don't stack similar lifts.
+// 3. One heavy barbell squat or hinge a day. A second one becomes a lighter version for moderate
+//    reps (a deadlift after squats becomes a dumbbell RDL): sets later in a session are done tired
+//    (simao2012), and tired deadlifts round the back more (fatigueFlexion), while a
+//    moderate weight taken near failure grows muscle about as well as a heavy one (schoenfeld2017load).
+//    Then one lift per movement a day (focus lifts aside), so days don't stack similar lifts.
 // 4. Trim to the time available: a second big lift for the same muscle gives up sets first, then
 //    whichever muscle is best covered. Focus lifts go last, and no muscle loses its only lift.
 // 5. Time left goes to the muscles furthest behind.
@@ -16,6 +20,7 @@
 
 import { groupNum } from './engine.js';
 import { estimateMinutes } from './builder.js';
+import { isAvailable } from './gym.js';
 
 const SESSION_CAP = 11; // hard sets per muscle in one session, counting helpers as half
 const SOLID = 10; // weekly sets most guidance treats as a solid dose
@@ -28,6 +33,18 @@ const BUCKET = {
   squat: 'legs', lunge: 'legs', hinge: 'legs', 'hip-extension': 'legs', 'back-extension': 'legs', 'knee-flexion': 'legs', 'knee-extension': 'legs', 'hip-adduction': 'legs', 'hip-abduction': 'legs', 'calf-raise': 'legs',
 };
 const BY_MUSCLE = { chest: 'push', 'front-delts': 'push', 'side-delts': 'push', triceps: 'push', lats: 'pull', 'upper-back': 'pull', traps: 'pull', 'rear-delts': 'pull', biceps: 'pull', forearms: 'pull', quads: 'legs', hamstrings: 'legs', glutes: 'legs', calves: 'legs', adductors: 'legs', abductors: 'legs', 'lower-back': 'legs' };
+// Heavy barbell squats and hinges load the whole body and the spine. A second one in a day gives way
+// to the first lighter version available (the deadlift's to an RDL, a squat's to a machine).
+const isHeavy = (ex) => ex?.category === 'compound' && ['squat', 'hinge'].includes(ex.pattern) && ex.type === 'barbell-lower';
+const LIGHTER = {
+  hinge: ['db-rdl', 'rdl', 'b-stance-rdl', 'cable-pull-through', 'single-leg-rdl', 'kb-rdl'],
+  squat: ['leg-press', 'hack-squat', 'belt-squat', 'pendulum-squat', 'goblet-squat', 'db-split-squat'],
+};
+export const LIGHTER_NOTE = 'Lighter this week: a moderate weight, stopping 2 or 3 reps short';
+function lighterFor(db, ex, taken) {
+  const id = (LIGHTER[ex.pattern] || []).find((x) => x !== ex.id && !taken.has(x) && db.exercises[x] && !isHeavy(db.exercises[x]) && isAvailable(db, db.exercises[x]) && db.exPrefs?.[x] !== 'avoid');
+  return id ? db.exercises[id] : null;
+}
 const bucketOf = (ex) => BUCKET[ex?.pattern] || BY_MUSCLE[ex?.primary?.[0]] || 'core';
 
 const S = {
@@ -89,7 +106,7 @@ function poolOf(db, sessions, skip) {
   return [...out.values()];
 }
 
-const rankIn = (db, it, focus) => (focus.includes(it.exerciseId) ? 0 : bucketOf(db.exercises[it.exerciseId]) === 'core' ? 3 : db.exercises[it.exerciseId]?.category === 'compound' ? 1 : 2);
+const rankIn = (db, it, focus) => (focus.includes(it.exerciseId) && !it._lighter ? 0 : bucketOf(db.exercises[it.exerciseId]) === 'core' ? 3 : db.exercises[it.exerciseId]?.category === 'compound' ? 1 : 2);
 function musclesOf(db, items) {
   const m = {};
   for (const it of items) {
@@ -159,6 +176,17 @@ function build(db, pool, days, avail, focus, key, fallback) {
       if (!byJob[job]) { byJob[job] = it; continue; }
       byJob[job].sets = Math.min(5, byJob[job].sets + it.sets);
       s.items.splice(s.items.indexOf(it), 1);
+    }
+  }
+  // One heavy squat or hinge a day: the one placed first (focus lifts first) stays heavy, the next
+  // becomes its lighter version for 8 to 12 reps, at most 3 sets.
+  for (const s of slots) {
+    const heavy = [...s.items].filter((it) => isHeavy(db.exercises[it.exerciseId])).sort((a, b) => rankIn(db, a, focus) - rankIn(db, b, focus) || b.sets - a.sets);
+    for (const it of heavy.slice(1)) {
+      const alt = lighterFor(db, db.exercises[it.exerciseId], new Set(slots.flatMap((x) => x.items.map((y) => y.exerciseId)))); // not one already in the week
+      if (!alt) { s.items.splice(s.items.indexOf(it), 1); continue; }
+      Object.assign(it, { exerciseId: alt.id, sets: Math.min(3, it.sets), repMin: Math.max(8, it.repMin || 8), repMax: Math.max(12, it.repMax || 12), _rest: 120, _round: 120, note: LIGHTER_NOTE, _lighter: true });
+      delete it.variants; delete it.role;
     }
   }
   // One lift per movement a day: a second squat or pulldown gives its time to everything else.
@@ -281,7 +309,7 @@ function build(db, pool, days, avail, focus, key, fallback) {
   return {
     key, name: def.name, why: def.why, totalSets, keptSets, under, overlap, coverage,
     minutes: slots.map((s) => estimateMinutes(s.items)),
-    days: slots.map((s) => ({ day: s.day, name: s.name, from: [...new Set(s.items.flatMap((x) => [...x._from]))], items: s.items.map(({ _orig, _from, _link, _rest, _round, ...x }) => x) })),
+    days: slots.map((s) => ({ day: s.day, name: s.name, from: [...new Set(s.items.flatMap((x) => [...x._from]))], items: s.items.map(({ _orig, _from, _link, _rest, _round, _lighter, ...x }) => x) })),
     score: coverage * 100 - under.length * 5 - overlap * 10,
   };
 }

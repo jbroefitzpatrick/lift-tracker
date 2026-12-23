@@ -14,51 +14,6 @@ import { BANK } from './bank.js';
 const MOVE_SET = new Set([...Object.keys(MOVE_FOR), ...MOVE_IDS]);
 export const hasFigure = (id) => !!id && (hasLift(id) || hasSide(id) || MOVE_SET.has(id));
 
-// The 3D body (figure-gl.js) draws every figure once it has loaded: on the first figure shown,
-// with WebGL. GL_SKIP lists any figure that should stay SVG. Until then, and without WebGL, the SVG figure shows. All 3D figures share one
-// renderer and copy its picture into their own canvas or strip image.
-// Each build's body is its own file, loaded the first time that build is shown.
-let glP = null, GL = null;
-const glReady = () => (glP ||= import('./figure-gl.js')
-  .then(async (m) => (m.glOk() ? { m, bodies: { [build]: await m.loadBody(build) } } : null))
-  .catch((err) => { console.warn('3D figures off', err); return null; })
-  .then((g) => (GL = g)));
-let glLoading = null;
-function glBody() {
-  if (GL.bodies[build]) return GL.bodies[build];
-  if (!glLoading) {
-    const b = build;
-    glLoading = GL.m.loadBody(b).then((body) => { GL.bodies[b] = body; glLoading = null; if (b === build) redrawFigures(); })
-      .catch((err) => { console.warn('3D body', err); glLoading = null; });
-  }
-  return null;
-}
-// The app keeps the SVG figures until the user approves a 3D body (2026-12-19). Add ?body3d to the
-// page's address to see the 3D figures in the app.
-const GL_APP = typeof location !== 'undefined' && /[?&]body3d\b/.test(location.search);
-const GL_SKIP = new Set();
-const glUse = (id) => GL_APP && hasFigure(id) && !GL_SKIP.has(id);
-// The 3D figure can draw now: WebGL is on and this build's body has loaded.
-const glOn = (id) => !!GL && glUse(id) && !!glBody();
-const glFigs = new Map();
-let glActive = null;
-// The 3D figure for an exercise, or null. Only one keeps its posed frames at a time.
-function glFig(id, L) {
-  if (!GL || !glUse(id)) return null;
-  const body = glBody();
-  if (!body) return null;
-  const key = id + '|' + build;
-  let g = glFigs.get(key);
-  if (!g) {
-    const b = BANK[id];
-    g = new GL.m.GLFigure(null, body, L, { prime: b?.primary, second: b?.secondary });
-    glFigs.set(key, g);
-    if (glFigs.size > 6) { const [k, old] = glFigs.entries().next().value; glFigs.delete(k); if (old === glActive) glActive = null; old.dispose(); }
-  }
-  if (glActive !== g) { glActive?.cache.clear(); glActive = g; }
-  return g;
-}
-
 // Key lifts first, then the side-view figures, then the older simple moves.
 const specs = new Map();
 const specOf = (id) => {
@@ -77,11 +32,8 @@ export function setFigureBuild(sex) {
   if (b === build) return;
   build = b;
   svgs.clear();
-  for (const u of strips.values()) if (u.startsWith('blob:')) URL.revokeObjectURL(u);
-  strips.clear(); stills.clear();
-  redrawFigures();
-}
-function redrawFigures() {
+  for (const u of strips.values()) URL.revokeObjectURL(u);
+  strips.clear();
   for (const el of document.querySelectorAll('lift-figure')) if (el.drawn) { el.shown = -1; el.draw(); }
 }
 // Framing for one view: the figure's bounds over the whole rep, centred, and shrunk only when they
@@ -206,18 +158,12 @@ class LiftFigure extends HTMLElement {
     this.L = L; this.drawn = true;
     const n = L.frames().length - 1;
     if (this.hasAttribute('still')) {
-      const i = Math.round(n * (L.stillAt ?? 0.5));
-      if (glOn(id)) this.innerHTML = `<img class="fig-still" alt="" src="${glStill(L, id, i)}">`;
-      else {
-        this.innerHTML = frameSvg(L, stillView(L), i, true, id);
-        // Swap in the 3D still (and then its strip) once the body has loaded.
-        if (glUse(id)) glReady().then((g) => { if (g && this.isConnected && this.L === L && !queue.includes(this)) { queue.push(this); pump(); } });
-      }
+      this.innerHTML = frameSvg(L, stillView(L), Math.round(n * (L.stillAt ?? 0.5)), true, id);
       thumbWatch(this);
       return;
     }
     if (this.builtFor !== id) {
-      this.builtFor = id; this.shown = -1; this.gl = false; this.cv = null;
+      this.builtFor = id; this.shown = -1;
       this.view = Math.min(this.view ?? lastView, L.views.length - 1);
       const controls = this.hasAttribute('controls'), big = this.hasAttribute('big');
       this.yaw = null;
@@ -227,23 +173,10 @@ class LiftFigure extends HTMLElement {
     if ((this.hasAttribute('controls') || this.hasAttribute('big')) && !this.stage.turnable) this.turnable();
     this.syncBar();
     this.show(this.phase || 0);
-    if (glUse(id) && !this.gl) glReady().then((g) => { if (g && this.isConnected && this.builtFor === id && !this.gl) this.toGl(); });
     if (!this.io && 'IntersectionObserver' in window) {
       this.io = new IntersectionObserver(([e]) => { this.visible = e.isIntersecting; if (this.visible) this.start(); else this.stop(); });
       this.io.observe(this);
     } else this.start();
-  }
-  // Switch the stage to the 3D body: a canvas the shared renderer's pictures are copied into.
-  toGl() {
-    if (!glFig(this.builtFor, this.L)) return;
-    this.gl = true;
-    this.cv = document.createElement('canvas');
-    this.stage.replaceChildren(this.cv);
-    const sw = this.querySelectorAll('.fig-key i');
-    if (sw[0]) sw[0].style.background = GL.m.GL_COLORS.work;
-    if (sw[1]) sw[1].style.background = GL.m.GL_COLORS.second;
-    this.shown = -1;
-    this.show(this.phase || 0);
   }
   // Frame at phase t (0 to 1 over one rep): there and back, or round and round for a cycle.
   show(t) {
@@ -253,17 +186,6 @@ class LiftFigure extends HTMLElement {
     const vk = this.yaw == null ? this.view : 'y' + this.yaw;
     if (i === this.shown && vk === this.shownView) return;
     this.shown = i; this.shownView = vk;
-    if (this.gl && this.cv) {
-      const dpr = Math.min(2, window.devicePixelRatio || 1), cv = this.cv;
-      const w = Math.round((this.stage.clientWidth || W) * dpr), h = Math.round((this.stage.clientHeight || H) * dpr);
-      if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; }
-      const v = this.L.views[this.view] || this.L.views[0], g = glFig(this.builtFor, this.L);
-      if (!g) return; // this build's body is still loading: it redraws when it's in
-      const src = g.draw(i, this.yaw ?? v[1], this.yaw == null ? v[2] : this.pitch ?? v[2], w, h), cx = cv.getContext('2d');
-      cx.clearRect(0, 0, w, h);
-      cx.drawImage(src, 0, 0);
-      return;
-    }
     this.stage.innerHTML = this.yaw == null ? frameSvg(L, this.view, i, false, this.builtFor) : turnSvg(L, this.yaw, this.pitch, i, this.builtFor);
   }
   // Drag the figure sideways to turn it to any angle; the view buttons go back to a set view. A
@@ -343,31 +265,9 @@ class LiftFigure extends HTMLElement {
 // reduced motion, the thumbnail shows its still pose.
 const STRIP_N = 16, stripN = (L) => (L.ms ? Math.round((STRIP_N * L.ms) / REP_MS) : STRIP_N);
 const strips = new Map();
-// 3D thumbnails: frames drawn side by side into one canvas, kept as an image.
-const TPX = 2 * TW; // pixels per tile, sharp on 2x screens
-function glTiles(L, id, idx) {
-  const g = glFig(id, L), v = L.views[stillView(L)], cv = document.createElement('canvas');
-  cv.width = TPX * idx.length; cv.height = TPX;
-  const cx = cv.getContext('2d');
-  idx.forEach((i, k) => cx.drawImage(g.draw(i, v[1], v[2], TPX, TPX), k * TPX, 0));
-  return cv;
-}
-const stills = new Map();
-function glStill(L, id, i) {
-  const key = `${id}|${build}|${i}`;
-  if (!stills.has(key)) stills.set(key, glTiles(L, id, [i]).toDataURL('image/webp', 0.85));
-  return stills.get(key);
-}
 function stripUrl(L, id) {
-  const gl = glOn(id), key = `${gl ? 'gl|' : ''}${id}|${build}`;
+  const key = `${id}|${build}`;
   if (strips.has(key)) return strips.get(key);
-  if (gl) {
-    const n = L.frames().length - 1, SN = stripN(L), idx = [];
-    for (let k = 0; k < SN; k++) { const t = k / SN, p = L.loop ? t : 0.5 - 0.5 * Math.cos(2 * Math.PI * t); idx.push(Math.round(p * n)); }
-    const url = glTiles(L, id, idx).toDataURL('image/webp', 0.85);
-    strips.set(key, url);
-    return url;
-  }
   const n = L.frames().length - 1, view = stillView(L), tiles = [], SN = stripN(L);
   for (let k = 0; k < SN; k++) {
     const t = k / SN, p = L.loop ? t : 0.5 - 0.5 * Math.cos(2 * Math.PI * t);

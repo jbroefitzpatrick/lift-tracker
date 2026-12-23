@@ -139,7 +139,10 @@ export function prescription(p) {
   iso = fixRange(iso, 4);
 
   const sets = clamp(Math.round(blend('sets') * volMult), 2, 5);
-  const mainSets = clamp(Math.round(blend('mainSets') * volMult), 2, 5);
+  // Sets per focus lift come from the goals. Experience raises weekly volume, which the accessories
+  // carry, not the focus lift's sets: strength gains in a session level off after about 2 sets of a
+  // lift (remmert2025), and a lift's last sets cost the most time and fatigue.
+  const mainSets = clamp(Math.round(blend('mainSets') * Math.min(1, volMult)), 2, 5);
   const isoSets = clamp(Math.round(blend('isoSets') * volMult), 2, 4);
   const weekly = blendR('weekly').map((x) => Math.round(x * volMult));
   const rirLo = clamp(Math.round(rir - 1), 0, 3);
@@ -402,7 +405,7 @@ function pickExercise(db, p, slotKey, variant, usedToday, role) {
   return cands[Math.min(variant, cands.length - 1)];
 }
 
-function roleRx(rx, role) {
+export function roleRx(rx, role) {
   if (role === 'plyo') return { sets: 3, repMin: 5, repMax: 5, restSec: 75 };
   if (role === 'main') return { sets: rx.mainSets, repMin: rx.main[0], repMax: rx.main[1], restSec: rx.restMain };
   if (role === 'comp') return { sets: rx.sets, repMin: rx.comp[0], repMax: rx.comp[1], restSec: rx.rest };

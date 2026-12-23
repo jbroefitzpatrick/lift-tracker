@@ -403,3 +403,6 @@ Sweep:
 - Also tried: a 30% share of the arm's roll at the shoulder at every angle (roll=0.2:1.1:0.3): fewer sheets on the sculpt (3626 to 2935) and the bots' front squat bar depth back by 0.6 cm, but more sheets on the bots (male 1220 to 1404, female 939 to 1201) and a small crease on the male's shoulder (R03). Not kept.
 - Time: about 66 minutes (17:09 to 18:15 UTC).
 - Next: the knuckle crease on the sculpt's hand in bb-row, the hip thrust's glutes on the shorts (weak at app size: the user should say if glutes on the cloth is the look they want); then queue item 1 (the shoulders are now mostly done by this pass: check pull-up, chin-up and front squat from every side) and item 3 (proportions: delts and lats). Next in the rotation: close-grip-bench.
+
+## 2026-12-23 3D work scrapped
+The user scrapped the 3D bodies (sculpt, X Bot, Y Bot, WebGL). Removed from this branch: js/figure-gl.js, js/body-pose.js, js/vendor/three.js, assets/body-*.bin, tools/body/. Kept: the SVG figure fixes (pull-up lats, rounded glutes, hip-thrust chin tuck, front-squat rack, goblet squat elbows, joint-shaped muscles, hack squat handles, chin-up grips). Checks after the cleanup match main: nancheck 0, lifts-check 0 fails, side-check 1 (inchworm), limbs 0, boxclip 52 over 2.5 cm. Passes from here refine the SVG figures only (REFINE.md). Next in the rotation: close-grip-bench.

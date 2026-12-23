@@ -19,7 +19,7 @@ import { weeklySets } from './groups.js';
 import { isAvailable } from './gym.js';
 import { focusFor, blockInfo } from './blocks.js';
 import { liftLoads } from './fatigue.js';
-import { weekShapes as buildShapes, ownRest } from './week-shape.js';
+import { weekShapes as buildShapes, ownRest, LIGHTER_NOTE } from './week-shape.js';
 
 // Position in the week (0 = the first day, which follows the week-start setting).
 export const dayIndex = (d) => weekPos(d);
@@ -100,17 +100,51 @@ function prio(db, it, focus) {
 
 // Renumber groups 1, 2, 3a/3b… keeping linked items together.
 export function relabelGroups(items) {
-  const keys = [];
-  for (const it of items) { const k = groupNum(it.group); if (!keys.includes(k)) keys.push(k); }
-  const size = (k) => items.filter((i) => groupNum(i.group) === k).length;
+  // Read every group before renaming any, so a renamed group isn't counted as another.
+  const was = items.map((it) => groupNum(it.group));
+  const keys = [...new Set(was)];
+  const size = (k) => was.filter((x) => x === k).length;
   const pos = {};
-  for (const it of items) {
-    const k = groupNum(it.group);
+  for (const [i, it] of items.entries()) {
+    const k = was[i];
     const n = keys.indexOf(k) + 1;
     pos[k] = (pos[k] || 0) + 1;
     it.group = size(k) > 1 ? `${n}${'abcdefgh'[pos[k] - 1]}` : String(n);
   }
   return items;
+}
+
+// The order you train in: when your last two workouts on a day both did its exercises in the same
+// order, and the plan's differs, the plan takes your order. Only the day's own exercises count, by
+// superset group; ones you didn't do, or split up, keep their places. A workout counts for the plan day it came from;
+// one built from two days (a shortened week) is left out. Returns a line for the workout summary, or null.
+const DAY_FULL = { mon: 'Monday', tue: 'Tuesday', wed: 'Wednesday', thu: 'Thursday', fri: 'Friday', sat: 'Saturday', sun: 'Sunday' };
+export const fromDay = (s) => (s.freestyle ? null : !s.templates ? s.day : s.templates.length === 1 ? s.templates[0] : null);
+export function learnOrder(db, saved) {
+  const day = fromDay(saved);
+  const plan = day && db.plan[day];
+  if (!plan?.items?.length) return null;
+  const own = new Map(plan.items.map((it) => [it.uid, groupNum(it.group)]));
+  // A superset done apart (something else between its exercises) says nothing about where it goes.
+  const split = new Set();
+  const seq = (s) => {
+    const gs = (s.entries || []).map((e) => own.get(e.uid)).filter((g) => g != null);
+    gs.forEach((g, i) => { if (i && gs[i - 1] !== g && gs.slice(0, i - 1).includes(g)) split.add(g); });
+    return [...new Set(gs)];
+  };
+  const prev = [...db.sessions].reverse().find((s) => s.id !== saved.id && s.date < saved.date && fromDay(s) === day);
+  if (!prev) return null;
+  const seen = [seq(saved), seq(prev)].map((x) => x.filter((g) => !split.has(g)));
+  const [a, b] = seen;
+  const common = a.filter((g) => b.includes(g));
+  if (common.length < 3 || common.join() !== b.filter((g) => a.includes(g)).join()) return null;
+  const planned = [...new Set(plan.items.map((it) => groupNum(it.group)))];
+  if (planned.filter((g) => common.includes(g)).join() === common.join()) return null;
+  let k = 0;
+  const order = planned.map((g) => (common.includes(g) ? common[k++] : g));
+  plan.items = order.flatMap((g) => plan.items.filter((it) => groupNum(it.group) === g));
+  relabelGroups(plan.items);
+  return `${DAY_FULL[day]}'s order now matches the way you did it the last two times.`;
 }
 
 // Swap exercises the day's gym can't do for the most similar ones it can.
@@ -288,6 +322,8 @@ export function composeWeek(db, avail, fromDay = todayKey(), { keepCardio = fals
     if (g.notes.length || fit.notes.length) summary.push(`${label}: ${[...g.notes, ...fit.notes].join('; ')}`);
   }
   const week = { start, avail, days, off, paced: true, ...(chosen ? { shape: { key: chosen.key, templates: todo.map((t) => t.day) } } : {}) };
+  // A heavy lift that became its lighter version says so.
+  for (const d of chosen?.days || []) for (const it of d.items) if (it.note === LIGHTER_NOTE) summary.push(`${db.exercises[it.exerciseId].name} in place of a second heavy lift on ${d.day[0].toUpperCase()}${d.day.slice(1)}, lighter for 8 to 12 reps`);
   if (chosen) summary.unshift(`${chosen.name} this week.`);
   else if (todo.length > open.length && open.length) summary.unshift(`${todo.length} sessions in ${open.length} day${open.length > 1 ? 's' : ''}: every focus lift still gets done once.`);
   if (!open.length) summary.unshift('No training days this week. The plan picks up again next Monday.');

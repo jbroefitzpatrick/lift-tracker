@@ -9,7 +9,3 @@ node_modules/
 
 # Figure tool renders
 tools/figures/out/
-
-# MakeHuman sources for tools/body/build.mjs (fetch.sh downloads them)
-tools/body/src/
-

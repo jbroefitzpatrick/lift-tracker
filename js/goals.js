@@ -6,6 +6,7 @@
 // db.muscleGoals = { groupId: goal } and plan items may carry item.goal (one exercise).
 // The exercise's own goal wins, then its main muscle's group, then the plan's defaults.
 import { groupOfMuscle } from './groups.js';
+import { prescription, roleRx } from './builder.js';
 
 export const GOALS = {
   strength: { name: 'Strength', desc: 'Heavier weights for fewer reps, with long rests.' },
@@ -30,6 +31,22 @@ export function goalFor(db, item, ex) {
 export function goalRx(goal, ex) {
   const r = RX[goal]?.[ex?.category === 'compound' ? 'compound' : 'accessory'];
   return r ? { repMin: r[0], repMax: r[1], restSec: r[2] } : null;
+}
+
+// A swap into a different kind of exercise (a compound for an accessory, or the reverse) takes the
+// new exercise's own range and rest: its muscle goal's if one applies, else the plan's for that kind.
+// Otherwise a stability ball bridge could keep a Romanian deadlift's 3 to 6 reps.
+export function refitRange(db, it, fromId) {
+  const from = db.exercises[fromId];
+  const to = db.exercises[it.exerciseId];
+  if (!from || !to || (from.category === 'compound') === (to.category === 'compound')) return;
+  if (to.category === 'conditioning' || ['mobility', 'prehab'].includes(to.pattern)) return;
+  let r = goalRx(goalFor(db, it, to), to);
+  if (!r && db.profile?.goals) { const x = roleRx(prescription(db.profile), to.category === 'compound' ? 'comp' : 'iso'); r = { repMin: x.repMin, repMax: x.repMax, restSec: x.restSec }; }
+  if (!r) return;
+  Object.assign(it, { repMin: r.repMin, repMax: r.repMax });
+  // In a superset the rest sits on the pair: keep it, and set the rest for when it's done alone.
+  if (it.restSec === 0 && it.soloRest) it.soloRest = r.restSec; else it.restSec = r.restSec;
 }
 
 // Applies goals to the plan: every item whose exercise or main muscle has a goal gets its range.

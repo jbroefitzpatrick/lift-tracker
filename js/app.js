@@ -36,7 +36,7 @@ import { goalProgress, goalHit, getGoal } from './big-goal.js';
 import { recordCheck, liftMax, setMax } from './estimate.js';
 import { onFinish as tuneOnFinish, unsent as tuneUnsent } from './tuning.js';
 import { createPeople } from './ui-people.js';
-import { moveDay, copyDayTo, catchUpDay, laggingMuscles, maxDayTo, liftTemplates, adjustDay, syncWeekItem } from './week.js';
+import { moveDay, copyDayTo, catchUpDay, laggingMuscles, maxDayTo, liftTemplates, adjustDay, syncWeekItem, learnOrder } from './week.js';
 import { estimatedMax, testPlan, PEAKS, peakLength, peakWeek, startPeak, peakTestDate, TEST_REST, MAX_AIM } from './maxes.js';
 import { PROGRAMS, QUICKSTARTS, programPlan } from './programs.js';
 import { scheduleRest, cancelRest } from './push.js';
@@ -59,7 +59,7 @@ import { createTour } from './tour.js';
 import { initGestures } from './gestures.js';
 import { setUnit, wUnit, toDisp, fromDisp, wt, wtEst, KG_GYM, LB_GYM, weightStepper } from './units.js';
 import { createPlanTools } from './ui-plantools.js';
-import { GOALS as MGOALS, applyGoals } from './goals.js';
+import { GOALS as MGOALS, applyGoals, refitRange } from './goals.js';
 import { createHealth } from './health.js';
 import { morph } from './morph.js';
 import { createProgressScreens } from './screen-progress.js';
@@ -771,6 +771,8 @@ function finishWorkout() {
   if (o?.later?.length) { o.items = o.later; delete o.later; o.name = `${o.name} (part 2)`; }
   const planBefore = JSON.stringify(db.plan[s.day] || null);
   saved.adjustments = applyCheckins(db, saved, weeklyCapReached);
+  const reordered = learnOrder(db, saved);
+  if (reordered) saved.adjustments.push({ exerciseId: null, text: reordered });
   if (JSON.stringify(db.plan[s.day] || null) !== planBefore) db.settings.planNews = [...new Set([...(db.settings.planNews || []), s.day])];
   // Conditioning work counts toward the week's cardio minutes.
   const isCond = (e) => db.exercises[e.exerciseId]?.category === 'conditioning';
@@ -1036,7 +1038,7 @@ function openReview() {
   const fmt = (d) => parseDate(d).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
   const max = Math.max(...r.bars.map((b) => Math.max(b.sets, b.hi)), 1);
   const bar = (b) => {
-    const state = b.sets < b.lo ? 'under' : b.sets > b.hi * 1.15 ? 'over' : 'ok';
+    const state = b.sets < b.lo - 1 ? 'under' : b.sets > b.hi * 1.15 ? 'over' : 'ok'; // within one set of the minimum is on target
     return `<div class="vbar ${state}"><span class="vbar-name">${esc(b.name)}</span><span class="vbar-track"><i class="vbar-band" style="left:${(b.lo / max) * 100}%;width:${((b.hi - b.lo) / max) * 100}%"></i><i class="vbar-fill" style="width:${Math.min(100, (b.sets / max) * 100)}%"></i></span><b class="num">${b.sets}</b></div>`;
   };
   openSheet(`<h2>Last week</h2>
@@ -2107,6 +2109,7 @@ function swapInPlan(day, uid, newId, force = false) {
   keepWarm(() => {
     for (const k of ['role', 'variants', 'rotate', 'autoVar']) delete it[k];
     it.exerciseId = newId;
+    refitRange(db, it, before.exerciseId);
     it.manual = true; // chosen by hand: kept when the plan is rebuilt
     syncWeekItem(db, before, it, { force });
   });
@@ -3802,7 +3805,7 @@ const actions = {
     const inPlan = picker.scope === 'plan' && swapInPlan(ui.day, picker.uid, d.id, true);
     if (!inPlan && notStarted()) {
       const drill = (it) => { it.exerciseId = d.id; const m = ex.metric === 'time' ? 'time' : 'reps'; if (m !== it.metric) { it.metric = m; it.target = m === 'time' ? 30 : 10; it.repMin = it.repMax = m === 'reps' ? it.target : 1; } };
-      if (!keepWarm(() => draftEdit(ui.day, picker.uid, extraPhase(picker.uid) ? drill : (it) => { it.exerciseId = d.id; delete it.role; delete it.variants; it.manual = true; }))) return;
+      if (!keepWarm(() => draftEdit(ui.day, picker.uid, extraPhase(picker.uid) ? drill : (it) => { const was = it.exerciseId; it.exerciseId = d.id; delete it.role; delete it.variants; it.manual = true; refitRange(db, it, was); }))) return;
       closeSheet(); render(); return toast(`Swapped to ${ex.name} for this ${FULL_DAY[ui.day]}.`, less);
     }
     if (picker.scope === 'today' || sessionFor(ui.day)) swapInSession(picker.uid, d.id);
