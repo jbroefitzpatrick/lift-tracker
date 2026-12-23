@@ -124,7 +124,7 @@ export function muscleFields({ pos, joints: J, bi, bw, BONES, tris, nrm, smooth 
     // large triangles the drawn edge falls inside each triangle where the plane does, instead of
     // zigzagging along triangle edges between saturated vertices.
     F.shorts[i] = and((hipY + 9 - Y) / 8, thigh > 0.35 ? (0.44 - limb(p, s, 'upperleg01', 'lowerleg01', [1, 0, 0]).t) / 0.18 : (Y - (hipY - 30)) / 8, (trunk + thigh - 0.3) * 4);
-    F.top[i] = and((Y - (shY - 26 + 3 * (Z < 6 ? 1 - Z / 6 : 0))) / 6, (shY + 4 - Y) / 6, (trunk - 0.2) * 4, (Z < 14 && Y > shY - 3) ? (Z > 9 ? 1 : (Y < shY - 1 ? 1 : -1)) : 1, (17.5 - Z) / 6);
+    F.top[i] = and((Y - (shY - 26 + 3 * (Z < 6 ? 1 - Z / 6 : 0))) / 6, (shY + 4 - Y) / 6, (trunk - 0.2) * 4, or((Z - 9) / 4, (shY - 1 - Y) / 4), (17.5 - Z) / 6);
   }
   // Smooth each field over the skin, so its zero line (the drawn edge) is a clean curve rather than
   // following the mesh's edges.
