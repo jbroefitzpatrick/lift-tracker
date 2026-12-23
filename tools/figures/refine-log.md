@@ -363,3 +363,42 @@ Sweep:
 - Not run: the browser tests (figv, overflow, v36) are not in the cloud repo; the user runs them before merging.
 - sw.js already at lift-v120 on this branch against main, so no bump.
 - Next: queue item 0, shoulders: the upper arm roll (above) first, then the muscle highlights and bars clipping the sculpt. Next in the rotation: incline-bench.
+
+## 2026-12-23 scheduled pass (2): incline-bench, sculpt queue item 0 (shoulder tears, shading at bends, bars in the body, highlights, shorts edges), items 2 and 3 begun, with the full sweep (v120, no bump)
+Measures (scratch tools, not committed; key lifts, 9 frames each, all three bodies). Sheets: shoulder-area edges grown by more than 2.5 cm. Folds: shoulder-area triangles facing more than 100 degrees from the shading normals. Bar depth: how far the bar's axis sits inside the skin. Start of pass to end:
+- Sheets: sculpt 26222 to 3885, male 5686 to 1212, female 5516 to 918.
+- Folds: sculpt 23930 to 4194, male 2760 to 172, female 2131 to 143.
+- Bar depth on the sculpt: bench 5.0 to 2.2 cm, incline 5.9 to 1.5, close-grip 5.4 to 2.6, decline 5.6 to 2.4, bb-row 5.1 to 2.1, deadlift 4.2 to 2.6, rdl 4.1 to 2.3, front squat 5.1 to 1.9, ohp rack 5.9 to 3.6 (under the jaw), hip thrust 2.3 to 1.0. The bots: the same or better, except front squat (male 2.1 to 3.4, female 2.6 to 3.3 at the delts; see below).
+Queue item 0, shoulder tears (the upper arm roll the last pass measured):
+- Looked wrong (A0, A1): back squat, pull-up and ohp tore at the armpit and stood a white sheet from the shoulder tip to the chest; the shoulder top stood up in horns in the front squat.
+- Changed:
+  - js/body-pose.js: the skin round the shoulder takes only the upper arm's swing away from the chest; the arm's roll about its length fades in down the arm (from 20% of its length to past the elbow), as the humerus turns under the deltoid. Overhead (arm 100 to 140 degrees from hanging) the full roll comes back to the shoulder: tried without it, and ohp and pull-up got worse. New: alignQ(), smooth(), up(), ua.sw (swing-only frame), ua.tw. Each vertex now blends the short way from its own first bone (it took the first bone's unrolled frame before).
+  - js/body-pose.js: shoulder rise. An arm raised past about 85 degrees turns the shoulder girdle up (up to 18 degrees about the chest's front axis, pivot near the breastbone), so the shoulder joint rises about 4 to 5 cm overhead, and the chest skin round the shoulder follows by a fixed per-vertex falloff (restOf R.gw). The male bot's ohp sheets went from 266 to 2 with it.
+  - tools/body/bot.mjs finishBody, sculpt only: armpits() smooths torso, chest and arm weights over the skin round the armpit's deepest point (150 passes, radius 13 cm). shoulderCap() fades the arm's weight above the shoulder joint to the chest: Mixamo's auto-rig gave the arm 20 to 60% of the skin up to 12 cm above the joint and onto the trap. The bots' armpits have hard weights, so armpits() finds nothing there and their bins are unchanged by it.
+- Tried and dropped: a tighter radius on the arm's side of the armpit (rArm 6 to 20): sharper change again, more sheets. Reverted.
+- Checked (A2, A5, G1 to G4, F3, F4, R1, RP1 at 5 phases of ohp, pull-up and front squat): no tears or sheets at the armpit or shoulder top on any key lift. Left: a faint vertical crease on the side of the chest at the top of the ohp; the front squat's front delt is pressed in under the bar (the bots' bar depth there went up 1 to 1.3 cm because the front of the shoulder no longer rolls; full roll gave more sheets, so it stays).
+Queue item 0, shading at bends:
+- js/body-pose.js bendNormals(), used by figure-gl.js: where the skinned normal and the posed surface differ by more than about 30 degrees, the posed surface's normal takes over (fully past about 70). The dark underside of a raised arm, the streaks at the armpit and the wrong shadows at the front squat's shoulder are gone; flat areas keep the smooth skinned shading. It halved the folds on all three bodies (NN0 to NN3). render.html: bend=hi:lo, roll=, girdle= for tuning.
+Queue item 0, bars in the body (the sculpt's bulk, checked against the bots, not the motion):
+- tools/body/bot.mjs finishBody, sculpt only (SLIM): chest and belly brought in toward the joint line (front 0.82: they stood 19 to 21 cm ahead of it, the bots 14 to 18), thighs 14% slimmer round the femur (25 cm deep against 18), traps and shoulder tops lowered (skin 12.7 cm above the shoulder joints against the bots' 7.4 to 8.8) and thinned, the throat and upper chest brought in (13.9 cm ahead of the joints at the collarbones against 9.1), the neck 2.5 cm shorter and the head 7 cm back over it (HEADS: it sat 4.5 cm ahead of the bots' and the ohp bar went through the face). This is also a first step on queue item 3: less bodybuilder (T1 to T7, N1 to N7).
+- A first try at the traps (fading out past the shoulder tip) left pointed delt tips: changed to fade only toward the neck.
+Queue item 0, muscle highlights:
+- Hamstrings (main in deadlift and rdl) showed only as a thin band under the hem from the side: the field now reaches round the outside of the thigh to the quads' edge (H5, H6), all bodies.
+- Lower back showed as two thin strips on the sculpt: the erectors are now columns from the sacrum to the lower ribs, and every field is clamped to -1..1 before smoothing (a far-off bound of -10 dragged edges inward as the passes averaged it in) (LB to LB3), all bodies.
+- Triceps on the sculpt looked short: measured, the field reaches 90% of the way to the elbow, as on the male bot. No change.
+Queue item 0, shorts edge:
+- Sculpt: the waistband cut ramps over 1.5 cm and is smoothed 8 passes: the jagged teeth along the band are gone (WB1, WB2).
+- Bots: the clothes fields (shorts, female top) ramp over 6 to 8 cm and skip the smoothing, so the edge falls inside the large triangles where the plane does: straight waist and hem edges, no white flecks, no V notch on the male (WB3 to WB6). Left: the female top's lower edge is still blocky at the back in a deep squat (it was before too).
+Queue item 2 (surface) begun: the sculpt's normals averaged over the skin (8 passes) and its shape smoothed (6 Taubin passes), hands and head kept, the shorts' normals kept so the band still shades. The bodybuilder grain and sharp cuts no longer read as noise (SF0, SF8b, SP01), and it cut the folds again (13551 to 4194).
+Grips (tried, reverted): the front squat rack hand. All three bodies hold the bar across the heel of an open hand, fingers up. A hooked hand (cup grip for a bar 6 to 9 cm from the hand point) barely changed it, because the solver puts the bar at the heel of the hand. Needs the rack hand placed in js/figure-lifts.js (bar on the fingers, wrist back) next.
+Rotation (incline-bench), on all three bodies (IB1 to IB5):
+- Chest and front delts read as main, triceps as also worked, in all three views; fists close round the bar; the bar sits over the chest at the bottom, nothing through the body (1.5 cm into the sculpt's chest, was 5.9); head neutral on the bench. At the top the sculpt's front delt patch is small from the feet end (the arm covers it), and its shoulder skin is clean (the start of the pass showed a fold sheet at the armpit there). No change to the motion.
+Sweep:
+- check.mjs: 474 figures, 0 to look at, after every change.
+- Motion checks (prep, rom all, jump2, clear-check 19 over 1 cm, flick all 40 pairs, limbs 0, side-check 1 (the known inchworm), lifts-check 0 fails, nancheck 0, boxclip 52 over 2.5 cm, forescan, cues, cues-side): the same as the last pass (no motion changed).
+- undefs: body-pose.js, figure-gl.js, bot.mjs, muscles.mjs only the typed arrays and process.
+- Key lifts at 320 by 240 on all three bodies (K2, K3, K4ab, KF, W2, W2m): no regressions. Note: render.html loses the first canvases' WebGL contexts past about 16 canvases on one page; render in groups.
+- Not run: the browser tests (figv, overflow, v36) are not in the cloud repo; the user runs them before merging.
+- sw.js already at lift-v120 on this branch against main, so no bump.
+- Time: about 60 minutes of work.
+- Next: the front squat rack hand (figure-lifts.js), the ohp crease on the side of the chest, the female top's edge; then queue item 1 (the shoulders are now mostly done by this pass: check pull-up, chin-up and front squat from every side) and item 3 (proportions: delts and lats). Next in the rotation: close-grip-bench.
