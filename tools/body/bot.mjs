@@ -17,7 +17,7 @@ const SRC = path.join(path.dirname(fileURLToPath(import.meta.url)), 'src');
 // which gave its hands one finger chain: their weights and joints come from mannequin.mjs instead.
 const FILES = { male: 'X Bot.fbx', female: 'Y Bot.fbx', sculpt: 'mannequin-36k_skel.fbx' };
 const ARM_DOWN = 58;
-const HEADS = { male: { scale: 0.86, back: 2 }, female: { scale: 0.84, back: 3.5 }, sculpt: { scale: 0.85, back: 7 } }; // degrees the arms come down from the T-pose (the rest pose's arms hang about 30 out)
+const HEADS = { male: { scale: 0.86, back: 2 }, female: { scale: 0.84, back: 3.5 }, sculpt: { scale: 0.85, back: 7, down: 2.5 } }; // degrees the arms come down from the T-pose (the rest pose's arms hang about 30 out)
 
 async function three() {
   const { url } = await deps();
@@ -246,6 +246,18 @@ export function finishBody(src, sex) {
     for (let a = 0; a < 3; a++) rest[i * 3 + a] += w * ((piv[a] + (rest[i * 3 + a] - piv[a]) * HEAD.scale - rest[i * 3 + a]) + (a === 0 ? -HEAD.back : 0));
   }
   J.headC = [piv[0] + (J.headC[0] - piv[0]) * HEAD.scale - HEAD.back, piv[1] + (J.headC[1] - piv[1]) * HEAD.scale, 0];
+  // A shorter neck (the sculpt's head stood 2 to 3 cm higher over its shoulders than the bots'): the
+  // head and the top of the neck come down, the neck taking it over its lower 10 cm.
+  if (HEAD.down) {
+    const nY = J['neck01.h'][1] - 2;
+    for (let i = 0; i < nv; i++) {
+      let w = 0;
+      for (let k = 0; k < 4; k++) if (bi[i * 4 + k] === hb || bi[i * 4 + k] === B.neck) w += bw[i * 4 + k] / 255;
+      const t = Math.max(0, Math.min(1, (rest[i * 3 + 1] - nY) / 10));
+      if (w && t) rest[i * 3 + 1] -= HEAD.down * t * Math.min(1, w);
+    }
+    J.headC[1] -= HEAD.down;
+  }
   trunkFront(rest, nrm, nv, bi, bw, J, B, SLIM[sex]);
   shoulderCap(rest, nv, bi, bw, J, B, CAP[sex]);
   armpits(rest, nv, tris, bi, bw, J, B, ARMPIT[sex]);
@@ -257,7 +269,7 @@ export function finishBody(src, sex) {
 // bars sank 4 to 6 cm into it in benches, rows and the press's rack. Bring the front of the trunk in
 // toward that line by `front` (the skin's trunk share of it, so arms and thighs are untouched), and
 // turn the normals to match the flatter front. Then the thighs (below).
-const SLIM = { sculpt: { front: 0.82, thigh: 0.86 } };
+const SLIM = { sculpt: { front: 0.82, thigh: 0.86, trapsUp: 0.32, trapsDeep: 0.18 } };
 function trunkFront(pos, nrm, nv, bi, bw, J, B, opt) {
   if (!opt) return;
   const sh = [0, 1, 2].map((k) => (J['upperarm01.R.h'][k] + J['upperarm01.L.h'][k]) / 2);
@@ -272,6 +284,26 @@ function trunkFront(pos, nrm, nv, bi, bw, J, B, opt) {
     const f = 1 - (1 - opt.front) * wt * Math.min(1, d / 4);
     pos[i * 3] = xc + d * f;
     if (nrm) { const nx = nrm[i * 3] / f, l = Math.hypot(nx, nrm[i * 3 + 1], nrm[i * 3 + 2]) || 1; nrm[i * 3] = nx / l; nrm[i * 3 + 1] /= l; nrm[i * 3 + 2] /= l; }
+  }
+  // Traps and shoulder tops: the sculpt's skin stands 12.7 cm above its shoulder joints (the bots' 7.4
+  // and 8.8) and its neck base is 23 cm deep (16.5): a bodybuilder's traps, and bars sank into them in
+  // squats and the press's rack. Lower the skin above the joints by `trapsUp` of its height and bring
+  // its front and back in by `trapsDeep`, fading in from the side of the neck outward.
+  if (opt.trapsUp) {
+    const sm = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+    const shY = (J['upperarm01.R.h'][1] + J['upperarm01.L.h'][1]) / 2, xc = (J['upperarm01.R.h'][0] + J['upperarm01.L.h'][0]) / 2;
+    for (let i = 0; i < nv; i++) {
+      if (bi[i * 4] === B.head) continue;
+      const z = Math.abs(pos[i * 3 + 2]), dy = pos[i * 3 + 1] - shY, fz = sm(3, 12, z);
+      if (!fz || dy < -6) continue;
+      const fy = 1 - opt.trapsUp * fz, fx = 1 - opt.trapsDeep * fz * sm(-6, 1, dy);
+      if (dy > 0) pos[i * 3 + 1] = shY + dy * fy;
+      pos[i * 3] = xc + (pos[i * 3] - xc) * fx;
+      if (nrm) {
+        const m = [nrm[i * 3] / fx, nrm[i * 3 + 1] / (dy > 0 ? fy : 1), nrm[i * 3 + 2]], l = Math.hypot(...m) || 1;
+        for (let k = 0; k < 3; k++) nrm[i * 3 + k] = m[k] / l;
+      }
+    }
   }
   // Thighs: the sculpt's are 25 cm deep against the bots' 18 (bars sank into them in deadlifts).
   // Bring them in round the femur by `thigh`, by the skin's thigh weight, fading in below the hip.
