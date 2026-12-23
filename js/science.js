@@ -334,6 +334,16 @@ export const REFS = {
     finding: '67 studies: growth and strength both rise with weekly volume, with diminishing returns (stronger for strength). Frequency adds strength gains; for growth, total volume matters more than frequency. Counting a set as ½ for secondary muscles fit the data best.',
     url: 'https://sportrxiv.org/index.php/server/preprint/view/460',
   },
+  remmert2025: {
+    cite: 'Remmert JF, Robinson ZP, Pelland JC, et al. (2025). Is there too much of a good thing? Meta-regressions of the effect of resistance training volume per session on muscle hypertrophy and strength. SportRxiv preprint.',
+    finding: 'More sets in one session gave more growth and strength, with diminishing returns: past about 11 sets for a muscle in a session (helpers counting half), further sets showed no clear extra growth. For strength the curve flattened much sooner, after about 2 sets of a lift in a session.',
+    url: 'https://sportrxiv.org/index.php/server/preprint/view/537',
+  },
+  fatigueFlexion: {
+    cite: 'Dolan P, Adams MA (1998). Repetitive lifting tasks fatigue the back muscles and increase the bending moment acting on the lumbar spine. J Biomech 31(8):713–721.',
+    finding: 'As the back muscles tired over repeated lifts, the lower back bent further, raising the estimated bending load on the lumbar spine by about a third. Studies of deadlifts to failure report the same rise in trunk flexion.',
+    url: 'https://pubmed.ncbi.nlm.nih.gov/9796671/',
+  },
   schoenfeld2019freq: {
     cite: 'Schoenfeld BJ, Grgic J, Krieger J (2019). How many times per week should a muscle be trained to maximize muscle hypertrophy? J Sports Sci 37(11):1286–1295.',
     finding: 'Across 25 studies, when weekly volume was matched, training a muscle more or less often made no significant difference to growth.',

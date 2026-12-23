@@ -86,7 +86,7 @@ export function createTrain(ctx) {
       <button class="btn primary block big" data-a="wk-apply">Apply</button>
       ${ctx.db.week?.start === mondayOf(todayStr()) ? '<button class="btn block" data-a="wk-reset">Reset to plan</button>' : ''}
       <button class="btn plain block" data-a="close-sheet">Cancel</button>
-      <p class="muted small">Keeping your weekly sets matters more than keeping the usual days. ${ctx.refChips(['schoenfeld2019freq', 'grgic2018freq', 'pelland2026', 'spiering2021', 'rpLandmarks'])}</p>`);
+      <p class="muted small">Keeping your weekly sets matters more than keeping the usual days. ${ctx.refChips(['schoenfeld2019freq', 'grgic2018freq', 'pelland2026', 'remmert2025', 'simao2012', 'schoenfeld2017load', 'spiering2021', 'rpLandmarks'])}</p>`);
   }
 
   // ---------- Missed a day, or a day that won't work ----------
