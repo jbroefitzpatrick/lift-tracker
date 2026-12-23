@@ -3,7 +3,7 @@
 // posed body from body-pose.js, worked muscles painted on the skin, and simple gear. Loaded only when
 // a figure opens; figure-view.js falls back to the SVG figure without WebGL.
 import * as THREE from './vendor/three.js';
-import { parseBody, poseBody, muscleValues, clothValues, shortsValues, headNormals } from './body-pose.js';
+import { parseBody, poseBody, muscleValues, clothValues, shortsValues, headNormals, bendNormals } from './body-pose.js';
 import { add, sub, mul, norm, len, cross, dot } from './figure.js';
 
 // Plate look: a light matte body, worked muscles in one strong colour.
@@ -136,10 +136,10 @@ export class GLFigure {
     let f = this.cache.get(i);
     if (!f) {
       const J = this.L.frames()[i];
-      // Normals: the body's own (from the full sculpt, turned with the bones), or worked out from
-      // the posed mesh.
+      // Normals: the body's own (from the full sculpt, turned with the bones, and the posed surface's
+      // where the skin bends far from them), or worked out from the posed mesh.
       const mats = {}, n = this.body.nrm ? new Float32Array(this.body.nV * 3) : null, p = poseBody(this.body, J, { mats, normals: n });
-      if (n) f = { p, n, J };
+      if (n) f = { p, n: bendNormals(this.body, p, n), J };
       else {
         this.pos.array.set(p); this.pos.needsUpdate = true;
         this.geo.computeVertexNormals();

@@ -392,6 +392,33 @@ export function poseBody(body, J, opts = {}) {
   return out;
 }
 
+// Normals where the skin bends: the skinned normals (the body's rest normals turned with their bones)
+// keep the sculpt's smooth shading, but where skin stretches, folds or twists (armpits, the underside of
+// a raised arm, the front of the shoulder in a front squat) the surface turns away from them, and the
+// light then lands as dark streaks and wrong shadows. There the normals of the posed surface take
+// over: fully when the two differ by more than about 70 degrees, not at all within 30.
+export function bendNormals(body, P, N) {
+  const n = body.nV, T = body.tris, F = new Float32Array(n * 3);
+  for (let t = 0; t < T.length; t += 3) {
+    const a = T[t] * 3, b = T[t + 1] * 3, c = T[t + 2] * 3;
+    const ux = P[b] - P[a], uy = P[b + 1] - P[a + 1], uz = P[b + 2] - P[a + 2], vx = P[c] - P[a], vy = P[c + 1] - P[a + 1], vz = P[c + 2] - P[a + 2];
+    const fx = uy * vz - uz * vy, fy = uz * vx - ux * vz, fz = ux * vy - uy * vx;
+    for (const v of [a, b, c]) { F[v] += fx; F[v + 1] += fy; F[v + 2] += fz; }
+  }
+  for (let i = 0; i < n * 3; i += 3) {
+    const l = Math.hypot(F[i], F[i + 1], F[i + 2]);
+    if (l < 1e-9) continue;
+    const fx = F[i] / l, fy = F[i + 1] / l, fz = F[i + 2] / l, d = fx * N[i] + fy * N[i + 1] + fz * N[i + 2];
+    const t = Math.max(0, Math.min(1, (BEND_HI - d) / (BEND_HI - BEND_LO))), k = t * t * (3 - 2 * t);
+    if (!k) continue;
+    const x = N[i] * (1 - k) + fx * k, y = N[i + 1] * (1 - k) + fy * k, z = N[i + 2] * (1 - k) + fz * k, m = Math.hypot(x, y, z) || 1;
+    N[i] = x / m; N[i + 1] = y / m; N[i + 2] = z / m;
+  }
+  return N;
+}
+let BEND_HI = 0.87, BEND_LO = 0.34;
+export function setBend(hi, lo) { BEND_HI = hi; BEND_LO = lo; } // for tuning (render.html bend=)
+
 // Per-vertex muscle values for an exercise: [main, also worked], each in -1..1, positive inside.
 export function muscleValues(body, prime = [], second = []) {
   const n = body.nV, nm = body.muscles.length, a = new Float32Array(n).fill(-1), b = new Float32Array(n).fill(-1);
