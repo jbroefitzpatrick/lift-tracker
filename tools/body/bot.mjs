@@ -259,9 +259,11 @@ export function finishBody(src, sex) {
     J.headC[1] -= HEAD.down;
   }
   trunkFront(rest, nrm, nv, bi, bw, J, B, SLIM[sex]);
+  const sh2 = shorts && trimShorts(src.pos, nrm, nv, tris, shorts);
+  softNormals(nrm, nv, tris, bi, B, SOFT[sex], sh2);
   shoulderCap(rest, nv, bi, bw, J, B, CAP[sex]);
   armpits(rest, nv, tris, bi, bw, J, B, ARMPIT[sex]);
-  return { pos: rest, tris, nrm, nv, J, bi, bw, palm, shorts: shorts && trimShorts(src.pos, nrm, nv, tris, shorts), src };
+  return { pos: rest, tris, nrm, nv, J, bi, bw, palm, shorts: sh2, src };
 }
 
 // The sculpt's trunk is a bodybuilder's: its chest and belly stand 19 to 21 cm in front of the line
@@ -342,6 +344,33 @@ function trunkFront(pos, nrm, nv, bi, bw, J, B, opt) {
       }
     }
   }
+}
+
+// Surface: the sculpt's normals come from its full 1M-triangle surface, with a bodybuilder's detail
+// (veins, sharp ab ridges, deep cuts, grain) that reads as noise at phone size. Average them over the
+// skin for `passes` (the shape stays, so the big forms still shade), hands and fingers left sharp, and
+// the shorts and the skin just above their band (its ledge must keep its shading, or a strip of lit
+// skin shows above the band).
+const SOFT = { sculpt: { passes: 8 } };
+function softNormals(nrm, nv, tris, bi, B, opt, shorts) {
+  if (!opt || !nrm) return;
+  const nb = Array.from({ length: nv }, () => new Set());
+  for (let t = 0; t < tris.length; t += 3) for (const [a, b] of [[tris[t], tris[t + 1]], [tris[t + 1], tris[t + 2]], [tris[t + 2], tris[t]]]) { nb[a].add(b); nb[b].add(a); }
+  const hand = new Set(Object.entries(B).filter(([n]) => /^(hand|f\d)/.test(n)).map(([, i]) => i));
+  const keep = Uint8Array.from({ length: nv }, (_, i) => (hand.has(bi[i * 4]) || (shorts && shorts[i] > -0.6) ? 1 : 0));
+  let N = Float32Array.from(nrm);
+  for (let it = 0; it < opt.passes; it++) {
+    const M = new Float32Array(N.length);
+    for (let i = 0; i < nv; i++) {
+      if (keep[i]) { for (let k = 0; k < 3; k++) M[i * 3 + k] = N[i * 3 + k]; continue; }
+      const s = [N[i * 3], N[i * 3 + 1], N[i * 3 + 2]];
+      for (const j of nb[i]) for (let k = 0; k < 3; k++) s[k] += N[j * 3 + k];
+      const l = Math.hypot(...s) || 1;
+      for (let k = 0; k < 3; k++) M[i * 3 + k] = s[k] / l;
+    }
+    N = M;
+  }
+  nrm.set(N);
 }
 
 // The sculpt's shoulder top: Mixamo's auto-rig gave the upper arm 20 to 60 percent of the skin up to 12 cm
