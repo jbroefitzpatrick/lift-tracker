@@ -269,7 +269,7 @@ export function finishBody(src, sex) {
 // bars sank 4 to 6 cm into it in benches, rows and the press's rack. Bring the front of the trunk in
 // toward that line by `front` (the skin's trunk share of it, so arms and thighs are untouched), and
 // turn the normals to match the flatter front. Then the thighs (below).
-const SLIM = { sculpt: { front: 0.82, thigh: 0.86, trapsUp: 0.32, trapsDeep: 0.18 } };
+const SLIM = { sculpt: { front: 0.82, thigh: 0.86, trapsUp: 0.32, trapsDeep: 0.18, neckFront: 0.3 } };
 function trunkFront(pos, nrm, nv, bi, bw, J, B, opt) {
   if (!opt) return;
   const sh = [0, 1, 2].map((k) => (J['upperarm01.R.h'][k] + J['upperarm01.L.h'][k]) / 2);
@@ -303,6 +303,22 @@ function trunkFront(pos, nrm, nv, bi, bw, J, B, opt) {
         const m = [nrm[i * 3] / fx, nrm[i * 3 + 1] / (dy > 0 ? fy : 1), nrm[i * 3 + 2]], l = Math.hypot(...m) || 1;
         for (let k = 0; k < 3; k++) nrm[i * 3 + k] = m[k] / l;
       }
+    }
+  }
+  // The throat and the top of the chest: the sculpt's stand 13.9 cm in front of the shoulder joints at
+  // the collarbones (the male bot's 9.1), so the press's bar sank into them at the rack. Bring that
+  // front in by `neckFront`, full between the collarbones and the throat, fading out over the pecs below
+  // and the shoulders to the side.
+  if (opt.neckFront) {
+    const sm = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+    const shY = (J['upperarm01.R.h'][1] + J['upperarm01.L.h'][1]) / 2, xc = (J['upperarm01.R.h'][0] + J['upperarm01.L.h'][0]) / 2;
+    for (let i = 0; i < nv; i++) {
+      if (bi[i * 4] === B.head) continue;
+      const dy = pos[i * 3 + 1] - shY, z = Math.abs(pos[i * 3 + 2]), d = pos[i * 3] - xc;
+      const g = opt.neckFront * sm(-8, 0, dy) * (1 - sm(10, 16, dy)) * (1 - sm(7, 13, z)) * Math.min(1, Math.max(0, d) / 4);
+      if (g <= 0) continue;
+      pos[i * 3] = xc + d * (1 - g);
+      if (nrm) { const nx = nrm[i * 3] / (1 - g), l = Math.hypot(nx, nrm[i * 3 + 1], nrm[i * 3 + 2]) || 1; nrm[i * 3] = nx / l; nrm[i * 3 + 1] /= l; nrm[i * 3 + 2] /= l; }
     }
   }
   // Thighs: the sculpt's are 25 cm deep against the bots' 18 (bars sank into them in deadlifts).
