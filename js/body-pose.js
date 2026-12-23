@@ -117,6 +117,10 @@ function elbowBack(sh, el, wr, back) {
   return norm(add(mul(norm(sub(d1, d2)), w), mul(back, 1 - w)));
 }
 
+// How far the rack's hand turns from the forearm's line toward the bar (1: straight at it, which bent
+// the wrist back about 90 degrees and tore the sculpt's wrist).
+let RACK_BEND = 1;
+export function setRackBend(v) { RACK_BEND = v; }
 // Hand shapes. Curl is degrees per finger joint (thumb first); spread turns fingers apart.
 export const GRIPS = {
   wrap: { curl: [[10, 30, 35], [30, 95, 62], [32, 97, 62], [34, 97, 62], [38, 95, 60]], swing: 55, thumb: 25 },
@@ -270,7 +274,7 @@ export function handsFor(J, opts = {}) {
         if (d < (p.t === 'bar' ? 4 : 6)) { grip = 'wrap'; rb = p.t === 'rod' ? p.r || 1.6 : 1.4; across = mul(a, (along > 0 ? -1 : 1) * (p.sup ? -1 : 1)); }
         // A bar resting just past the palm (the front squat's rack): the wrist bends back so the hand
         // points at the bar, the bar lies across the fingers and they curl over it.
-        else if (d < 9 && p.t === 'bar') { grip = 'rack'; hx = norm(sub(add(c, mul(a, along)), L.hand)); across = mul(a, along > 0 ? 1 : -1); }
+        else if (d < 9 && p.t === 'bar') { grip = 'rack'; hx = norm(add(f, mul(norm(sub(add(c, mul(a, along)), L.hand)), RACK_BEND))); across = mul(a, along > 0 ? 1 : -1); }
       } else if (p.t === 'db' && !across && dist(L.hand, p.c) < 18) {
         const a = norm(p.axis);
         grip = 'wrap'; rb = 1.6;
