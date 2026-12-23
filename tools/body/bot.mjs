@@ -246,9 +246,33 @@ export function finishBody(src, sex) {
     for (let a = 0; a < 3; a++) rest[i * 3 + a] += w * ((piv[a] + (rest[i * 3 + a] - piv[a]) * HEAD.scale - rest[i * 3 + a]) + (a === 0 ? -HEAD.back : 0));
   }
   J.headC = [piv[0] + (J.headC[0] - piv[0]) * HEAD.scale - HEAD.back, piv[1] + (J.headC[1] - piv[1]) * HEAD.scale, 0];
+  trunkFront(rest, nrm, nv, bi, bw, J, B, SLIM[sex]);
   shoulderCap(rest, nv, bi, bw, J, B, CAP[sex]);
   armpits(rest, nv, tris, bi, bw, J, B, ARMPIT[sex]);
   return { pos: rest, tris, nrm, nv, J, bi, bw, palm, shorts: shorts && trimShorts(src.pos, nrm, nv, tris, shorts), src };
+}
+
+// The sculpt's trunk is a bodybuilder's: its chest and belly stand 19 to 21 cm in front of the line
+// through the shoulder and hip joints, where the bots' stand 14 to 18 (their backs are level), so
+// bars sank 4 to 6 cm into it in benches, rows and the press's rack. Bring the front of the trunk in
+// toward that line by `front` (the skin's trunk share of it, so arms and thighs are untouched), and
+// turn the normals to match the flatter front.
+const SLIM = { sculpt: { front: 0.82 } };
+function trunkFront(pos, nrm, nv, bi, bw, J, B, opt) {
+  if (!opt) return;
+  const sh = [0, 1, 2].map((k) => (J['upperarm01.R.h'][k] + J['upperarm01.L.h'][k]) / 2);
+  const hp = [0, 1, 2].map((k) => (J['upperleg01.R.h'][k] + J['upperleg01.L.h'][k]) / 2);
+  for (let i = 0; i < nv; i++) {
+    let wt = 0;
+    for (let k = 0; k < 4; k++) if (bi[i * 4 + k] === B.torso || bi[i * 4 + k] === B.chest) wt += bw[i * 4 + k] / 255;
+    if (!wt) continue;
+    const y = pos[i * 3 + 1], t = Math.max(0, Math.min(1, (y - hp[1]) / (sh[1] - hp[1]))), xc = hp[0] + (sh[0] - hp[0]) * t, d = pos[i * 3] - xc;
+    if (d <= 0) continue;
+    // Full at the front, easing in over the first 4 cm so the sides of the trunk do not crease.
+    const f = 1 - (1 - opt.front) * wt * Math.min(1, d / 4);
+    pos[i * 3] = xc + d * f;
+    if (nrm) { const nx = nrm[i * 3] / f, l = Math.hypot(nx, nrm[i * 3 + 1], nrm[i * 3 + 2]) || 1; nrm[i * 3] = nx / l; nrm[i * 3 + 1] /= l; nrm[i * 3 + 2] /= l; }
+  }
 }
 
 // The sculpt's shoulder top: Mixamo's auto-rig gave the upper arm 20 to 60 percent of the skin up to 12 cm
