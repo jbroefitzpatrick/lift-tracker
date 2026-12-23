@@ -256,8 +256,8 @@ export function finishBody(src, sex) {
 // through the shoulder and hip joints, where the bots' stand 14 to 18 (their backs are level), so
 // bars sank 4 to 6 cm into it in benches, rows and the press's rack. Bring the front of the trunk in
 // toward that line by `front` (the skin's trunk share of it, so arms and thighs are untouched), and
-// turn the normals to match the flatter front.
-const SLIM = { sculpt: { front: 0.82 } };
+// turn the normals to match the flatter front. Then the thighs (below).
+const SLIM = { sculpt: { front: 0.82, thigh: 0.86 } };
 function trunkFront(pos, nrm, nv, bi, bw, J, B, opt) {
   if (!opt) return;
   const sh = [0, 1, 2].map((k) => (J['upperarm01.R.h'][k] + J['upperarm01.L.h'][k]) / 2);
@@ -272,6 +272,27 @@ function trunkFront(pos, nrm, nv, bi, bw, J, B, opt) {
     const f = 1 - (1 - opt.front) * wt * Math.min(1, d / 4);
     pos[i * 3] = xc + d * f;
     if (nrm) { const nx = nrm[i * 3] / f, l = Math.hypot(nx, nrm[i * 3 + 1], nrm[i * 3 + 2]) || 1; nrm[i * 3] = nx / l; nrm[i * 3 + 1] /= l; nrm[i * 3 + 2] /= l; }
+  }
+  // Thighs: the sculpt's are 25 cm deep against the bots' 18 (bars sank into them in deadlifts).
+  // Bring them in round the femur by `thigh`, by the skin's thigh weight, fading in below the hip.
+  if (opt.thigh) for (const s of ['R', 'L']) {
+    const H = J[`upperleg01.${s}.h`], K = J[`lowerleg01.${s}.h`], th = B['thigh.' + s];
+    const a = [0, 1, 2].map((k) => K[k] - H[k]), L = Math.hypot(...a), u = a.map((v) => v / L);
+    for (let i = 0; i < nv; i++) {
+      let w = 0;
+      for (let k = 0; k < 4; k++) if (bi[i * 4 + k] === th) w += bw[i * 4 + k] / 255;
+      if (!w) continue;
+      const d = [0, 1, 2].map((k) => pos[i * 3 + k] - H[k]), t = (d[0] * u[0] + d[1] * u[1] + d[2] * u[2]) / L;
+      const g = w * Math.max(0, Math.min(1, (t - 0.05) / 0.2)), f = 1 - (1 - opt.thigh) * g;
+      if (f >= 1) continue;
+      const r = [0, 1, 2].map((k) => d[k] - u[k] * t * L);
+      for (let k = 0; k < 3; k++) pos[i * 3 + k] -= r[k] * (1 - f);
+      if (nrm) {
+        const n = [nrm[i * 3], nrm[i * 3 + 1], nrm[i * 3 + 2]], na = n[0] * u[0] + n[1] * u[1] + n[2] * u[2];
+        const m = [0, 1, 2].map((k) => (n[k] - u[k] * na) / f + u[k] * na), l = Math.hypot(...m) || 1;
+        for (let k = 0; k < 3; k++) nrm[i * 3 + k] = m[k] / l;
+      }
+    }
   }
 }
 
