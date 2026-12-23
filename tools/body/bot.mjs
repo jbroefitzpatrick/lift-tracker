@@ -17,7 +17,7 @@ const SRC = path.join(path.dirname(fileURLToPath(import.meta.url)), 'src');
 // which gave its hands one finger chain: their weights and joints come from mannequin.mjs instead.
 const FILES = { male: 'X Bot.fbx', female: 'Y Bot.fbx', sculpt: 'mannequin-36k_skel.fbx' };
 const ARM_DOWN = 58;
-const HEADS = { male: { scale: 0.86, back: 2 }, female: { scale: 0.84, back: 3.5 }, sculpt: { scale: 0.85, back: 2 } }; // degrees the arms come down from the T-pose (the rest pose's arms hang about 30 out)
+const HEADS = { male: { scale: 0.86, back: 2 }, female: { scale: 0.84, back: 3.5 }, sculpt: { scale: 0.85, back: 7 } }; // degrees the arms come down from the T-pose (the rest pose's arms hang about 30 out)
 
 async function three() {
   const { url } = await deps();
