@@ -490,12 +490,12 @@ function trimShorts(pos, nrm, nv, tris, shorts) {
     const y = pos[i * 3 + 1];
     if (y < 95 || y > 115) continue;
     const a = ang(i) / 10, b0 = Math.floor(a), t = a - b0, cut = sm[b0] + (sm[Math.min(18, b0 + 1)] - sm[b0]) * t + 0.2;
-    f[i] = Math.min(f[i], Math.max(-1, Math.min(1, (cut - y) / 0.6)));
+    f[i] = Math.min(f[i], Math.max(-1, Math.min(1, (cut - y) / 1.5)));
   }
   const nb = Array.from({ length: nv }, () => new Set());
   for (let i = 0; i < tris.length; i += 3) for (let j = 0; j < 3; j++) { nb[tris[i + j]].add(tris[i + ((j + 1) % 3)]); nb[tris[i + ((j + 1) % 3)]].add(tris[i + j]); }
   let g = f;
-  for (let it = 0; it < 4; it++) {
+  for (let it = 0; it < 8; it++) {
     const h = new Float32Array(nv);
     for (let i = 0; i < nv; i++) { let s = 0; for (const j of nb[i]) s += g[j]; h[i] = 0.5 * g[i] + 0.5 * (nb[i].size ? s / nb[i].size : g[i]); }
     g = h;
