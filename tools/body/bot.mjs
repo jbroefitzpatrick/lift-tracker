@@ -260,7 +260,7 @@ export function finishBody(src, sex) {
   }
   trunkFront(rest, nrm, nv, bi, bw, J, B, SLIM[sex]);
   const sh2 = shorts && trimShorts(src.pos, nrm, nv, tris, shorts);
-  softNormals(nrm, nv, tris, bi, B, SOFT[sex], sh2);
+  softNormals(nrm, nv, tris, bi, B, SOFT[sex], sh2, rest);
   shoulderCap(rest, nv, bi, bw, J, B, CAP[sex]);
   armpits(rest, nv, tris, bi, bw, J, B, ARMPIT[sex]);
   return { pos: rest, tris, nrm, nv, J, bi, bw, palm, shorts: sh2, src };
@@ -351,13 +351,27 @@ function trunkFront(pos, nrm, nv, bi, bw, J, B, opt) {
 // skin for `passes` (the shape stays, so the big forms still shade), hands and fingers left sharp, and
 // the shorts and the skin just above their band (its ledge must keep its shading, or a strip of lit
 // skin shows above the band).
-const SOFT = { sculpt: { passes: 8 } };
-function softNormals(nrm, nv, tris, bi, B, opt, shorts) {
+const SOFT = { sculpt: { passes: 8, shape: 6 } };
+function softNormals(nrm, nv, tris, bi, B, opt, shorts, pos) {
   if (!opt || !nrm) return;
   const nb = Array.from({ length: nv }, () => new Set());
   for (let t = 0; t < tris.length; t += 3) for (const [a, b] of [[tris[t], tris[t + 1]], [tris[t + 1], tris[t + 2]], [tris[t + 2], tris[t]]]) { nb[a].add(b); nb[b].add(a); }
   const hand = new Set(Object.entries(B).filter(([n]) => /^(hand|f\d)/.test(n)).map(([, i]) => i));
   const keep = Uint8Array.from({ length: nv }, (_, i) => (hand.has(bi[i * 4]) || (shorts && shorts[i] > -0.6) ? 1 : 0));
+  // The shape too: Taubin passes (shrink, then grow back, so the big forms keep their size) soften the
+  // ridges and cuts in the silhouette. Hands and head stay as they are.
+  if (opt.shape && pos) {
+    const fixed = (i) => hand.has(bi[i * 4]) || bi[i * 4] === B.head;
+    for (let it = 0; it < opt.shape; it++) for (const f of [0.5, -0.53]) {
+      const Q = Float32Array.from(pos);
+      for (let i = 0; i < nv; i++) {
+        if (fixed(i) || !nb[i].size) continue;
+        const c = [0, 0, 0];
+        for (const j of nb[i]) for (let k = 0; k < 3; k++) c[k] += Q[j * 3 + k];
+        for (let k = 0; k < 3; k++) pos[i * 3 + k] = Q[i * 3 + k] + f * (c[k] / nb[i].size - Q[i * 3 + k]);
+      }
+    }
+  }
   let N = Float32Array.from(nrm);
   for (let it = 0; it < opt.passes; it++) {
     const M = new Float32Array(N.length);
