@@ -163,8 +163,12 @@ async function male() {
 
 // Mixamo's X Bot and Y Bot (bot.mjs): their own rig and weights.
 const WRAP = { male: 65, female: 80 };
-// The sculpt's thick fingers (fitted for mannequin.mjs, same hands).
-const SCULPT_WRAP = { curl: [[10, 30, 35], [40, 50, 30], [42, 50, 30], [44, 50, 30], [48, 50, 30]], swing: 55, thumb: 25 };
+// The sculpt's thick fingers: searched (2026-12-23) for the most skin round a 1.4 and 1.6 cm bar in
+// both hands with none inside it. The fingers bend most at the knuckles so the ring closes round the
+// bar under the palm; a small thumb swing keeps the thumb out of that ring, round the bar's far side.
+const SCULPT_WRAP = { curl: [[10, 30, 30], [80, 60, 60], [82, 60, 60], [84, 60, 60], [88, 60, 60]], swing: 40, thumb: 15 };
+// Handles of 1.8 cm radius and more (hack squat, dip bars): the same search, a more open ring.
+const SCULPT_THICK = { curl: [[10, 30, 30], [80, 45, 45], [82, 45, 45], [84, 45, 45], [88, 45, 45]], swing: 40, thumb: 15 };
 // Each body's rigged rest mesh, kept in tools/body/<which>-src.bin (committed) so that the cloud
 // passes, which have none of the sources, can rebuild and refine every body. Built from the sources in
 // the git-ignored tools/body/src when they are there (the user's computer): Mixamo's X Bot and Y Bot
@@ -198,7 +202,7 @@ async function bot(which) {
     sex, bones: BONES, muscles: MUSCLE_NAMES, joints: m.J,
     bufs: { pos: m.pos, nrm: Int8Array.from(m.nrm, (x) => Math.round(x * 127)), tris: new Uint16Array(m.tris), bi: m.bi, bw: m.bw, mfield: fields },
     // Wrap fitted to each bot's hand: closed round bars of 1.4 cm and rods of 1.6 cm in both hands.
-    extra: { palm: m.palm, wrapMax: 4, grips: { wrap: which === 'sculpt' ? SCULPT_WRAP : { curl: [[10, 30, 35], ...[0, 2, 4, 8].map((d) => [35 + d, WRAP[which], WRAP[which] / 2])], swing: 55, thumb: 15 } } },
+    extra: { palm: m.palm, wrapMax: 4, grips: which === 'sculpt' ? { wrap: SCULPT_WRAP, 'wrap.thick': SCULPT_THICK } : { wrap: { curl: [[10, 30, 35], ...[0, 2, 4, 8].map((d) => [35 + d, WRAP[which], WRAP[which] / 2])], swing: 55, thumb: 15 } } },
   });
   report(which, m.nv, m.tris.length / 3, bytes);
 }

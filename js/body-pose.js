@@ -159,8 +159,9 @@ function restOf(body) {
 function gripOf(body, R, s, name, rb) {
   const key = name + '|' + rb, H = R[s];
   if (H.grips[key]) return H.grips[key];
-  // A body may carry its own hand shapes, for both hands or one (name.R, name.L).
-  const G = body.grips?.[name + '.' + s] || body.grips?.[name] || GRIPS[name] || GRIPS.relax, [hx, hy] = H.hF, pn = H.palm, out = {};
+  // A body may carry its own hand shapes, for both hands or one (name.R, name.L), and a more open one
+  // for thick handles (name.thick, radius 1.8 cm and more).
+  const G = body.grips?.[name + '.' + s] || (rb >= 1.8 && body.grips?.[name + '.thick']) || body.grips?.[name] || GRIPS[name] || GRIPS.relax, [hx, hy] = H.hF, pn = H.palm, out = {};
   for (let f = 0; f < 5; f++) {
     const ch = H.fingers[f];
     let M = ID;

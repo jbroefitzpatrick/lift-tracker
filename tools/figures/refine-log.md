@@ -338,3 +338,28 @@ Sweep:
 - Not run: the browser tests (figv, overflow, v36) are not in the cloud repo; the user runs them before merging.
 - Merge: origin/main merged in; sw.js conflicted (main v119, branch v118), took main's, then bumped to lift-v120 for this pass's js changes.
 - Next: queue item 0 continued: grips on the sculpt (fingers round rods and handles, thumb opposite), then the shoulder shading and tears. Next in the rotation: bulgarian-split-squat.
+
+## 2026-12-23 scheduled pass: bulgarian-split-squat, sculpt queue item 0 (grips; shoulder tears measured), with the full sweep (v120, no bump)
+Queue item 0, grips on the sculpt (worked on this pass):
+- Looked wrong (G0, G1): the sculpt's fingers stayed nearly straight past the bar (deadlift side view: bar outside the fist), and the thumb swung into the space the bar should take. A cross-section of the closed hand (scratch tool, not committed) showed why: with SCULPT_WRAP the fingers went out from the palm and back at fingertip height, leaving a 1.2 cm gap under the palm that the thumb filled, so wrapPoint() put the bar beside the hand. Measured as the share of the bar's circle with skin within 1 cm (both hands, bar radius 1.4 and 1.6): 0.22 to 0.39 before; the male bot gets 0.92.
+- Changed:
+  - tools/body/build.mjs SCULPT_WRAP: searched over finger curl, thumb swing and thumb turn for the most skin round the bar in both hands and both radii, with no skin inside it. Fingers now bend most at the knuckles (80, 60, 60 degrees) and the thumb swings less (40, turn 15), so it closes round the far side of the bar. Coverage 0.69 to 0.81, no skin inside the bar.
+  - Thick handles (radius 1.8 cm and more: hack squat handles, dip bars) failed with that grip (bar placed in the fingers). New SCULPT_THICK, a more open ring from the same search (coverage 0.50 to 0.64, nothing inside), stored as body.grips['wrap.thick'].
+  - js/body-pose.js gripOf(): a body may carry a name.thick hand shape, used for rb 1.8 and more. Only the sculpt has one, so the bots are unchanged (their bins are not rebuilt and do not change).
+  - tools/body/render.html: grip=name:JSON now also overrides the body's own grips (it only reached GRIPS before, which the sculpt and bots never use).
+- Checked (G3, G4, G4L, G5a, G5b, G5c, after): fingers close round the bar in deadlift, rdl, bb-row, ohp, pull-up, back squat, bench (from above), hip thrust; the thumb wraps under the bar on the far side (deadlift from inside, pull-up from behind); fists round the dumbbells (bulgarian) and round the thick hack squat handles. Key lifts at 320 by 240 (K1, K2): no regressions.
+- Left of grips: the front squat rack hand is open (relax grip, the fingertips rest under the bar by design). The sculpt's knuckles still show a small dark crease on the back of the hand in bb-row. A real grip has the bar a little deeper in the fingers; coverage 0.69 is good, not the bots' 0.92.
+Queue item 0, shoulder shading and tears (tried, reverted):
+- Looked wrong (S0): back squat and pull-up have a white sheet from the shoulder tip down to the chest and torn edges at the armpit; ohp has a two-tone delt patch and folds at the armpit.
+- Tried: smoothing the sculpt's weights round each shoulder joint (12 passes, full inside 11 cm, none past 17, in finishBody). No visible change (S1), and the measured stretch got worse: shoulder triangles stretched over 6 times their rest area went from 112 to 146 (back squat), 71 to 96 (pull-up), 199 to 218 (ohp). Reverted, the sculpt rebuilt without it.
+- Measured cause for the next pass: the upper arm's turn against the chest bone (scratch tool): back squat 156 to 159 degrees of which only 10 to 30 is swing, so the arm is rolled about 130 to 150 degrees about its own axis; ohp top 177; pull-up bottom 178; front squat 163. The bots show the same (male back squat 125 to 129). Skin weighted to both chest and arm blends across that roll and tears. The roll comes from elbowBack() (the olecranon direction) in js/body-pose.js. Ideas: give part of the roll to the forearm (forearm1/forearm2 already split it), or a twist-free upper arm frame for the shoulder skin (a second, roll-free upper arm bone the skin near the shoulder takes), or the clavicle rise in queue item 1.
+- Not started: highlights wrong in places (ohp delt two-tone patch, triceps light patch), bars clipping the sculpt.
+Rotation (bulgarian-split-squat):
+- Checked (B0, B1, B2) on all three bodies: quads and glutes read in Angle and Side, adductors show muted on the shorts; both hands make fists round the dumbbell handles (after the grip change); rear foot lies laces-down on the bench top, nothing through the bench; head neutral. Looked wrong on the sculpt only: the rear ankle, fully pointed, folds into a hard crease across the instep and the foot reads blocky (queue item 8). No change to the motion.
+Sweep:
+- check.mjs: 474 figures, 0 to look at.
+- Motion checks (prep, rom all, jump2, clear-check 19 over 1 cm, flick all 40 pairs, limbs 0, side-check 1 (the known inchworm), lifts-check 0 fails, nancheck 0, boxclip 52 over 2.5 cm, forescan, cues, cues-side): the same as the last pass (no motion changed).
+- undefs: body-pose.js only the typed arrays.
+- Not run: the browser tests (figv, overflow, v36) are not in the cloud repo; the user runs them before merging.
+- sw.js already at lift-v120 on this branch against main, so no bump.
+- Next: queue item 0, shoulders: the upper arm roll (above) first, then the muscle highlights and bars clipping the sculpt. Next in the rotation: incline-bench.
