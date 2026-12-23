@@ -266,7 +266,11 @@ export function handsFor(J, opts = {}) {
         const a = p.t === 'rod' ? norm(sub(p.b, p.a)) : norm(p.axis || [0, 0, 1]), c = p.t === 'rod' ? (Math.abs(a[2]) > 0.7 ? mix(p.a, p.b, 0.5) : p.a) : p.c;
         const off = sub(L.hand, c), along = dot(off, a), d = len(sub(off, mul(a, along)));
         // sup: palms toward the lifter (chin-ups), index fingers outward.
-        if (d < 6) { grip = 'wrap'; rb = p.t === 'rod' ? p.r || 1.6 : 1.4; across = mul(a, (along > 0 ? -1 : 1) * (p.sup ? -1 : 1)); }
+        // Bars are gripped where the figure's hand is on them (the rack's hand sits 6 cm off), rods within 6.
+        if (d < (p.t === 'bar' ? 4 : 6)) { grip = 'wrap'; rb = p.t === 'rod' ? p.r || 1.6 : 1.4; across = mul(a, (along > 0 ? -1 : 1) * (p.sup ? -1 : 1)); }
+        // A bar resting just past the palm (the front squat's rack): the wrist bends back so the hand
+        // points at the bar, the bar lies across the fingers and they curl over it.
+        else if (d < 9 && p.t === 'bar') { grip = 'rack'; hx = norm(sub(add(c, mul(a, along)), L.hand)); across = mul(a, along > 0 ? 1 : -1); }
       } else if (p.t === 'db' && !across && dist(L.hand, p.c) < 18) {
         const a = norm(p.axis);
         grip = 'wrap'; rb = 1.6;
@@ -317,12 +321,13 @@ export function poseBody(body, J, opts = {}) {
     const lift = GIRDLE * sm01((dot(norm(sub(el, sh0)), upC) - 0.1) / 0.85);
     const G = rotAbout(mul(fwd, -k), lift, sc), sh = apply(G, sh0);
     GM[s] = lift > 0.01 ? compose(G, Cr) : null;
-    const hd = hands[k], g = gripOf(body, R, s, hd.grip, hd.rb);
+    const hd = hands[k], g = gripOf(body, R, s, hd.grip === 'rack' ? 'cup' : hd.grip, hd.rb);
     const back = norm(add(mul(fwd, -1), mul(side, 0.25 * k)));
     // Hand first: its grip point goes on the figure's hand point, its axis along the forearm (or
     // flat on the floor), index finger along `across`.
-    const hFt = frame(hd.grip === 'flat' ? hd.hx : norm(sub(L.hand, el)), hd.across);
-    const hM0 = boneM(H.hF, H.wr, hFt, [0, 0, 0]), gp = apply(hM0, g.g), wr = sub(L.hand, gp);
+    const hFt = frame(hd.grip === 'flat' || hd.grip === 'rack' ? hd.hx : norm(sub(L.hand, el)), hd.across);
+    // In the rack the figure's hand point is the wrist (figure-lifts.js puts it a forearm from the elbow).
+    const hM0 = boneM(H.hF, H.wr, hFt, [0, 0, 0]), gp = apply(hM0, g.g), wr = hd.grip === 'rack' ? L.hand : sub(L.hand, gp);
     const hM = boneM(H.hF, H.wr, hFt, wr);
     M[b('hand')] = hM;
     for (let f = 1; f <= 5; f++) for (let j = 1; j <= 3; j++) M[b(`f${f}-${j}`)] = compose(hM, g[`f${f}-${j}`]);
