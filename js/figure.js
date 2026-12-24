@@ -500,7 +500,7 @@ export function drawPose(J, pr, opts = {}) {
   // The pelvis, a waist joint and the rib cage, each lofted from oval rings.
   // dRings, when given, are the [t, fo] centres its depth is taken from, so adding rings for shape
   // does not move it in the draw order.
-  const loft = (rings, col, dRings) => {
+  const loft = (rings, col, dRings, under) => {
     const R = rings.map(([t, hw, hd, fo]) => {
       const sd = norm(mix(sideH, sideS, smooth(0.15, 0.6, t))), fw = norm(cross(u, sd));
       const c = add(add(J.hipC, mul(u, t * TL)), mul(fw, fo)), pts = [];
@@ -514,7 +514,9 @@ export function drawPose(J, pr, opts = {}) {
     g.ds.push(d);
     push(0, d, { poly: 1, pts: ptsStr(all), c: P.line, o: 1, s: P.line, sw: r1(1.5 * w) });
     push(1, d, { poly: 1, pts: ptsStr(all), c: shade(col, tone(d)), o: 1 });
-    push(1.5, d + 0.01, { poly: 1, pts: ptsStr(all.map((q) => ({ x: m.x + (q.x - m.x) * 0.5 - 0.1 * Math.abs(q.x - m.x), y: m.y + (q.y - m.y) * 0.5 - 0.14 * Math.abs(q.y - m.y) }))), c: shade(col, tone(d) + 0.12), o: 1 });
+    // under: the highlight sorts by depth with the forms on the part (the pelvis's glutes), so it lies
+    // under them and never shows through a muscle's tint.
+    push(under ? 1 : 1.5, d + 0.01, { poly: 1, pts: ptsStr(all.map((q) => ({ x: m.x + (q.x - m.x) * 0.5 - 0.1 * Math.abs(q.x - m.x), y: m.y + (q.y - m.y) * 0.5 - 0.14 * Math.abs(q.y - m.y) }))), c: shade(col, tone(d) + 0.12), o: 1 });
   };
   begin();
   // The pelvis is lofted from seven rings on a smooth profile, so the hips round off instead of showing
@@ -523,7 +525,7 @@ export function drawPose(J, pr, opts = {}) {
   loft(fem
     ? [[-0.18, 11, 9.4, -1.2], [-0.12, 15, 10.6, -1.2], [-0.06, 17, 11.4, -1.2], [0, 17.4, 11.6, -1.1], [0.06, 16.6, 11.2, -0.9], [0.12, 14.8, 10.2, -0.4], [0.17, 13, 9.4, 0]]
     : [[-0.18, 10, 9, -1], [-0.12, 12.8, 10.2, -1], [-0.06, 14.2, 10.8, -1], [0, 14.6, 10.9, -1], [0.06, 14.2, 10.7, -0.8], [0.12, 13.4, 10, -0.4], [0.17, 12.8, 9.5, 0]], tint('pelvis'),
-    fem ? [[-0.16, -1.2], [0.02, -1.2], [0.16, 0]] : [[-0.16, -1], [0.02, -1], [0.16, 0]]);
+    fem ? [[-0.16, -1.2], [0.02, -1.2], [0.16, 0]] : [[-0.16, -1], [0.02, -1], [0.16, 0]], true);
   for (const k of [1, -1]) {
     // The glute is a rounded quadrant from the sacrum and the back of the iliac crest down to the back
     // of the thigh. Its upper circles ride the pelvis and its lower ones the thigh, so it wraps the hip
@@ -536,16 +538,19 @@ export function drawPose(J, pr, opts = {}) {
     const ext = smooth(0.82, 1, dot(tdir, mul(u, -1))), len0 = fem ? 13.5 : 13;
     const sq = Math.max(0.86, Math.min(1.1, Math.sqrt(len0 / Math.max(6, dist(up, fold))))) * (1 + 0.06 * ext);
     const mid = mix(mix(up, fold, 0.5), th(1, fem ? 8.6 : 7.8, fem ? 0.4 : -0.4), 0.5);
+    // The low circle covers the back of the pelvis down to the crotch, so the lower buttock is glute,
+    // not a bare pelvis showing below it in a hinge.
     const gl = fem
-      ? [[up, 5], [T(0.04, k * 10.6, -5.4, 1), 5.2], [mid, 7 * sq], [th(5.5, 3.8, 2.2), 5.5 * sq], [fold, 5.4 * sq]]
-      : [[up, 4.6], [T(0.04, k * 9.4, -5.2, 1), 4.6], [mid, 6.4 * sq], [th(5.5, 3.4, 1.2), 5 * sq], [fold, 5 * sq]];
+      ? [[up, 5], [T(0.04, k * 10.6, -5.4, 1), 5.2], [mid, 7 * sq], [th(5.5, 3.8, 2.2), 5.5 * sq], [fold, 5.4 * sq], [T(-0.14, k * 6, -7.8, 1), 5.4]]
+      : [[up, 4.6], [T(0.04, k * 9.4, -5.2, 1), 4.6], [mid, 6.4 * sq], [th(5.5, 3.4, 1.2), 5 * sq], [fold, 5 * sq], [T(-0.14, k * 5.4, -7.2, 1), 5]];
     formBlob('glutes', gl, norm(add(mul(fwH, -1), tback)));
     // The side of the hip (gluteus medius over the hip bone and trochanter) fills the step between the
     // pelvis and the top of the thigh. Its lower circle rides the thigh, so it follows the leg. It is
     // wider on the female build, so her hips read wider than the waist and the thighs.
+    // It sorts 3 cm back, so where it meets the glute the glute (and its tint) lies over it.
     const hout = perp(mul(sideH, k), tdir) || mul(sideH, k), hl = dist(Lg.hip, Lg.knee);
     blob([[T(0.06, k * (fem ? 13 : 11.4), -1.8, 1), fem ? 4 : 3.2], [T(-0.05, k * (fem ? 13.6 : 11.8), -1.4, 1), fem ? 4.4 : 3.6],
-      [add(add(Lg.hip, mul(tdir, 0.2 * hl)), mul(hout, fem ? 3.4 : 3)), fem ? 4.6 : 4.4]], tint('pelvis'), { free: true, hl: false });
+      [add(add(Lg.hip, mul(tdir, 0.2 * hl)), mul(hout, fem ? 3.4 : 3)), fem ? 4.6 : 4.4]], tint('pelvis'), { free: true, hl: false, bias: -3 });
     muscle('abductors', T(0.1, k * 11.5, -2, 1), T(0.0, k * 12, -1.5, 1), [[0, 3.8], [1, 3.4]], mul(sideH, k));
   }
   end();

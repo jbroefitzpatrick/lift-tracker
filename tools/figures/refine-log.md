@@ -406,3 +406,24 @@ Sweep:
 
 ## 2026-12-23 3D work scrapped
 The user scrapped the 3D bodies (sculpt, X Bot, Y Bot, WebGL). Removed from this branch: js/figure-gl.js, js/body-pose.js, js/vendor/three.js, assets/body-*.bin, tools/body/. Kept: the SVG figure fixes (pull-up lats, rounded glutes, hip-thrust chin tuck, front-squat rack, goblet squat elbows, joint-shaped muscles, hack squat handles, chin-up grips). Checks after the cleanup match main: nancheck 0, lifts-check 0 fails, side-check 1 (inchworm), limbs 0, boxclip 52 over 2.5 cm. Passes from here refine the SVG figures only (REFINE.md). The SVG figures have no shorts: no shorts checks. Next in the rotation: close-grip-bench.
+
+## 2026-12-24 scheduled pass: close-grip-bench, lifelike area: glutes from behind, with the full sweep (v122)
+Rotation (close-grip-bench), Side, Feet end and Above at phases 0, 0.5 and 1, both builds, and a 16-frame strip (CG0 to CG2, CGs):
+- Full range from lockout over the shoulders to the bar on the lower chest; forearms upright at the bottom; elbows tucked; triceps (main) read in the Feet end view through the press, chest and front delts as also worked; fists on the bar; nothing through the body. Rep time 2.6 s with an eased turnaround: not slow. No change.
+User issues rechecked: pull-up and chin-up both hands overhand or underhand alike (PU), hands closed on the bar at app size, no bar in the body on the key lifts. No change.
+Lifelike area: glutes and hips from behind (suggested on 12-17). Looked wrong (GL0, GL1, DB0): in deadlift, RDL and hinge views from behind the glutes (main) were two lumpy shapes: a pale patch inside each one, and a chalk band of bare pelvis under them.
+- The pale patches were the pelvis highlight (always drawn over the pelvis group's fills) and the hip-side form (gluteus medius) drawn over the glute, both showing through the glute's tint.
+- Changed (js/figure.js):
+  - loft() takes `under`: for the pelvis the highlight sorts by depth with its forms, so it lies under the glutes and never shows through the tint. The rib cage keeps its highlight on top: with it under, the male pectoral outlines crossed in an X at the breastbone (pull-up and OHP Front, PUa). Reverted there.
+  - The hip-side form sorts 3 cm back, so the glute and its tint lie over it.
+  - Each glute has a low circle on the back of the pelvis (male T(-0.14, 5.4, -7.2) r 5, female T(-0.14, 6, -7.8) r 5.4), so the lower buttock is glute. Lower (-0.16) or larger put rounded lumps between the thighs in the bench Feet end view; -0.14 leaves a soft seat on the bench (TRY2).
+- After (GL4, TRY, TRYf, UW, UWf): glutes are solid, even forms in both builds, the cleft reads, unworked glutes look clean from behind (pull-up, bb-row), deep squat from the side has a rounded rear. Left: a thin chalk strip still shows under the near glute at the bottom of the RDL from behind; the female waist ball shows as a round joint at the side of the trunk in a hinge from behind (existing).
+- All 19 key lifts at app size, both builds (KLa3, KLb3, KLa3f, KLb3f): no regressions.
+Sweep (start of pass and end):
+- nancheck 0 NaN, limbs 0, lifts-check 0 fails, side-check 1 (the known inchworm), boxclip 52 over 2.5 cm, clear-check 19 over 1 cm, jump2, forescan, rom all, cues, cues-side: identical outputs before and after. flick all 40 pairs, identical.
+- muscvis all, before and after: no new dips; the kettlebell swing Angle dip (0.58) is gone.
+- undefs: figure.js all names resolved.
+- Not run: the browser tests (figv, overflow, v36), which are not in the cloud repo; the user runs them before merging.
+- sw.js lift-v121 to lift-v122 (it matched main).
+- Time: about 25 minutes (07:20 to 07:45 UTC).
+- Next: the chalk strip under the glute in a deep hinge (the pelvis's lower back), hip thrust glutes from the Angle view (the tint is mostly hidden at the top). Next in the rotation: decline-bench.
