@@ -13,6 +13,7 @@ import { APP_URL } from './ui-train.js';
 import { CONTEST_KINDS, SCORED_KINDS, metricValue } from './big-goal.js';
 import { loadArt } from './equipment.js';
 import { activeGym } from './gym.js';
+import { isIos, standalone } from './push.js';
 import { qrSvg } from './qr.js';
 import { trophyCase, TROPHY, LINES, TIER_WORDS } from './trophies.js';
 import { trophySvg } from './trophy-art.js';
@@ -20,8 +21,6 @@ import { streakInfo } from './streak.js';
 import { accomplishments, activities, activityItems, buildHighlight, highlightHtml, highlightPayload, modesFor, runFields } from './post-highlight.js';
 
 const CACHE = 'lift.social';
-const isIos = () => /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
-const standalone = () => window.matchMedia?.('(display-mode: standalone)').matches || navigator.standalone === true;
 const SEEN = 'lift.social.seen';
 const INVITE = 'lift.invite';
 const GOAL_LABELS = { strength: 'Strength', size: 'Muscle size', fitness: 'General fitness', sport: 'A sport' };

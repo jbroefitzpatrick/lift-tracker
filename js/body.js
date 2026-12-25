@@ -111,8 +111,6 @@ export function bodySvg(view, values = {}, { cls = '', label = '', viewBox = '0 
   </svg>`;
 }
 
-export const JOINT_LABELS = JOINT_NAMES;
-
 // A front + back pair, side by side.
 export function bodyPair(values, opts = {}) {
   return `<div class="body-pair">${bodySvg('front', values, { ...opts, label: opts.label ? `${opts.label}, front` : '' })}${bodySvg('back', values, { ...opts, label: opts.label ? `${opts.label}, back` : '' })}</div>`;

@@ -3,7 +3,7 @@
 # Usage: tools/figures/shot.sh NAME WIDTH HEIGHT 'PAGE.html?query#hash'   -> tools/figures/out/NAME.png
 # Pages: kb.html?w=640&b=female#id:View:phase,...  (big poses; height about rows*484)
 #        strip2.html?n=16#id:View,...               (frames of a rep, 8 per row; width 1420, height ids*2*152)
-#        kl.html, strip.html, fr2.html?w=280#id:View:a-b, gd.html
+#        kl.html, fr2.html?w=280#id:View:a-b, gd.html
 # Run node tools/figures/prep.mjs first. Set CHROME to the browser path if it is not found.
 cd "$(dirname "$0")" || exit 1
 mkdir -p out

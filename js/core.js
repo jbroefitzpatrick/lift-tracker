@@ -74,7 +74,7 @@ function pickFor(db, step, used) {
     || ROTATION.flatMap(([kk]) => [...KINDS[kk].w, ...KINDS[kk].bw]).find((id) => usable(db, id, used)) || null;
 }
 
-const liftDays = (db) => DAY_KEYS.filter((d) => db.plan[d]?.items?.length && ['lift', 'both'].includes(db.settings.dayModes?.[d] || 'lift'));
+export const liftDays = (db) => DAY_KEYS.filter((d) => db.plan[d]?.items?.length && ['lift', 'both'].includes(db.settings.dayModes?.[d] || 'lift'));
 
 // Rebuilds core across the weekly plan for a placement. Returns a short summary.
 export function applyCore(db, placement = 'end') {

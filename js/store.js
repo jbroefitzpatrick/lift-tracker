@@ -23,6 +23,10 @@ export const SCHEMA_VERSION = 7;
 
 // ---------- Dates ----------
 
+// A set that counts: done, not a warm-up, not stopped for pain, with reps (with timed, also time,
+// distance or calories).
+export const goodSets = (sets, timed = false) => (sets || []).filter((s) => s.done !== false && !s.pain && s.type !== 'w' && (s.reps > 0 || (timed && (s.time > 0 || s.dist > 0 || s.cal > 0))));
+
 export function todayStr(d = new Date()) {
   const y = d.getFullYear();
   const m = String(d.getMonth() + 1).padStart(2, '0');
@@ -51,7 +55,6 @@ export function addDays(dateStr, n) {
 const WEEK_KEYS = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'];
 let weekStartIdx = 0;
 export function setWeekStart(day) { const i = WEEK_KEYS.indexOf(day); weekStartIdx = i < 0 ? 0 : i; }
-export const weekStartDay = () => WEEK_KEYS[weekStartIdx];
 // First day of the week containing dateStr. (Named for the default; follows the setting.)
 export function mondayOf(dateStr) {
   const d = parseDate(dateStr);
@@ -372,7 +375,6 @@ export function save(db) {
   return ok;
 }
 
-export function flushSave() { return writeIdb(); }
 if (typeof window !== 'undefined') {
   window.addEventListener('pagehide', () => { writeIdb(); });
   document.addEventListener('visibilitychange', () => { if (document.hidden) writeIdb(); });

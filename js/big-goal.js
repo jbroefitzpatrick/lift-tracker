@@ -4,7 +4,7 @@
 //
 // Also the numbers behind head-to-head challenges (minutes, miles, weight lifted, workouts).
 
-import { todayStr } from './store.js';
+import { todayStr, goodSets as setsOk } from './store.js';
 import { liftMax, liftSeries, liftedSeries, liftedMax, calibration } from './estimate.js';
 import { workoutBurn, cardioBurn, workoutMinutes } from './energy.js';
 import { CARDIO } from './cardio-bank.js';
@@ -21,7 +21,7 @@ export const GOAL_TYPES = {
 export const getGoal = (db) => ({ on: true, type: 'club', ...(db.settings?.bigGoal || {}) });
 export const fmtTime = (sec) => `${Math.floor(sec / 60)}:${String(Math.round(sec % 60)).padStart(2, '0')}`;
 
-const goodSets = (e) => (e.sets || []).filter((x) => x.done !== false && !x.pain && x.type !== 'w' && x.reps > 0);
+const goodSets = (e) => setsOk(e.sets);
 
 // Best estimated max (js/estimate.js), and the heaviest weight actually lifted.
 const bestEver = (db, ids) => Math.round(liftMax(db, ids)?.v || 0);

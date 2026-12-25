@@ -5,6 +5,7 @@
 // Fatigue fades exponentially; big muscles take longer to recover than small ones.
 // Freshness = 1 - fatigue / FULL_FATIGUE, so ~10 hard sets on a muscle leaves it at 0% fresh.
 import { resolveDay, weekOverride } from './engine.js';
+import { goodSets as setsOk } from './store.js';
 import { runDays } from './running.js';
 import { isMeetDay } from './event-plan.js';
 import { muscleRecoveryMultipliers } from './recovery.js';
@@ -62,7 +63,7 @@ export function dayMode(db, day) {
   return m;
 }
 
-const goodSets = (entry) => entry.sets.filter((s) => !s.pain && s.type !== 'w' && (s.done ?? true) && (s.reps > 0 || s.time > 0 || s.dist > 0 || s.cal > 0)).length;
+const goodSets = (entry) => setsOk(entry.sets, true).length;
 
 // Measured fatigue right now from logged lifting (including an in-progress workout) and cardio.
 export function currentFatigue(db, now = Date.now()) {
