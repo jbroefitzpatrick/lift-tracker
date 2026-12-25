@@ -338,7 +338,7 @@ export const MUSCLES = ['chest', 'front-delts', 'side-delts', 'rear-delts', 'tri
 //   opts.work: without muscles, body parts tinted whole (thigh, shin, pelvis, trunk, upper, fore, shoulders).
 export function drawPose(J, pr, opts = {}) {
   const P = opts.pal ? { ...COLORS, ...opts.pal } : COLORS, fem = opts.build === 'female';
-  const prime = new Set(opts.prime || []), second = new Set(opts.second || []), work = new Set(opts.work || []);
+  const tints = opts.tint, prime = new Set(opts.prime || []), second = new Set(opts.second || []), work = new Set(opts.work || []);
   const out = [], view = pr.view;
   const tone = (d) => Math.max(-0.3, Math.min(0.04, d / 300));
   const lw = (s) => Math.max(0.8, 1.15 * s);
@@ -355,9 +355,9 @@ export function drawPose(J, pr, opts = {}) {
   // A blob: circles [[point, r]] wrapped in one outline (a spindle when the points lie on a line).
   const blob = (cs, col, o = {}) => {
     const C = cs.map(([p, r]) => { const q = pr(p); return { x: q.x, y: q.y, R: r * q.s, d: q.d, s: q.s }; });
-    const ring = (k, dx, dy) => {
+    const ring = (k, dx, dy, skip) => {
       const pts = [];
-      for (const c of C) for (let i = 0; i < 24; i++) { const an = (i / 24) * Math.PI * 2; pts.push({ x: c.x + dx * c.R + c.R * k * Math.cos(an), y: c.y + dy * c.R + c.R * k * Math.sin(an) }); }
+      for (const c of skip ? C.filter((_, i) => !skip.includes(i)) : C) for (let i = 0; i < 24; i++) { const an = (i / 24) * Math.PI * 2; pts.push({ x: c.x + dx * c.R + c.R * k * Math.cos(an), y: c.y + dy * c.R + c.R * k * Math.sin(an) }); }
       return ptsStr(hull(pts));
     };
     // o.core: only the first core circles (the bone's axis) set the depth and the box points, so belly
@@ -365,40 +365,124 @@ export function drawPose(J, pr, opts = {}) {
     const nC = o.core || C.length, Cd = C.slice(0, nC);
     const d = Cd.reduce((s, c) => s + c.d, 0) / nC + (o.bias || 0), f = tone(d), w = lw(C[0].s), L = o.layer || 1;
     if (!o.free) { g.ds.push(d); for (const [p] of cs.slice(0, nC)) g.p3.push(p); }
+    // o.lineSkip: circles the outline leaves out, so a part blends into its neighbour (the top of the
+    // thigh into the hip, thigh and shin at the knee) instead of showing a round cap over it.
     const outer = ring(1, 0, 0);
-    if (o.line !== false) push(0, d, { poly: 1, pts: outer, c: P.line, o: 1, s: P.line, sw: r1(1.5 * w) });
+    if (o.line !== false) push(0, d, { poly: 1, pts: o.lineSkip ? ring(1, 0, 0, o.lineSkip) : outer, c: P.line, o: 1, s: P.line, sw: r1(1.5 * w) });
     const op = o.op == null ? 1 : o.op;
-    push(L, d, o.soft ? { poly: 1, pts: outer, c: shade(col, f), o: op, s: shade(col, f - 0.18), sw: r1(w * 0.4), so: op } : o.contour ? { poly: 1, pts: outer, c: shade(col, f), o: op, s: shade(col, f - 0.2), sw: r1(w * 0.55) } : { poly: 1, pts: outer, c: shade(col, f), o: op });
+    push(L, d, o.soft ? { poly: 1, pts: outer, c: shade(col, f), o: op, s: shade(col, f - 0.18), sw: r1(w * 0.4), so: op, m: o.m } : o.contour ? { poly: 1, pts: outer, c: shade(col, f), o: op, s: shade(col, f - 0.2), sw: r1(w * 0.55) } : { poly: 1, pts: outer, c: shade(col, f), o: op });
     if (o.hl !== false) { push(L + 0.5, d + 0.01, { poly: 1, pts: ring(0.62, -0.2, -0.22), c: shade(col, f + 0.07), o: op }); push(L + 0.6, d + 0.011, { poly: 1, pts: ring(0.34, -0.34, -0.36), c: shade(col, f + 0.15), o: op }); }
   };
+  // A joint fills the seam between two parts in the body colour, inside their outlines, so elbows,
+  // knees and shoulders read as one smooth limb rather than balls.
   const joint = (c, r) => {
     const A = pr(c), R = r * A.s, d = A.d, f = tone(d);
     g.ds.push(d); g.p3.push(c);
-    push(0, d, { dot: 1, x: r1(A.x), y: r1(A.y), r: r1(R + 0.75 * lw(A.s)), c: P.line });
-    push(1, d, { dot: 1, x: r1(A.x), y: r1(A.y), r: r1(R), c: shade(P.joint, f) });
-    push(1.5, d + 0.01, { dot: 1, x: r1(A.x - R * 0.28), y: r1(A.y - R * 0.3), r: r1(R * 0.4), c: shade(P.joint, f + 0.2) });
+    push(1, d - 0.01, { dot: 1, x: r1(A.x), y: r1(A.y), r: r1(R * 0.92), c: shade(P.body, f) });
   };
-  // Muscles sit off the bone toward dir. A form muscle (glutes, calves, chest, upper traps,
-  // the shoulder cap) is part of the body's shape and is always drawn, in the body colour unless
-  // worked. A worked muscle also gets a tint over its part that fades as it turns away from the
-  // camera, so nothing pops in or out during a rep. The rest stay inside their limb's outline.
-  const muscle = (name, a, b, prof, dir, form) => {
-    const c = prime.has(name) ? P.work : second.has(name) ? P.second : null;
-    if (form) spindle(a, b, prof, c || P.body, { free: true, hl: !c, contour: true }); // a soft contour, so the form reads inside the outline too
+  // The colour a muscle is drawn in: opts.tint (a colour per muscle, for the body map), else main or
+  // supporting work, else none.
+  const colOf = (name) => (tints && tints[name]) || (prime.has(name) ? P.work : second.has(name) ? P.second : null);
+  // A form muscle (calves, chest, upper traps, the shoulder cap, the female breast) is part of the
+  // body's shape, drawn in the body colour with a soft contour. Its tint is a surface patch below.
+  const muscle = (name, a, b, prof, dir, form) => { if (form) spindle(a, b, prof, P.body, { free: true, hl: true, contour: true }); };
+  // A form made of several circles (a glute is a rounded quadrant). Glutes tint the whole form.
+  const formBlob = (name, cs, dir) => {
+    const c = colOf(name);
+    blob(cs, P.body, { free: true, hl: !c, contour: true });
     if (!c) return;
     const v = smooth(-0.75, 0.2, dot(dir, view));
-    if (v < 0.03) return;
-    spindle(a, b, form ? prof.map(([t, r]) => [t, r * 0.9]) : prof, c, { layer: 2, free: true, line: false, hl: false, soft: true, op: r1(0.92 * v) });
-  };
-  // A muscle made of several circles (a glute is a rounded quadrant, a lat a fan), not a capsule.
-  const formBlob = (name, cs, dir, form = true) => {
-    const c = prime.has(name) ? P.work : second.has(name) ? P.second : null;
-    if (form) blob(cs, c || P.body, { free: true, hl: !c, contour: true });
-    if (!c) return;
-    const v = smooth(-0.75, 0.2, dot(dir, view));
-    if (v >= 0.03) blob(cs.map(([p, r]) => [p, r * 0.88]), c, { layer: 2, free: true, line: false, hl: false, soft: true, op: r1(0.92 * v) });
+    if (v >= 0.03) blob(cs.map(([p, r]) => [p, r * 0.9]), c, { layer: 2, free: true, line: false, hl: false, soft: true, op: r1(0.92 * v), m: name });
   };
   const tint = (part) => (work.has(part) ? P.work : P.body);
+
+  // Muscle patches. A part's surface is a stack of rings: S.ring(t) gives the centre c, the outside
+  // and front directions e1 and e2, and the half widths a and b. A muscle is an outline of (t, deg)
+  // points on it: t along the part, deg round it (0 outside, 90 front, 180 inside, -90 back). Points
+  // on the far side slide to the part's edge as seen, so a muscle wraps round the side without
+  // showing through the body. Worked muscles fill in their colour; the others draw as faint lines
+  // (opts.lines), so the body reads as muscled and every muscle can be tapped (data-m).
+  const lines = opts.lines !== false;
+  const surf = (R, deg) => {
+    const a = deg * RAD, c = Math.cos(a), s = Math.sin(a);
+    return { p: add(R.c, add(mul(R.e1, R.a * c), mul(R.e2, R.b * s))), n: norm(add(mul(R.e1, c / R.a), mul(R.e2, s / R.b))) };
+  };
+  const wrapDeg = (x) => ((x % 360) + 540) % 360 - 180;
+  // Corners are rounded first (two passes of corner cutting), so muscles have soft, organic outlines.
+  const round2 = (poly) => { for (let n = 0; n < 2; n++) poly = poly.flatMap((p, i) => { const q = poly[(i + 1) % poly.length]; return [[0.75 * p[0] + 0.25 * q[0], 0.75 * p[1] + 0.25 * q[1]], [0.25 * p[0] + 0.75 * q[0], 0.25 * p[1] + 0.75 * q[1]]]; }); return poly; };
+  const patch = (S, name, poly0, z = 1) => {
+    const col = colOf(name);
+    if (!col && !lines) return;
+    const poly = round2(poly0), pts = [], edge = [], N = 2;
+    // The muscle's middle, round the part: a hidden point slides to the edge on the way back toward it, so
+    // a muscle on the far side folds to a thin line at one edge rather than stretching across the limb.
+    const mid = Math.atan2(poly0.reduce((a, p) => a + Math.sin(p[1] * RAD), 0), poly0.reduce((a, p) => a + Math.cos(p[1] * RAD), 0)) / RAD;
+    let vis = -1, dsum = 0;
+    for (let i = 0; i < poly.length; i++) {
+      const [t0, a0] = poly[i], [t1, a1] = poly[(i + 1) % poly.length];
+      for (let j = 0; j < N; j++) {
+        const t = t0 + ((t1 - t0) * j) / N, R = S.ring(t);
+        let deg = a0 + ((a1 - a0) * j) / N, q = surf(R, deg);
+        const f = dot(q.n, view);
+        vis = Math.max(vis, f);
+        edge.push(f < 0.25);
+        if (f < 0) {
+          const A = dot(R.e1, view) / R.a, Bv = dot(R.e2, view) / R.b;
+          if (Math.hypot(A, Bv) > 1e-6) {
+            const s1 = Math.atan2(-A, Bv) / RAD, s2 = s1 + 180;
+            const span = wrapDeg(mid - deg), on = (x) => { const w = wrapDeg(x - deg); return Math.sign(w) === Math.sign(span) && Math.abs(w) <= Math.abs(span); };
+            deg = on(s1) && !on(s2) ? s1 : on(s2) && !on(s1) ? s2 : Math.abs(wrapDeg(mid - s1)) < Math.abs(wrapDeg(mid - s2)) ? s1 : s2;
+            q = surf(R, deg);
+          }
+        }
+        const Q = pr(add(q.p, mul(q.n, 0.2)));
+        pts.push(Q); dsum += Q.d;
+      }
+    }
+    if (vis < 0.15) return;
+    const op = smooth(0.15, 0.45, vis), d = dsum / pts.length, w = lw(pts[0].s), f = tone(d);
+    // The fill (clear when the muscle isn't coloured, so it can still be tapped), then a line along the
+    // parts of its outline that face the camera: where it runs round the side of the body, the body's
+    // own outline is its edge, so no line runs along or past it.
+    const L = (col ? 2 : 1.8) + 0.01 * z;
+    push(L, d, { poly: 1, pts: ptsStr(pts), c: col ? shade(col, f) : P.body, o: col ? r1(0.94 * op) : 0, m: name });
+    let path = '', open = false;
+    for (let i = 0; i <= pts.length; i++) {
+      const j = i % pts.length, k2 = (i + 1) % pts.length;
+      if (i < pts.length && !edge[j] && !edge[k2]) { path += (open ? 'L' : 'M') + r1(pts[j].x) + ' ' + r1(pts[j].y) + 'L' + r1(pts[k2].x) + ' ' + r1(pts[k2].y); open = true; } else open = false;
+    }
+    if (path) push(L + 0.001, d, { path, pts: ptsStr(pts), s: col ? shade(col, f - 0.16) : shade(P.body, f - 0.16), sw: r1(w * (col ? 0.5 : 0.34)), so: r1((col ? 0.94 : 0.5) * op) });
+  };
+  // A groove across a muscle (the tendon lines of the abs): a line on the surface from a to b, drawn
+  // only where it faces the camera, in the same style as the muscle's own outline.
+  const seam = (S, name, a, b, n = 6) => {
+    const col = colOf(name);
+    if (!col && !lines) return;
+    let path = '', open = false, ds = 0, sc = 0;
+    const qs = [];
+    for (let i = 0; i <= n; i++) {
+      const t = a[0] + ((b[0] - a[0]) * i) / n, R = S.ring(t), q = surf(R, a[1] + ((b[1] - a[1]) * i) / n);
+      if (dot(q.n, view) < 0.3) { open = false; continue; }
+      const Q = pr(add(q.p, mul(q.n, 0.25)));
+      qs.push(Q); ds += Q.d; sc = Q.s;
+      path += (open ? 'L' : 'M') + r1(Q.x) + ' ' + r1(Q.y); open = true;
+    }
+    if (qs.length < 2) return;
+    const d = ds / qs.length, f = tone(d);
+    push((col ? 2 : 1.8) + 0.03, d, { path, pts: ptsStr(qs), s: shade(col || P.body, f - 0.16), sw: r1(lw(sc) * (col ? 0.42 : 0.3)), so: col ? 0.85 : 0.45 });
+  };
+  // A limb's surface along a to b, from prof [[t, half width, half depth, centre forward]]; front toward fr, outside toward side.
+  const interp = (prof, t) => {
+    if (t <= prof[0][0]) return prof[0].slice(1);
+    for (let i = 1; i < prof.length; i++) if (t <= prof[i][0]) { const [ta, ...va] = prof[i - 1], [tb, ...vb] = prof[i], x = (t - ta) / (tb - ta); return va.map((v, j) => v + (vb[j] - v) * x); }
+    return prof[prof.length - 1].slice(1);
+  };
+  const limbS = (a, b, fr, side, prof) => {
+    const ax = norm(sub(b, a)), e2 = perp(fr, ax) || perp(side, ax) || [1, 0, 0];
+    let e1 = norm(cross(ax, e2));
+    if (dot(e1, side) < 0) e1 = mul(e1, -1);
+    return { ring: (t) => { const [ra, rb = ra, off = 0] = interp(prof, t); return { c: add(mix(a, b, t), mul(e2, off)), e1, e2, a: 0.95 * ra, b: 0.95 * rb }; } };
+  };
 
   const u = norm(sub(J.shC, J.hipC)), TL = dist(J.hipC, J.shC);
   const flat = (v) => norm(sub(v, mul(u, dot(v, u))));
@@ -427,8 +511,11 @@ export function drawPose(J, pr, opts = {}) {
     // stands out below the knee; up on the toes it lies long and flat along the bone.
     const sm = fem ? 0.95 : 1;
     spindle(L.knee, L.ankle, [[0.08, 5 * sm], [0.3, 5.3 * sm], [0.7, 3.8 * sm], [0.92, 3.1 * sm],
-      [0.3 - 0.04 * cDn + 0.06 * cUp, (3.4 + 0.3 * cDn - 0.3 * cUp) * sm, shinFront, (1.4 + 0.4 * cDn - 0.5 * cUp) * sm]], tint('shin'), { core: 4 });
+      [0.3 - 0.04 * cDn + 0.06 * cUp, (3.4 + 0.3 * cDn - 0.3 * cUp) * sm, shinFront, (1.4 + 0.4 * cDn - 0.5 * cUp) * sm],
+      [0.34, 3.7 * sm, perp(mul(out_, -1), sdir) || mul(out_, -1), 1.5 * sm], [0.28, 3.6 * sm, perp(out_, sdir) || out_, 1.1 * sm]], tint('shin'), { core: 4, lineSkip: [0] });
     joint(L.knee, 4.9);
+    patch(limbS(L.knee, L.ankle, shinFront, out_, [[0.05, 4.6 * sm, 4.8 * sm, 0], [0.3, 4.8 * sm, 5.6 * sm, -1.1], [0.5, 4.3 * sm, 5 * sm, -1], [0.7, 3.6 * sm, 3.8 * sm, -0.3], [0.92, 2.9 * sm, 3 * sm, 0]]),
+      'calves', [[0.08, -70], [0.08, -112], [0.2, -160], [0.46, -168], [0.62, -148], [0.67, -118], [0.6, -98], [0.48, -88], [0.52, -62], [0.42, -32], [0.26, -16], [0.14, -34]]);
     muscle('calves', add(mix(L.knee, L.ankle, cTop), mul(shinFront, -calfOff)), add(mix(L.knee, L.ankle, cEnd), mul(shinFront, -1.4)), [[0, 3.6 * cs], [0.4 - 0.08 * cUp, 4.4 * cs], [1, 2.4]], mul(shinFront, -1), true);
     end();
     // Thigh
@@ -441,14 +528,20 @@ export function drawPose(J, pr, opts = {}) {
     const kBend = smooth(0.2, 2.2, Math.acos(Math.max(-1, Math.min(1, dot(tdir, sdir))))), hBend = smooth(0.3, 1.8, Math.acos(Math.max(-1, Math.min(1, -dot(tdir, u)))));
     const qs = 1 - kBend, hs = Math.max(-1, Math.min(1, kBend - 0.7 * hBend)), hsUp = Math.max(0, hs);
     // The female thigh is fuller at the top and outer hip and tapers to a slimmer knee, with a softer quad.
-    const th = fem ? [8.1, 8, 5.9, 4.7, 0.92, 0.8] : [7.6, 7.9, 6.2, 5.1, 1, 1];
+    const th = fem ? [8.3, 7.8, 5.7, 4.6, 0.92, 0.8] : [8, 7.6, 5.9, 4.9, 1, 1];
     spindle(L.hip, L.knee, [[0.06, th[0]], [0.35, th[1]], [0.75, th[2]], [0.94, th[3]],
       [0.42 + 0.08 * kBend, (6.6 + 0.3 * qs) * th[4], front, (1.3 + 0.7 * qs) * th[5]],
       [0.5 - 0.08 * hsUp + 0.05 * Math.max(0, -hs), 6.2 + 0.4 * hsUp, mul(front, -1), 1.6 + 1.1 * hsUp - 0.4 * Math.max(0, -hs)],
-      ...(fem ? [[0.22, 6.6, out_, 3.4], [0.26, 6.2, inner, 2.6]] : [])], tint('thigh'), { core: 4 });
+      ...(fem ? [[0.22, 6.6, out_, 3.4], [0.26, 6.2, inner, 2.6]] : [])], tint('thigh'), { core: 4, lineSkip: [0, 3] });
     muscle('hamstrings', on(0.18 + 0.06 * hsUp, front, -2.6 - 0.8 * hsUp), on(0.86, front, -2), [[0, 4.4 * (1 + 0.08 * hs)], [0.45 - 0.05 * hsUp, 5 * (1 + 0.14 * hs)], [1, 3]], mul(front, -1));
     muscle('quads', on(0.2 + 0.04 * qs, front, (2.4 + 0.5 * qs) * th[5]), on(0.9, front, 2 * th[5]), [[0, 4.6 * (0.94 + 0.1 * qs) * th[4]], [0.55 - 0.08 * qs, 5 * (0.92 + 0.14 * qs) * th[4]], [1, 3.4 * th[4]]], front);
     muscle('adductors', on(0.12, inner, 3), on(0.62, inner, 2.6), [[0, 4.4], [0.4, 4.2], [1, 2.4]], inner);
+    {
+      const S = limbS(L.hip, L.knee, front, out_, [[0.04, th[0], th[0] + 0.4, 0], [0.35, th[1], th[1] + 0.6, 0.3], [0.75, th[2], th[2] + 0.4, 0.2], [0.95, th[3], th[3], 0]]);
+      patch(S, 'quads', [[0.06, 80], [0.2, 128], [0.5, 140], [0.75, 150], [0.88, 160], [0.95, 122], [0.96, 90], [0.88, 55], [0.6, 14], [0.3, 18], [0.12, 42]]);
+      patch(S, 'adductors', [[0.04, 165], [0.08, 210], [0.35, 205], [0.62, 180], [0.35, 160]]);
+      patch(S, 'hamstrings', [[0.1, -80], [0.25, -140], [0.55, -155], [0.88, -125], [0.95, -90], [0.88, -50], [0.55, -28], [0.25, -40]]);
+    }
     muscle('hip-flexors', add(T(0.1, k * 7, 7, 1), [0, 0, 0]), on(0.2, front, 4), [[0, 3.2], [1, 3]], fwH);
     end();
     // Upper arm: shoulder joint, deltoid heads, biceps and triceps
@@ -465,7 +558,7 @@ export function drawPose(J, pr, opts = {}) {
     // off the bone); the triceps is fullest with the elbow straight and flattens as it bends. Both are
     // bellies of the arm's own outline, so the arm changes shape with the curl, not just the tint.
     const eBend = smooth(0.3, 2.3, Math.acos(Math.max(-1, Math.min(1, dot(adir, fdir))))), eStr = 1 - eBend, am = fem ? 0.9 : 1;
-    spindle(L.sh, L.elbow, [[0.1, 5.2 * am], [0.4, 5.1 * am], [0.9, 3.9 * am],
+    spindle(L.sh, L.elbow, [[0.1, 5.2 * am], [0.4, 5.1 * am], [0.9, 4.2 * am],
       [0.56 - 0.12 * eBend, (3.7 + 0.8 * eBend) * am, bend, (1.3 + 2 * eBend) * am],
       [0.42, (3.9 + 0.2 * eStr) * am, mul(bend, -1), (1.2 + 0.4 * eStr) * am]], tint('upper'), { core: 3 });
     joint(L.sh, 5.6);
@@ -473,12 +566,22 @@ export function drawPose(J, pr, opts = {}) {
     // Delt faces: with the arm pointing straight forward or out, the plain projections have no direction,
     // so they tip toward up (a raised arm's front faces the sky).
     const fwA = ref, outA = perp(add(outS, mul(u, dot(adir, outS))), adir) || perp(outS, adir) || outS;
-    muscle('delts', add(L.sh, mul(u, 1.2)), mix(L.sh, L.elbow, 0.3), [[0, 6.3], [0.5, 5.8], [1, 4.4]], outA, true);
+    muscle('delts', add(L.sh, mul(u, 1.2)), mix(L.sh, L.elbow, 0.3), [[0, 5.8], [0.5, 5.4], [1, 4.4]], outA, true);
     muscle('front-delts', add(L.sh, add(mul(fwA, 2.6), mul(u, 1))), add(mix(L.sh, L.elbow, 0.28), mul(fwA, 2)), [[0, 4.2], [1, 3]], fwA);
     muscle('side-delts', add(L.sh, add(mul(outA, 2.6), mul(u, 1.5))), add(mix(L.sh, L.elbow, 0.3), mul(outA, 2)), [[0, 4.4], [1, 3]], outA);
     muscle('rear-delts', add(L.sh, add(mul(fwA, -2.6), mul(u, 1))), add(mix(L.sh, L.elbow, 0.28), mul(fwA, -2)), [[0, 4.2], [1, 3]], mul(fwA, -1));
     muscle('biceps', add(mix(L.sh, L.elbow, 0.3 + 0.06 * eBend), mul(bend, (1.8 + 0.9 * eBend) * am)), add(mix(L.sh, L.elbow, 0.86), mul(bend, 1.4 * am)), [[0, 2.8 * am], [0.28, (3.1 + 0.3 * eBend) * am], [0.5 - 0.12 * eBend, (3.3 + 0.6 * eBend) * am], [0.74, (3 + 0.2 * eBend) * am], [1, 2.4 * am]], bend);
     muscle('triceps', add(mix(L.sh, L.elbow, 0.22), mul(bend, -(1.8 + 0.2 * eStr) * am)), add(mix(L.sh, L.elbow, 0.88), mul(bend, -1.4 * am)), [[0, 3 * am], [0.45, (3.1 + 0.4 * eStr) * am], [1, 2.4 * am]], mul(bend, -1));
+    {
+      const S = limbS(L.sh, L.elbow, bend, outS, [[-0.14, 5.6 * am, 5.6 * am], [0.05, 6.1 * am, 6.1 * am], [0.3, 5.4 * am, 5.4 * am], [0.5, 4.9 * am, 5.1 * am], [0.9, 3.9 * am, 3.9 * am]]);
+      patch(S, 'front-delts', [[-0.14, 75], [-0.05, 118], [0.2, 105], [0.42, 40], [0.15, 25], [-0.05, 40]]);
+      patch(S, 'side-delts', [[-0.16, 0], [-0.05, 40], [0.2, 30], [0.45, 5], [0.2, -25], [-0.05, -35]]);
+      patch(S, 'rear-delts', [[-0.14, -80], [-0.05, -125], [0.15, -120], [0.42, -20], [0.15, -30], [-0.05, -40]]);
+      patch(S, 'biceps', [[0.22, 88], [0.4, 120], [0.62, 125], [0.86, 98], [0.86, 80], [0.62, 55], [0.4, 58]]);
+      // The lat's end at the arm, below the armpit, so the lat fans out with the arm overhead.
+      patch(S, 'lats', [[0.02, -170], [0.15, -200], [0.3, -180], [0.15, -155]], 0);
+      patch(S, 'triceps', [[0.15, -90], [0.35, -140], [0.6, -148], [0.88, -100], [0.88, -80], [0.6, -30], [0.35, -38]]);
+    }
     end();
     // Forearm, wrist and hand
     begin(k * 1e-3);
@@ -487,49 +590,71 @@ export function drawPose(J, pr, opts = {}) {
     // straight). Its upper belly (brachioradialis and flexors) swells and rides up toward the elbow as the
     // elbow closes, so the forearm tapers from a full top to a slim wrist; the back of it stays flatter.
     const ffr0 = perp(bend, fdir) || fwS, ffrB = perp(mul(adir, -1), fdir) || ffr0, ffr = norm(add(mul(ffr0, 1 - wb), mul(ffrB, wb)));
-    spindle(L.elbow, wrist, [[0.08, 4.3 * am], [0.3, 4.5 * am], [0.95, 2.9 * am],
-      [0.28 - 0.06 * eBend, (3.8 + 0.6 * eBend) * am, ffr, (1.4 + 1.1 * eBend) * am],
-      [0.32, 3.7 * am, mul(ffr, -1), 0.9 * am]], tint('fore'), { core: 3 });
+    spindle(L.elbow, wrist, [[0.08, 4.1 * am], [0.3, 4.4 * am], [0.95, 2.9 * am],
+      [0.28 - 0.06 * eBend, (3.6 + 0.6 * eBend) * am, ffr, (1.2 + 1.1 * eBend) * am],
+      [0.32, 3.7 * am, mul(ffr, -1), 0.9 * am]], tint('fore'), { core: 3, lineSkip: [0] });
     joint(wrist, 2.8);
     spindle(add(wrist, mul(fdir, 2.6)), add(L.hand, mul(fdir, 1.5)), [[0, 3.4], [0.6, 4], [1, 3.4]], P.body);
     const fside = perp(mul(bend, -1), fdir) || outS;
+    patch(limbS(L.elbow, wrist, ffr, outS, [[0.05, 4.2 * am], [0.3, 4.5 * am], [0.95, 2.9 * am]]), 'forearms', [[0.03, 45], [0.15, 135], [0.45, 120], [0.8, 85], [0.8, 15], [0.45, -35], [0.15, -50]]);
     muscle('forearms', add(mix(L.elbow, wrist, 0.1), mul(fside, 1)), add(mix(L.elbow, wrist, 0.62), mul(fside, 0.6)), [[0, 3.4 * am], [0.4, 3.8 * am], [1, 2.4 * am]], fside);
     end();
   }
 
-  // The pelvis, a waist joint and the rib cage, each lofted from oval rings.
-  // dRings, when given, are the [t, fo] centres its depth is taken from, so adding rings for shape
-  // does not move it in the draw order.
-  const loft = (rings, col, dRings) => {
-    const R = rings.map(([t, hw, hd, fo]) => {
-      const sd = norm(mix(sideH, sideS, smooth(0.15, 0.6, t))), fw = norm(cross(u, sd));
-      const c = add(add(J.hipC, mul(u, t * TL)), mul(fw, fo)), pts = [];
-      for (let i = 0; i < 16; i++) { const an = (i / 16) * Math.PI * 2; pts.push(pr(add(c, add(mul(sd, hw * Math.cos(an)), mul(fw, hd * Math.sin(an)))))); }
-      g.p3.push(c);
-      return { c: pr(c), pts };
-    });
-    const dc = dRings ? dRings.map(([t, fo]) => pr(add(add(J.hipC, mul(u, t * TL)), mul(norm(cross(u, norm(mix(sideH, sideS, smooth(0.15, 0.6, t))))), fo)))) : R.map((r) => r.c);
-    const all = hull(R.flatMap((r) => r.pts)), d = dc.reduce((s, c) => s + c.d, 0) / dc.length, w = lw(R[0].c.s);
-    const m = R.reduce((s, r) => ({ x: s.x + r.c.x / R.length, y: s.y + r.c.y / R.length }), { x: 0, y: 0 });
-    g.ds.push(d);
-    push(0, d, { poly: 1, pts: ptsStr(all), c: P.line, o: 1, s: P.line, sw: r1(1.5 * w) });
-    push(1, d, { poly: 1, pts: ptsStr(all), c: shade(col, tone(d)), o: 1 });
-    push(1.5, d + 0.01, { poly: 1, pts: ptsStr(all.map((q) => ({ x: m.x + (q.x - m.x) * 0.5 - 0.1 * Math.abs(q.x - m.x), y: m.y + (q.y - m.y) * 0.5 - 0.14 * Math.abs(q.y - m.y) }))), c: shade(col, tone(d) + 0.12), o: 1 });
+  // The trunk: one surface from the crotch to the base of the neck, lofted from oval rings
+  // [t, half width, half depth, forward] (t: share of hips to shoulders). Each pair of rings is wrapped
+  // on its own and all the outlines go under the fills, so the waist curves in with no seams. The
+  // female trunk has wider hips, a narrower waist and narrower shoulders.
+  const TR = fem
+    ? [[-0.13, 12, 9, -0.6], [-0.08, 15.4, 10.6, -1.1], [-0.04, 17, 11.4, -1.2], [0.04, 17.2, 11.4, -1.1], [0.14, 15.6, 10.6, -0.6], [0.26, 12.4, 9, 0], [0.38, 12.6, 9.2, 0.3],
+      [0.5, 13.6, 9.8, 0.7], [0.64, 14.6, 10.2, 1], [0.78, 15.4, 10, 0.9], [0.9, 15.8, 9, 0.4], [0.98, 13.8, 7.6, 0], [1.04, 9.4, 6.4, -0.5], [1.09, 6.2, 5.2, -0.7], [1.13, 5, 4.6, -0.8]]
+    : [[-0.13, 10.8, 8.6, -0.5], [-0.08, 13.4, 10.2, -0.9], [-0.04, 14.6, 10.8, -1], [0.04, 14.6, 10.8, -0.9], [0.14, 13.8, 10.2, -0.5], [0.26, 13.2, 9.8, 0], [0.38, 13.8, 10.2, 0.4],
+      [0.5, 15, 11, 0.9], [0.64, 16.4, 11.6, 1.4], [0.78, 17.6, 11.4, 1.2], [0.9, 17.8, 10.2, 0.6], [0.98, 15.6, 8.4, 0], [1.04, 10.6, 7.2, -0.6], [1.09, 7, 5.8, -0.8], [1.13, 5.6, 5.2, -0.9]];
+  // Values between the profile's rings follow a smooth curve (Catmull-Rom), so the outline has no kinks.
+  const curve = (prof, t) => {
+    let i = 0;
+    while (i < prof.length - 2 && t > prof[i + 1][0]) i++;
+    const p0 = prof[Math.max(0, i - 1)], p1 = prof[i], p2 = prof[i + 1], p3 = prof[Math.min(prof.length - 1, i + 2)];
+    const x = Math.max(0, Math.min(1, (t - p1[0]) / (p2[0] - p1[0]))), x2 = x * x, x3 = x2 * x;
+    return p1.slice(1).map((v, j) => 0.5 * (2 * v + (-p0[j + 1] + p2[j + 1]) * x + (2 * p0[j + 1] - 5 * v + 4 * p2[j + 1] - p3[j + 1]) * x2 + (-p0[j + 1] + 3 * v - 3 * p2[j + 1] + p3[j + 1]) * x3));
   };
+  const trunkS = (k) => ({ ring: (t) => {
+    const [hw, hd, fo] = curve(TR, t), sd = norm(mix(sideH, sideS, smooth(0.15, 0.6, t))), fw = norm(cross(u, sd));
+    return { c: add(add(J.hipC, mul(u, t * TL)), mul(fw, fo)), e1: mul(sd, k), e2: fw, a: hw, b: hd };
+  } });
   begin();
-  // The pelvis is lofted from seven rings on a smooth profile, so the hips round off instead of showing
-  // corners: narrow at the crotch, widest at the hip bones, tapering into the waist. The female pelvis
-  // flares wider at the hips and narrows more toward the waist.
-  loft(fem
-    ? [[-0.18, 11, 9.4, -1.2], [-0.12, 15, 10.6, -1.2], [-0.06, 17, 11.4, -1.2], [0, 17.4, 11.6, -1.1], [0.06, 16.6, 11.2, -0.9], [0.12, 14.8, 10.2, -0.4], [0.17, 13, 9.4, 0]]
-    : [[-0.18, 10, 9, -1], [-0.12, 12.8, 10.2, -1], [-0.06, 14.2, 10.8, -1], [0, 14.6, 10.9, -1], [0.06, 14.2, 10.7, -0.8], [0.12, 13.4, 10, -0.4], [0.17, 12.8, 9.5, 0]], tint('pelvis'),
-    fem ? [[-0.16, -1.2], [0.02, -1.2], [0.16, 0]] : [[-0.16, -1], [0.02, -1], [0.16, 0]]);
+  {
+    const S = trunkS(1), col = work.has('trunk') || work.has('shoulders') || work.has('pelvis') ? P.work : P.body;
+    const t0 = TR[0][0], t1 = TR[TR.length - 1][0], n = 32;
+    const R = Array.from({ length: n + 1 }, (_, i) => {
+      const t = t0 + ((t1 - t0) * i) / n, r = S.ring(t), pts = [], c = pr(r.c);
+      for (let j = 0; j < 24; j++) pts.push(pr(surf(r, (j / 24) * 360).p));
+      if (i % 4 === 0) g.p3.push(r.c);
+      // The highlight: each ring drawn in toward its centre and up to the left, thinning to nothing at
+      // the crotch and the neck, so it runs down the trunk as one soft band.
+      const hw = 0.5 * smooth(-0.2, 0, t) * smooth(1.04, 0.86, t);
+      return { c, pts, hi: pts.map((q) => ({ x: c.x + (q.x - c.x) * hw - 0.12 * Math.abs(q.x - c.x), y: c.y + (q.y - c.y) * 0.9 })), hw };
+    });
+    // The trunk sorts by points low and a little behind the hips, so the thighs go in front
+    // of it seen from the front and behind the glutes seen from the back.
+    const dc = [-0.18, -0.06, 0.06].map((t) => pr(add(add(J.hipC, mul(u, t * TL)), mul(fwH, -3.5))));
+    const d = dc.reduce((s, c) => s + c.d, 0) / dc.length, w = lw(R[0].c.s), f = tone(d);
+    g.ds.push(d);
+    for (let i = 0; i + 1 < R.length; i++) {
+      const h = ptsStr(hull(R[i].pts.concat(R[i + 1].pts)));
+      push(0, d, { poly: 1, pts: h, c: P.line, o: 1, s: P.line, sw: r1(1.5 * w) });
+      push(1, d, { poly: 1, pts: h, c: shade(col, f), o: 1, s: shade(col, f), sw: 0.6 });
+      if (R[i].hw > 0.02 || R[i + 1].hw > 0.02) push(1.5, d + 0.01, { poly: 1, pts: ptsStr(hull(R[i].hi.concat(R[i + 1].hi))), c: shade(col, f + 0.07), o: 1, s: shade(col, f + 0.07), sw: 0.6 });
+    }
+  }
+  // Neck: its fill goes under the trunk's, so it rises out of the shoulders from every side.
+  const hUp = norm(sub(J.head, J.shC)), face = perp(fwS, hUp) || fwS;
+  spindle(T(0.97, 0, -0.6), add(J.head, add(mul(hUp, -6.4), mul(face, -0.8))), fem ? [[0, 5.1], [0.6, 4.5], [1, 4.6]] : [[0, 5.9], [0.6, 5.2], [1, 5.3]], P.body, { hl: false, layer: 0.9, free: true });
   for (const k of [1, -1]) {
     // The glute is a rounded quadrant from the sacrum and the back of the iliac crest down to the back
     // of the thigh. Its upper circles ride the pelvis and its lower ones the thigh, so it wraps the hip
     // as it flexes. It keeps its volume: stretched long and flatter in a hinge or squat, shorter and
-    // fuller at lockout, with an extra squeeze as the hip reaches full extension. Its upper edge slopes
-    // down from the sacrum to the side of the hip, so the outline is rounded, not a square block.
+    // fuller at lockout, with an extra squeeze as the hip reaches full extension.
     const Lg = J.s[k], tdir = norm(sub(Lg.knee, Lg.hip)), tback = perp(mul(fwH, -1), tdir) || mul(fwH, -1);
     const th = (d, b, sd) => add(add(add(Lg.hip, mul(tdir, d)), mul(tback, b)), mul(sideH, k * sd));
     const up = T(0.13, k * (fem ? 4.2 : 3.8), fem ? -8.2 : -7.8, 1), fold = th(fem ? 6.5 : 6, fem ? 5.2 : 4.6, fem ? -3.6 : -3.4);
@@ -540,60 +665,51 @@ export function drawPose(J, pr, opts = {}) {
       ? [[up, 5], [T(0.04, k * 10.6, -5.4, 1), 5.2], [mid, 7 * sq], [th(5.5, 3.8, 2.2), 5.5 * sq], [fold, 5.4 * sq]]
       : [[up, 4.6], [T(0.04, k * 9.4, -5.2, 1), 4.6], [mid, 6.4 * sq], [th(5.5, 3.4, 1.2), 5 * sq], [fold, 5 * sq]];
     formBlob('glutes', gl, norm(add(mul(fwH, -1), tback)));
-    // The side of the hip (gluteus medius over the hip bone and trochanter) fills the step between the
-    // pelvis and the top of the thigh. Its lower circle rides the thigh, so it follows the leg. It is
-    // wider on the female build, so her hips read wider than the waist and the thighs.
-    const hout = perp(mul(sideH, k), tdir) || mul(sideH, k), hl = dist(Lg.hip, Lg.knee);
-    blob([[T(0.06, k * (fem ? 13 : 11.4), -1.8, 1), fem ? 4 : 3.2], [T(-0.05, k * (fem ? 13.6 : 11.8), -1.4, 1), fem ? 4.4 : 3.6],
-      [add(add(Lg.hip, mul(tdir, 0.2 * hl)), mul(hout, fem ? 3.4 : 3)), fem ? 4.6 : 4.4]], tint('pelvis'), { free: true, hl: false });
-    muscle('abductors', T(0.1, k * 11.5, -2, 1), T(0.0, k * 12, -1.5, 1), [[0, 3.8], [1, 3.4]], mul(sideH, k));
+    // The female breast is part of the body's shape. (The chest, traps and hips are in the trunk's rings.)
+    if (fem) muscle('breast', T(0.67, k * 5.8, 8.2), T(0.65, k * 9.2, 7.6), [[0, 4.8], [0.5, 5.4], [1, 4.4]], fwS, true);
+    // Trunk muscles, drawn on the trunk's surface. The third number orders overlaps (traps over the
+    // upper back, lats over the lower back).
+    const S = trunkS(k);
+    patch(S, 'lower-back', [[0.02, -88], [0.46, -88], [0.48, -79], [0.32, -64], [0.1, -62], [0.02, -70]], 0);
+    patch(S, 'lats', [[0.3, -86], [0.66, -87], [0.74, -66], [0.84, -36], [0.9, -6], [0.84, 12], [0.66, 9], [0.48, -6], [0.36, -40]], 1);
+    patch(S, 'upper-back', [[0.68, -86], [0.7, -50], [0.84, -32], [0.92, -40], [0.9, -70], [0.84, -86]], 1);
+    patch(S, 'traps', [[1.07, 72], [0.99, 50], [0.96, 12], [0.92, -15], [0.84, -50], [0.5, -88], [1.07, -88]], 2);
+    patch(S, 'chest', fem
+      ? [[0.95, 87], [0.8, 87], [0.76, 60], [0.8, 30], [0.9, 18], [0.97, 35], [0.98, 65]]
+      : [[0.96, 88], [0.6, 88], [0.57, 72], [0.62, 50], [0.7, 34], [0.8, 22], [0.87, 13], [0.92, 14], [0.95, 30], [0.97, 52], [0.97, 74]], 1);
+    patch(S, 'abs', [[0.04, 88.5], [0.04, 80], [0.2, 73], [0.45, 69], [0.6, 70], [0.63, 80], [0.63, 88.5]], 1);
+    for (const t of [0.27, 0.4, 0.52]) seam(S, 'abs', [t, 88.2], [t - 0.015, 70.5]);
+    patch(S, 'obliques', [[0.1, 66], [0.3, 70], [0.5, 68], [0.58, 50], [0.5, 18], [0.22, 8], [0.1, 28]], 0);
+    patch(S, 'abductors', [[0.16, -12], [0.16, 20], [0, 24], [-0.1, 8], [-0.06, -22]], 1);
+    patch(S, 'hip-flexors', [[0.12, 74], [0.12, 52], [-0.06, 42], [-0.14, 60]], 1);
   }
   end();
-  const pelvisG = out[out.length - 1];
-  // The waist ball sits inside the trunk: it shows in the gap between the pelvis and the rib cage
-  // and is always drawn just behind both, so it never pops over the glutes or the lower back.
+  // The head: a featureless skull lofted from rings up its axis, shaped from the mannequin mesh: a round
+  // cranium, the back of the skull over the neck, and a jaw that narrows forward and down to the chin, so
+  // it shows where the lifter looks. Rings are [height from the chin, half width, half depth, forward].
   begin();
-  joint(T(0.27, 0, 0.5, 1), fem ? 7.4 : 8);
-  end();
-  const waistG = out[out.length - 1];
-  begin();
-  // The rectus is two flat columns either side of the midline, narrow at the pubis and widest under
-  // the ribs, so it reads as a belly, not a pill stuck on the front.
-  for (const k of [1, -1]) muscle('abs', T(0.1, k * 2.4, 6.2, 1), T(0.6, k * 3.6, 7.6), [[0, 2.2], [0.35, 3.2], [0.8, 3.6], [1, 3.2]], fwS);
-  for (const k of [1, -1]) muscle('obliques', T(0.14, k * 9.5, 2, 1), T(0.5, k * 10.5, 3), [[0, 3.4], [0.5, 3.8], [1, 3]], norm(add(mul(sideS, k), mul(fwS, 0.4))));
-  end();
-  begin();
-  loft(fem ? [[0.38, 11, 9, 0.5], [0.62, 14, 10.5, 1], [0.85, 15, 9.5, 0.5], [0.99, 10.5, 6.8, 0]] : [[0.38, 13, 9.8, 0.5], [0.62, 16, 11.5, 1.5], [0.85, 17.5, 10.5, 0.8], [0.99, 11.5, 7.2, 0]], work.has('trunk') ? P.work : work.has('shoulders') ? P.work : P.body);
-  for (const k of [1, -1]) {
-    // Male pecs: a broad, flat plate from the breastbone to the shoulder, high on the rib cage.
-    // Female: the breast is part of the body's shape, and a worked chest tints the pectoral above it.
-    if (fem) { muscle('breast', T(0.67, k * 5.8, 8.2), T(0.65, k * 9.2, 7.6), [[0, 4.8], [0.5, 5.4], [1, 4.4]], fwS, true); muscle('chest', T(0.86, k * 1.8, 7.4), T(0.87, k * 11.5, 5.6), [[0, 3], [0.45, 3.4], [1, 2.8]], fwS); }
-    else {
-      // The pectoral is a fan: the upper (clavicular) part along the collarbone, and the larger lower
-      // (sternal) part rising from the breastbone toward the shoulder, so it reads as a chest, not a band.
-      muscle('chest', T(0.84, k * 1.8, 8.4), T(0.86, k * 12.5, 6.2), [[0, 3.6], [0.45, 4], [1, 3.2]], fwS, true);
-      muscle('chest', T(0.67, k * 2.2, 9), T(0.83, k * 12, 6.6), [[0, 3.4], [0.45, 4.4], [1, 3.4]], fwS, true);
+  {
+    const hs = fem ? 0.94 : 1, side = norm(cross(hUp, face));
+    const HP = [[0, 1.6, 1.4, 6.6], [1.4, 3.9, 3.4, 5.4], [3.4, 5.5, 5.6, 3.3], [6, 6.5, 7.9, 1.8], [9, 7.3, 9.2, 0.8], [12, 7.7, 9.7, 0.2],
+      [15, 7.6, 9.5, -0.3], [18, 6.9, 8.4, -0.6], [20.2, 5.4, 6.6, -0.6], [21.6, 3.9, 4.6, -0.5], [22.4, 2.2, 2.6, -0.4], [22.8, 0.4, 0.4, -0.3]];
+    const ring = (h) => { const [hw, hd, fo] = curve(HP, h); return { c: add(J.head, add(mul(hUp, (h - 13.4) * hs), mul(face, fo * hs))), e1: side, e2: face, a: hw * hs, b: hd * hs }; };
+    const n = 22, R = [];
+    for (let i = 0; i <= n; i++) {
+      const h = (22.8 * i) / n, r = ring(h), c = pr(r.c), pts = [];
+      for (let j = 0; j < 24; j++) pts.push(pr(surf(r, (j / 24) * 360).p));
+      if (i % 4 === 2) g.p3.push(r.c);
+      const hw = 0.5 * smooth(2, 7, h) * smooth(22.6, 17, h);
+      R.push({ c, pts, hw, hi: pts.map((q) => ({ x: c.x + (q.x - c.x) * hw - 0.14 * Math.abs(q.x - c.x), y: c.y + (q.y - c.y) * hw - 0.1 * Math.abs(q.y - c.y) })) });
     }
-    // It starts above the glutes, so a lower-back tint never covers them.
-    muscle('lower-back', T(0.17, k * 3.2, -7.6, 1), T(0.62, k * 3.4, -8.2), [[0, 2.8], [0.3, 3.3], [0.7, 3.1], [1, 2.3]], mul(fwS, -1));
-    // The lat is a fan from the lower back and the side of the ribs to the arm just below the armpit,
-    // so it follows the arm: long and narrow with the arm overhead, short and full with it pulled down.
-    const La = J.s[k], aD = norm(sub(La.elbow, La.sh)), pit = add(add(add(La.sh, mul(aD, 5)), mul(fwS, -2.6)), mul(sideS, -k * 1.5));
-    const lsq = Math.max(0.85, Math.min(1.12, Math.sqrt(26 / Math.max(10, dist(pit, T(0.36, k * 8, -6))))));
-    formBlob('lats', [[pit, 2.6], [T(0.56, k * 12, -3.6), 3.2 * lsq], [T(0.3, k * 9.4, -5.4), 3 * lsq], [T(0.26, k * 3.6, -7.4), 2.6 * lsq], [T(0.6, k * 4.4, -7.8), 2.8 * lsq]], norm(add(mul(fwS, -1), mul(sideS, k * 0.8))), false);
-    muscle('upper-back', T(0.86, k * 2.5, -7), T(0.76, k * 9, -6.6), [[0, 3.6], [0.5, 4.6], [1, 3.6]], mul(fwS, -1));
-    muscle('traps', T(1.06, k * 2, -2.5), J.s[k].sh, [[0, 3.6], [0.5, 4.2], [1, 3]], norm(add(u, mul(fwS, -0.6))), true);
-    muscle('traps', T(1.0, k * 2, -4.5), T(0.72, k * 4, -7), [[0, 3.4], [1, 2.2]], mul(fwS, -1));
+    const d = pr(J.head).d, w = lw(pr(J.head).s), f = tone(d);
+    g.ds.push(d);
+    for (let i = 0; i < n; i++) {
+      const hh = ptsStr(hull(R[i].pts.concat(R[i + 1].pts)));
+      push(0, d, { poly: 1, pts: hh, c: P.line, o: 1, s: P.line, sw: r1(1.5 * w) });
+      push(1, d, { poly: 1, pts: hh, c: shade(P.body, f), o: 1, s: shade(P.body, f), sw: 0.6 });
+      if (R[i].hw > 0.02 || R[i + 1].hw > 0.02) push(1.5, d + 0.01, { poly: 1, pts: ptsStr(hull(R[i].hi.concat(R[i + 1].hi))), c: shade(P.body, f + 0.07), o: 1, s: shade(P.body, f + 0.07), sw: 0.6 });
+    }
   }
-  end();
-  waistG.d = Math.min(pelvisG.d, out[out.length - 1].d) - 0.05;
-  // Neck, and the head as an egg with the chin forward, so it shows where the lifter looks.
-  const hUp = norm(sub(J.head, J.shC)), face = perp(fwS, hUp) || fwS;
-  begin();
-  spindle(T(0.97, 0, 0), add(J.head, mul(hUp, -6)), [[0, 4.3], [1, 3.9]], P.body, { hl: false });
-  end();
-  begin();
-  spindle(add(J.head, add(mul(hUp, 3), mul(face, -0.6))), add(J.head, add(mul(hUp, -4.5), mul(face, 2.6))), [[0, 8.4], [0.55, 7.8], [1, 5.4]], P.body);
   end();
 
   // Props, each piece sorted on its own.
@@ -759,6 +875,7 @@ export function toSvg(shapes, guides, w, h, label) {
 }
 export function shapeSvg(s) {
   if (s.line) return `<path d="M${s.x1} ${s.y1}L${s.x2} ${s.y2}" stroke="${s.c}" stroke-width="${s.w}" stroke-linecap="round" fill="none"/>`;
+  if (s.path) return `<path d="${s.path}" fill="none" stroke="${s.s}" stroke-width="${s.sw}" stroke-linecap="round" stroke-linejoin="round"${s.so != null && s.so < 1 ? ` stroke-opacity="${s.so}"` : ''}/>`;
   if (s.dot) return `<path d="M${s.x} ${s.y}L${s.x} ${s.y}" stroke="${s.c}" stroke-width="${2 * s.r}" stroke-linecap="round" fill="none"/>`;
-  return `<path d="M${s.pts.replace(/ /g, 'L')}Z" fill="${s.c}" fill-opacity="${s.o}"${s.s ? ` stroke="${s.s}" stroke-width="${s.sw || 1.5}" stroke-linejoin="round"${s.so != null && s.so < 1 ? ` stroke-opacity="${s.so}"` : ''}` : ''}/>`;
+  return `<path d="M${s.pts.replace(/ /g, 'L')}Z" fill="${s.c}" fill-opacity="${s.o}"${s.s ? ` stroke="${s.s}" stroke-width="${s.sw || 1.5}" stroke-linejoin="round"${s.so != null && s.so < 1 ? ` stroke-opacity="${s.so}"` : ''}` : ''}${s.m ? ` data-m="${s.m}"` : ''}/>`;
 }
