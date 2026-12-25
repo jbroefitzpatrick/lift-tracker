@@ -406,3 +406,45 @@ Sweep:
 
 ## 2026-12-23 3D work scrapped
 The user scrapped the 3D bodies (sculpt, X Bot, Y Bot, WebGL). Removed from this branch: js/figure-gl.js, js/body-pose.js, js/vendor/three.js, assets/body-*.bin, tools/body/. Kept: the SVG figure fixes (pull-up lats, rounded glutes, hip-thrust chin tuck, front-squat rack, goblet squat elbows, joint-shaped muscles, hack squat handles, chin-up grips). Checks after the cleanup match main: nancheck 0, lifts-check 0 fails, side-check 1 (inchworm), limbs 0, boxclip 52 over 2.5 cm. Passes from here refine the SVG figures only (REFINE.md). The SVG figures have no shorts: no shorts checks. Next in the rotation: close-grip-bench.
+
+## 2026-12-24 scheduled pass: close-grip-bench, lifelike area: glutes from behind, with the full sweep (v122)
+Rotation (close-grip-bench), Side, Feet end and Above at phases 0, 0.5 and 1, both builds, and a 16-frame strip (CG0 to CG2, CGs):
+- Full range from lockout over the shoulders to the bar on the lower chest; forearms upright at the bottom; elbows tucked; triceps (main) read in the Feet end view through the press, chest and front delts as also worked; fists on the bar; nothing through the body. Rep time 2.6 s with an eased turnaround: not slow. No change.
+User issues rechecked: pull-up and chin-up both hands overhand or underhand alike (PU), hands closed on the bar at app size, no bar in the body on the key lifts. No change.
+Lifelike area: glutes and hips from behind (suggested on 12-17). Looked wrong (GL0, GL1, DB0): in deadlift, RDL and hinge views from behind the glutes (main) were two lumpy shapes: a pale patch inside each one, and a chalk band of bare pelvis under them.
+- The pale patches were the pelvis highlight (always drawn over the pelvis group's fills) and the hip-side form (gluteus medius) drawn over the glute, both showing through the glute's tint.
+- Changed (js/figure.js):
+  - loft() takes `under`: for the pelvis the highlight sorts by depth with its forms, so it lies under the glutes and never shows through the tint. The rib cage keeps its highlight on top: with it under, the male pectoral outlines crossed in an X at the breastbone (pull-up and OHP Front, PUa). Reverted there.
+  - The hip-side form sorts 3 cm back, so the glute and its tint lie over it.
+  - Each glute has a low circle on the back of the pelvis (male T(-0.14, 5.4, -7.2) r 5, female T(-0.14, 6, -7.8) r 5.4), so the lower buttock is glute. Lower (-0.16) or larger put rounded lumps between the thighs in the bench Feet end view; -0.14 leaves a soft seat on the bench (TRY2).
+- After (GL4, TRY, TRYf, UW, UWf): glutes are solid, even forms in both builds, the cleft reads, unworked glutes look clean from behind (pull-up, bb-row), deep squat from the side has a rounded rear. Left: a thin chalk strip still shows under the near glute at the bottom of the RDL from behind; the female waist ball shows as a round joint at the side of the trunk in a hinge from behind (existing).
+- All 19 key lifts at app size, both builds (KLa3, KLb3, KLa3f, KLb3f): no regressions.
+Sweep (start of pass and end):
+- nancheck 0 NaN, limbs 0, lifts-check 0 fails, side-check 1 (the known inchworm), boxclip 52 over 2.5 cm, clear-check 19 over 1 cm, jump2, forescan, rom all, cues, cues-side: identical outputs before and after. flick all 40 pairs, identical.
+- muscvis all, before and after: no new dips; the kettlebell swing Angle dip (0.58) is gone.
+- undefs: figure.js all names resolved.
+- Not run: the browser tests (figv, overflow, v36), which are not in the cloud repo; the user runs them before merging.
+- sw.js lift-v121 to lift-v122 (it matched main).
+- Time: about 25 minutes (07:20 to 07:45 UTC).
+- Next: the chalk strip under the glute in a deep hinge (the pelvis's lower back), hip thrust glutes from the Angle view (the tint is mostly hidden at the top). Next in the rotation: decline-bench.
+
+## 2026-12-25 scheduled pass: decline-bench, lifelike area: the lat flare from the front
+Rotation (decline-bench), Side, Feet end and Above at phases 0 and 1, both builds, and a 16-frame strip (DB0, DB0f, DBs):
+- Full range from lockout to the bar on the lower chest, fists on the bar, nothing through the body, chest main and triceps and front delts as also worked, smooth descent. The female pectoral tint is small from the Side view (by design, above the breast). No change.
+User issues rechecked on the key lifts at app size (KLa, KLb, KLaf, KLbf): pull-up grips match, no bars in the body, hands closed, no half reps. No change.
+Looked into and left alone:
+- The hip thrust's glutes from the Angle view at the top: only a sliver shows under the thigh. That is natural occlusion (the glutes are under the pelvis at lockout). No change.
+- A lighter patch on the RDL's far glute from behind is the far glute's depth shading, not the lower-back tint over it. Raising the lower-back start (0.17 to 0.24) changed nothing visible, so it was reverted.
+- The round shape at the side of the female trunk in a hinge from behind (the 12-24 entry called it the waist ball) is the far breast form below the trunk's silhouette, with its outline merged into the trunk's. Replacing the waist ball with a waist loft made a flatter, boxier waist from the front and did not touch that shape, so it was reverted.
+Lifelike area: lats. Looked wrong (F_male, F_female): the pull-up's main muscle did not show at all from the front, and the bb-row from the front showed only faint patches. The lat tint faces back and sideways, so it faded to nothing from in front, although a real lat shows from the front as the flare down the side of the ribs under the armpit.
+- Changed (js/figure.js): a worked lat also gets a tint on its outer edge: from the armpit point on the arm (so it follows the arm overhead or pulled down), widest just below the armpit and tapering to the waist, at the side of the ribs (female 0.87 as wide, so it stays inside her narrower trunk). It faces sideways (side plus a quarter back) and fades on its own, so it never shows through the chest.
+- After (L2_male, L2_female, GD, GD2, KLa2, KLaf2, KLb2): pull-up and chin-up from the front show the lat flare at both sides, top and bottom of the rep; bb-row from the front has dark lat edges down the sides of the back; straight-arm pulldown from the side reads as a lat band; deadlift (lats also worked) shows faint flares. Back views unchanged.
+- tools/figures/kb.html: optional pm= and sm= (muscle names split by ;) override the main and also worked muscles, to isolate one tint.
+Checks (after the final change):
+- nancheck 0 NaN, limbs 0, lifts-check 0 fails, side-check 1 (the known inchworm), boxclip 52 over 2.5 cm, clear-check 19 over 1 cm, flick all 40 pairs, jump2, forescan, rom all, cues, cues-side: the same as the last pass (no motion changed).
+- muscvis on pullup, chinup, lat-pulldown, straight-arm-pulldown, bb-row, db-row, cable-row, deadlift, inverted-row: 4 dips before, 2 after (the straight-arm pulldown Front dip is gone; left: lat-pulldown Side 0.23 and straight-arm-pulldown Angle 0.01, both there before). Female pullup, bb-row, lat-pulldown: 1 dip (lat-pulldown Side). muscvis all was not run (only the lat moves changed).
+- undefs: figure.js all names resolved.
+- Not run: the browser tests (figv, overflow, v36), which are not in the cloud repo; the user runs them before merging.
+- sw.js already at lift-v122 on this branch against main, so no bump.
+- Time: about 45 minutes (the container clock was unreliable this run).
+- Next: the lat-pulldown Side dip (the lat fades as the arm comes down in front of it), the female breast form in a hinge from behind (it could flatten toward the trunk when the chest faces the floor). Next in the rotation: pushup.

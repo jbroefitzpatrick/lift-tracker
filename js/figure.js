@@ -661,9 +661,11 @@ export function drawPose(J, pr, opts = {}) {
     const ext = smooth(0.82, 1, dot(tdir, mul(u, -1))), len0 = fem ? 13.5 : 13;
     const sq = Math.max(0.86, Math.min(1.1, Math.sqrt(len0 / Math.max(6, dist(up, fold))))) * (1 + 0.06 * ext);
     const mid = mix(mix(up, fold, 0.5), th(1, fem ? 8.6 : 7.8, fem ? 0.4 : -0.4), 0.5);
+    // The low circle covers the back of the pelvis down to the crotch, so the lower buttock is glute,
+    // not a bare pelvis showing below it in a hinge.
     const gl = fem
-      ? [[up, 5], [T(0.04, k * 10.6, -5.4, 1), 5.2], [mid, 7 * sq], [th(5.5, 3.8, 2.2), 5.5 * sq], [fold, 5.4 * sq]]
-      : [[up, 4.6], [T(0.04, k * 9.4, -5.2, 1), 4.6], [mid, 6.4 * sq], [th(5.5, 3.4, 1.2), 5 * sq], [fold, 5 * sq]];
+      ? [[up, 5], [T(0.04, k * 10.6, -5.4, 1), 5.2], [mid, 7 * sq], [th(5.5, 3.8, 2.2), 5.5 * sq], [fold, 5.4 * sq], [T(-0.14, k * 6, -7.8, 1), 5.4]]
+      : [[up, 4.6], [T(0.04, k * 9.4, -5.2, 1), 4.6], [mid, 6.4 * sq], [th(5.5, 3.4, 1.2), 5 * sq], [fold, 5 * sq], [T(-0.14, k * 5.4, -7.2, 1), 5]];
     formBlob('glutes', gl, norm(add(mul(fwH, -1), tback)));
     // The female breast is part of the body's shape. (The chest, traps and hips are in the trunk's rings.)
     if (fem) muscle('breast', T(0.67, k * 5.8, 8.2), T(0.65, k * 9.2, 7.6), [[0, 4.8], [0.5, 5.4], [1, 4.4]], fwS, true);
