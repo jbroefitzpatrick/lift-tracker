@@ -586,6 +586,10 @@ export function drawPose(J, pr, opts = {}) {
     const La = J.s[k], aD = norm(sub(La.elbow, La.sh)), pit = add(add(add(La.sh, mul(aD, 5)), mul(fwS, -2.6)), mul(sideS, -k * 1.5));
     const lsq = Math.max(0.85, Math.min(1.12, Math.sqrt(26 / Math.max(10, dist(pit, T(0.36, k * 8, -6))))));
     formBlob('lats', [[pit, 2.6], [T(0.56, k * 12, -3.6), 3.2 * lsq], [T(0.3, k * 9.4, -5.4), 3 * lsq], [T(0.26, k * 3.6, -7.4), 2.6 * lsq], [T(0.6, k * 4.4, -7.8), 2.8 * lsq]], norm(add(mul(fwS, -1), mul(sideS, k * 0.8))), false);
+    // Its outer edge wraps the side of the ribs under the armpit, so a worked lat also shows from the
+    // front as the flare down the side of the trunk. That edge faces sideways and fades on its own.
+    const latW = fem ? 0.87 : 1;
+    formBlob('lats', [[pit, 2.4], [T(0.6, k * 13.2 * latW, -1.6), 2.6 * lsq * latW], [T(0.42, k * 11.8 * latW, -2.6), 1.6 * lsq]], norm(add(mul(sideS, k), mul(fwS, -0.25))), false);
     muscle('upper-back', T(0.86, k * 2.5, -7), T(0.76, k * 9, -6.6), [[0, 3.6], [0.5, 4.6], [1, 3.6]], mul(fwS, -1));
     muscle('traps', T(1.06, k * 2, -2.5), J.s[k].sh, [[0, 3.6], [0.5, 4.2], [1, 3]], norm(add(u, mul(fwS, -0.6))), true);
     muscle('traps', T(1.0, k * 2, -4.5), T(0.72, k * 4, -7), [[0, 3.4], [1, 2.2]], mul(fwS, -1));

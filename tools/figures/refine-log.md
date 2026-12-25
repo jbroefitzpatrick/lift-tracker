@@ -427,3 +427,24 @@ Sweep (start of pass and end):
 - sw.js lift-v121 to lift-v122 (it matched main).
 - Time: about 25 minutes (07:20 to 07:45 UTC).
 - Next: the chalk strip under the glute in a deep hinge (the pelvis's lower back), hip thrust glutes from the Angle view (the tint is mostly hidden at the top). Next in the rotation: decline-bench.
+
+## 2026-12-25 scheduled pass: decline-bench, lifelike area: the lat flare from the front
+Rotation (decline-bench), Side, Feet end and Above at phases 0 and 1, both builds, and a 16-frame strip (DB0, DB0f, DBs):
+- Full range from lockout to the bar on the lower chest, fists on the bar, nothing through the body, chest main and triceps and front delts as also worked, smooth descent. The female pectoral tint is small from the Side view (by design, above the breast). No change.
+User issues rechecked on the key lifts at app size (KLa, KLb, KLaf, KLbf): pull-up grips match, no bars in the body, hands closed, no half reps. No change.
+Looked into and left alone:
+- The hip thrust's glutes from the Angle view at the top: only a sliver shows under the thigh. That is natural occlusion (the glutes are under the pelvis at lockout). No change.
+- A lighter patch on the RDL's far glute from behind is the far glute's depth shading, not the lower-back tint over it. Raising the lower-back start (0.17 to 0.24) changed nothing visible, so it was reverted.
+- The round shape at the side of the female trunk in a hinge from behind (the 12-24 entry called it the waist ball) is the far breast form below the trunk's silhouette, with its outline merged into the trunk's. Replacing the waist ball with a waist loft made a flatter, boxier waist from the front and did not touch that shape, so it was reverted.
+Lifelike area: lats. Looked wrong (F_male, F_female): the pull-up's main muscle did not show at all from the front, and the bb-row from the front showed only faint patches. The lat tint faces back and sideways, so it faded to nothing from in front, although a real lat shows from the front as the flare down the side of the ribs under the armpit.
+- Changed (js/figure.js): a worked lat also gets a tint on its outer edge: from the armpit point on the arm (so it follows the arm overhead or pulled down), widest just below the armpit and tapering to the waist, at the side of the ribs (female 0.87 as wide, so it stays inside her narrower trunk). It faces sideways (side plus a quarter back) and fades on its own, so it never shows through the chest.
+- After (L2_male, L2_female, GD, GD2, KLa2, KLaf2, KLb2): pull-up and chin-up from the front show the lat flare at both sides, top and bottom of the rep; bb-row from the front has dark lat edges down the sides of the back; straight-arm pulldown from the side reads as a lat band; deadlift (lats also worked) shows faint flares. Back views unchanged.
+- tools/figures/kb.html: optional pm= and sm= (muscle names split by ;) override the main and also worked muscles, to isolate one tint.
+Checks (after the final change):
+- nancheck 0 NaN, limbs 0, lifts-check 0 fails, side-check 1 (the known inchworm), boxclip 52 over 2.5 cm, clear-check 19 over 1 cm, flick all 40 pairs, jump2, forescan, rom all, cues, cues-side: the same as the last pass (no motion changed).
+- muscvis on pullup, chinup, lat-pulldown, straight-arm-pulldown, bb-row, db-row, cable-row, deadlift, inverted-row: 4 dips before, 2 after (the straight-arm pulldown Front dip is gone; left: lat-pulldown Side 0.23 and straight-arm-pulldown Angle 0.01, both there before). Female pullup, bb-row, lat-pulldown: 1 dip (lat-pulldown Side). muscvis all was not run (only the lat moves changed).
+- undefs: figure.js all names resolved.
+- Not run: the browser tests (figv, overflow, v36), which are not in the cloud repo; the user runs them before merging.
+- sw.js already at lift-v122 on this branch against main, so no bump.
+- Time: about 45 minutes (the container clock was unreliable this run).
+- Next: the lat-pulldown Side dip (the lat fades as the arm comes down in front of it), the female breast form in a hinge from behind (it could flatten toward the trunk when the chest faces the floor). Next in the rotation: pushup.

@@ -5,7 +5,7 @@ const Q = new URLSearchParams(location.search), W = +(Q.get('w') || 420), H = W 
 for (const spec of decodeURIComponent(location.hash.slice(1)).split(',')) {
   const [id, vn, ps] = spec.split(':'), L = FIG.getSide(id) || FIG.getLift(id) || FIG.getMove(id), fit = L.fit(), m = MUS[id];
   const vw = L.views.find((v) => v[0] === vn) || L.views[0], pr = FIG.camera({ yaw: vw[1], pitch: vw[2], w: W, h: H, center: [fit.center[0], fit.center[1] + CY, fit.center[2]], k: (Z * Math.min(W, H) * 0.46) / fit.R });
-  const sh = FIG.drawPose(L.at(+ps), pr, { prime: m[0], second: m[1], build: new URLSearchParams(location.search).get('b') }), g = FIG.drawGuides(pr, L.guides(L.frames()));
+  const sh = FIG.drawPose(L.at(+ps), pr, { prime: Q.has('pm') ? Q.get('pm').split(';').filter(Boolean) : m[0], second: Q.has('sm') ? Q.get('sm').split(';').filter(Boolean) : m[1], build: new URLSearchParams(location.search).get('b') }), g = FIG.drawGuides(pr, L.guides(L.frames()));
   let svg = `<svg width="${W}" height="${H}" style="background:#222327">`;
   if (g.floor) svg += `<polygon points="${g.floor}" fill="#26272b" stroke="#36383c"/>`;
   document.body.insertAdjacentHTML('beforeend', svg + sh.map(FIG.shapeSvg).join('') + `<text x="6" y="14" fill="#a9abae">${id} ${vn} ${ps}</text></svg>`);
