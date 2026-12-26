@@ -368,7 +368,10 @@ export function drawPose(J, pr, opts = {}) {
     const outer = ring(1, 0, 0);
     if (o.line !== false) push(0, d, { poly: 1, pts: outer, c: P.line, o: 1, s: P.line, sw: r1(1.5 * w) });
     const op = o.op == null ? 1 : o.op;
-    push(L, d, o.soft ? { poly: 1, pts: outer, c: shade(col, f), o: op, s: shade(col, f - 0.18), sw: r1(w * 0.4), so: op } : o.contour ? { poly: 1, pts: outer, c: shade(col, f), o: op, s: shade(col, f - 0.2), sw: r1(w * 0.55) } : { poly: 1, pts: outer, c: shade(col, f), o: op });
+    push(L, d, o.rise ? { poly: 1, pts: outer, c: shade(col, f - 0.08), o: op } : o.soft ? { poly: 1, pts: outer, c: shade(col, f), o: op, s: shade(col, f - 0.18), sw: r1(w * 0.4), so: op } : o.contour ? { poly: 1, pts: outer, c: shade(col, f), o: op, s: shade(col, f - 0.2), sw: r1(w * 0.55) } : { poly: 1, pts: outer, c: shade(col, f), o: op });
+    // rise: a form that swells out of the surface (the female breast). No contour; a lit face over a
+    // slightly darker one leaves a soft shadow crescent under it, so it reads as a rise in the trunk.
+    if (o.rise) push(L + 0.5, d + 0.01, { poly: 1, pts: ring(0.84, -0.04, -0.15), c: shade(col, f + 0.02), o: op });
     if (o.hl !== false) { push(L + 0.5, d + 0.01, { poly: 1, pts: ring(0.62, -0.2, -0.22), c: shade(col, f + 0.07), o: op }); push(L + 0.6, d + 0.011, { poly: 1, pts: ring(0.34, -0.34, -0.36), c: shade(col, f + 0.15), o: op }); }
   };
   const joint = (c, r) => {
@@ -384,7 +387,9 @@ export function drawPose(J, pr, opts = {}) {
   // camera, so nothing pops in or out during a rep. The rest stay inside their limb's outline.
   const muscle = (name, a, b, prof, dir, form) => {
     const c = prime.has(name) ? P.work : second.has(name) ? P.second : null;
-    if (form) spindle(a, b, prof, c || P.body, { free: true, hl: !c, contour: true }); // a soft contour, so the form reads inside the outline too
+    // A soft contour, so the form reads inside the outline too. 'rise' (the female breast) has no contour
+    // or highlight: it shades into the trunk as a smooth rise, not a ball with its own outline.
+    if (form) spindle(a, b, prof, c || P.body, form === 'rise' ? { free: true, hl: false, rise: true } : { free: true, hl: !c, contour: true });
     if (!c) return;
     const v = smooth(-0.75, 0.2, dot(dir, view));
     if (v < 0.03) return;
@@ -500,14 +505,14 @@ export function drawPose(J, pr, opts = {}) {
   // The pelvis, a waist joint and the rib cage, each lofted from oval rings.
   // dRings, when given, are the [t, fo] centres its depth is taken from, so adding rings for shape
   // does not move it in the draw order.
+  const ringAt = ([t, hw, hd, fo]) => {
+    const sd = norm(mix(sideH, sideS, smooth(0.15, 0.6, t))), fw = norm(cross(u, sd));
+    const c = add(add(J.hipC, mul(u, t * TL)), mul(fw, fo)), pts = [];
+    for (let i = 0; i < 16; i++) { const an = (i / 16) * Math.PI * 2; pts.push(pr(add(c, add(mul(sd, hw * Math.cos(an)), mul(fw, hd * Math.sin(an)))))); }
+    return { c3: c, c: pr(c), pts };
+  };
   const loft = (rings, col, dRings, under) => {
-    const R = rings.map(([t, hw, hd, fo]) => {
-      const sd = norm(mix(sideH, sideS, smooth(0.15, 0.6, t))), fw = norm(cross(u, sd));
-      const c = add(add(J.hipC, mul(u, t * TL)), mul(fw, fo)), pts = [];
-      for (let i = 0; i < 16; i++) { const an = (i / 16) * Math.PI * 2; pts.push(pr(add(c, add(mul(sd, hw * Math.cos(an)), mul(fw, hd * Math.sin(an)))))); }
-      g.p3.push(c);
-      return { c: pr(c), pts };
-    });
+    const R = rings.map((rg) => { const r = ringAt(rg); g.p3.push(r.c3); return r; });
     const dc = dRings ? dRings.map(([t, fo]) => pr(add(add(J.hipC, mul(u, t * TL)), mul(norm(cross(u, norm(mix(sideH, sideS, smooth(0.15, 0.6, t))))), fo)))) : R.map((r) => r.c);
     const all = hull(R.flatMap((r) => r.pts)), d = dc.reduce((s, c) => s + c.d, 0) / dc.length, w = lw(R[0].c.s);
     const m = R.reduce((s, r) => ({ x: s.x + r.c.x / R.length, y: s.y + r.c.y / R.length }), { x: 0, y: 0 });
@@ -516,6 +521,10 @@ export function drawPose(J, pr, opts = {}) {
     push(1, d, { poly: 1, pts: ptsStr(all), c: shade(col, tone(d)), o: 1 });
     // under: the highlight sorts by depth with the forms on the part (the pelvis's glutes), so it lies
     // under them and never shows through a muscle's tint.
+    // waist: a fill across the join, just inside both outlines, so whichever of the pelvis and the rib
+    // cage is drawn second does not show its outline as a seam across the other at the waist.
+    const wb = ptsStr(hull([...ringAt(fem ? [0.225, 11, 8.5, 0.25] : [0.235, 12, 8.8, 0.3]).pts, ...ringAt(fem ? [0.315, 10.2, 8.3, 0.4] : [0.315, 11.6, 8.8, 0.4]).pts]));
+    push(1, d + 0.005, { poly: 1, pts: wb, c: shade(col, tone(d)), o: 1 });
     push(under ? 1 : 1.5, d + 0.01, { poly: 1, pts: ptsStr(all.map((q) => ({ x: m.x + (q.x - m.x) * 0.5 - 0.1 * Math.abs(q.x - m.x), y: m.y + (q.y - m.y) * 0.5 - 0.14 * Math.abs(q.y - m.y) }))), c: shade(col, tone(d) + 0.12), o: 1 });
   };
   begin();
@@ -523,8 +532,8 @@ export function drawPose(J, pr, opts = {}) {
   // corners: narrow at the crotch, widest at the hip bones, tapering into the waist. The female pelvis
   // flares wider at the hips and narrows more toward the waist.
   loft(fem
-    ? [[-0.18, 11, 9.4, -1.2], [-0.12, 15, 10.6, -1.2], [-0.06, 17, 11.4, -1.2], [0, 17.4, 11.6, -1.1], [0.06, 16.6, 11.2, -0.9], [0.12, 14.8, 10.2, -0.4], [0.17, 13, 9.4, 0]]
-    : [[-0.18, 10, 9, -1], [-0.12, 12.8, 10.2, -1], [-0.06, 14.2, 10.8, -1], [0, 14.6, 10.9, -1], [0.06, 14.2, 10.7, -0.8], [0.12, 13.4, 10, -0.4], [0.17, 12.8, 9.5, 0]], tint('pelvis'),
+    ? [[-0.18, 11, 9.4, -1.2], [-0.12, 15, 10.6, -1.2], [-0.06, 17, 11.4, -1.2], [0, 17.4, 11.6, -1.1], [0.06, 16.6, 11.2, -0.9], [0.12, 14.8, 10.2, -0.4], [0.17, 13, 9.4, 0], [0.23, 11.4, 8.9, 0.2]]
+    : [[-0.18, 10, 9, -1], [-0.12, 12.8, 10.2, -1], [-0.06, 14.2, 10.8, -1], [0, 14.6, 10.9, -1], [0.06, 14.2, 10.7, -0.8], [0.12, 13.4, 10, -0.4], [0.17, 12.8, 9.5, 0], [0.24, 12.3, 9.3, 0.3]], tint('pelvis'),
     fem ? [[-0.16, -1.2], [0.02, -1.2], [0.16, 0]] : [[-0.16, -1], [0.02, -1], [0.16, 0]], true);
   for (const k of [1, -1]) {
     // The glute is a rounded quadrant from the sacrum and the back of the iliac crest down to the back
@@ -561,6 +570,7 @@ export function drawPose(J, pr, opts = {}) {
   joint(T(0.27, 0, 0.5, 1), fem ? 7.4 : 8);
   end();
   const waistG = out[out.length - 1];
+  const nAbs = out.length;
   begin();
   // The rectus is two flat columns either side of the midline, narrow at the pubis and widest under
   // the ribs, so it reads as a belly, not a pill stuck on the front.
@@ -568,11 +578,15 @@ export function drawPose(J, pr, opts = {}) {
   for (const k of [1, -1]) muscle('obliques', T(0.14, k * 9.5, 2, 1), T(0.5, k * 10.5, 3), [[0, 3.4], [0.5, 3.8], [1, 3]], norm(add(mul(sideS, k), mul(fwS, 0.4))));
   end();
   begin();
-  loft(fem ? [[0.38, 11, 9, 0.5], [0.62, 14, 10.5, 1], [0.85, 15, 9.5, 0.5], [0.99, 10.5, 6.8, 0]] : [[0.38, 13, 9.8, 0.5], [0.62, 16, 11.5, 1.5], [0.85, 17.5, 10.5, 0.8], [0.99, 11.5, 7.2, 0]], work.has('trunk') ? P.work : work.has('shoulders') ? P.work : P.body);
+  // The rib cage starts low on the waist, so it meets the pelvis's top ring and the waist reads as one
+  // smooth pinch between them, not a gap with the waist ball and the belly tints showing in it.
+  // Its depth is taken from its original rings, so the draw order is unchanged.
+  loft(fem ? [[0.29, 10.2, 8.6, 0.4], [0.38, 11, 9, 0.5], [0.62, 14, 10.5, 1], [0.85, 15, 9.5, 0.5], [0.99, 10.5, 6.8, 0]] : [[0.29, 11.4, 9.3, 0.4], [0.38, 13, 9.8, 0.5], [0.62, 16, 11.5, 1.5], [0.85, 17.5, 10.5, 0.8], [0.99, 11.5, 7.2, 0]], work.has('trunk') ? P.work : work.has('shoulders') ? P.work : P.body,
+    fem ? [[0.38, 0.5], [0.62, 1], [0.85, 0.5], [0.99, 0]] : [[0.38, 0.5], [0.62, 1.5], [0.85, 0.8], [0.99, 0]]);
   for (const k of [1, -1]) {
     // Male pecs: a broad, flat plate from the breastbone to the shoulder, high on the rib cage.
     // Female: the breast is part of the body's shape, and a worked chest tints the pectoral above it.
-    if (fem) { muscle('breast', T(0.67, k * 5.8, 8.2), T(0.65, k * 9.2, 7.6), [[0, 4.8], [0.5, 5.4], [1, 4.4]], fwS, true); muscle('chest', T(0.86, k * 1.8, 7.4), T(0.87, k * 11.5, 5.6), [[0, 3], [0.45, 3.4], [1, 2.8]], fwS); }
+    if (fem) { muscle('breast', T(0.67, k * 5.8, 8.2), T(0.65, k * 9.2, 7.6), [[0, 4.8], [0.5, 5.4], [1, 4.4]], fwS, 'rise'); muscle('chest', T(0.86, k * 1.8, 7.4), T(0.87, k * 11.5, 5.6), [[0, 3], [0.45, 3.4], [1, 2.8]], fwS); }
     else {
       // The pectoral is a fan: the upper (clavicular) part along the collarbone, and the larger lower
       // (sternal) part rising from the breastbone toward the shoulder, so it reads as a chest, not a band.
@@ -596,6 +610,18 @@ export function drawPose(J, pr, opts = {}) {
   }
   end();
   waistG.d = Math.min(pelvisG.d, out[out.length - 1].d) - 0.05;
+  // The belly tints lie on the surface of the trunk, so they draw just over the pelvis and the rib cage
+  // (which now meet at the waist), never under them. They fade on their own as they turn away. Not when
+  // the trunk points at the camera with the belly turned away (a pushup seen from the head end): there
+  // the chest hides the belly.
+  // A belly facing the camera (lying face up) always shows. Drawn on top they fade out toward the switch,
+  // so it never pops them in or out.
+  const kAb = Math.max(1 - smooth(0.3, 0.5, dot(u, view)), smooth(0.3, 0.55, dot(fwS, view)));
+  if (out.length - nAbs === 2 && kAb > 0.02) {
+    const ab = out[nAbs], r2 = (x) => Math.round(x * 100) / 100;
+    ab.d = Math.max(ab.d, pelvisG.d, out[out.length - 1].d) + 0.02;
+    if (kAb < 1) for (const it of ab.items) { it.s.o = r2(it.s.o * kAb); if (it.s.so != null) it.s.so = r2(it.s.so * kAb); }
+  }
   // Neck, and the head as an egg with the chin forward, so it shows where the lifter looks.
   const hUp = norm(sub(J.head, J.shC)), face = perp(fwS, hUp) || fwS;
   begin();

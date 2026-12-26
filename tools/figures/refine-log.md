@@ -448,3 +448,26 @@ Checks (after the final change):
 - sw.js already at lift-v122 on this branch against main, so no bump.
 - Time: about 45 minutes (the container clock was unreliable this run).
 - Next: the lat-pulldown Side dip (the lat fades as the arm comes down in front of it), the female breast form in a hinge from behind (it could flatten toward the trunk when the chest faces the floor). Next in the rotation: pushup.
+
+## 2026-12-26 scheduled pass: pushup, lifelike area: the waist (one smooth trunk) and the female breast as a rise
+Note on the stored prompt: it describes a reworked body on this branch since 12-25 (a one-piece trunk lofted from rings, a skull head, the neck as its own part, tappable data-m muscles), tools/figures/overlap.mjs and body.html. None of that is on origin/figure-refine or origin/main (the branch head was the 12-25 lat pass). This pass worked on the body as it is, and could not run overlap.mjs or render body.html. If that rework lives on another machine, push it and the next pass will build on it.
+Branch: fetched; origin/main was already merged (no new commits).
+Rotation (pushup), Side, Front and Angle at phases 0 and 1, both builds, a 16-frame strip (Side, Angle) and 7 camera angles (PU0, PU0f, PU1, PUs, GD):
+- Full range from lockout to the chest near the floor, smooth descent, hands planted, chest main with triceps and front delts as also worked, elbows about 45 degrees. No overlaps out of place with the camera turned all round. Motion: no change.
+- Looked wrong (PU1, PU0f): from the side the trunk was three pieces: a boxy rib cage with a hard bottom edge, a gap with the waist ball and a belly tint showing in it, then the pelvis. The female breast was a ball with its own contour circle under the arm.
+User issues rechecked on all key lifts at app size (KLa, KLb, KLaf, KLbf): pull-up grips match, no bars in the body, hands closed, no half reps, tints on the right parts. No change.
+Lifelike area: the waist and the breast. Changed (js/figure.js):
+- The pelvis has a top ring at the waist (male t 0.24, female 0.23) and the rib cage starts lower (t 0.29, a little narrower than the pelvis's top ring, so its corner tucks inside). The rib cage takes its depth from its old rings, so the draw order is unchanged.
+- loft() also draws a fill across the join (between t 0.235 and 0.315, just inside both outlines), so whichever of the pelvis and rib cage is drawn second shows no outline seam across the other. Without it a dark line like a belt crossed the waist from the front (W1); with it the waist is one smooth pinch in every view (W2 to W4, FIN).
+- The belly tints (abs, obliques) now draw just over the pelvis and rib cage, since the longer rib cage hid them at the waist in side views (muscvis: 12 new dips, mostly woodchops, side bends and crunches). Not when the head end points at the camera and the belly does not face it (a pushup seen from the head end, where the chest hides the belly: abs showed through the chest, FIN). Toward that switch the tints fade, so they never pop (a hard switch made crunch dips).
+- The female breast ('rise' form) has no contour or highlight: a lit face over a slightly darker one leaves a soft shadow under it, so it reads as a smooth rise in the trunk, not a ball (B1f to B5f). From the front it is subtler than before; the waist and hips still read female.
+Checks (final code against the start of the pass):
+- nancheck 0 NaN, limbs 0, lifts-check 0 fails, side-check 1 (the known inchworm), boxclip 52 over 2.5 cm, clear-check 19 over 1 cm, jump2, forescan, rom all, cues, cues-side: identical outputs.
+- flick all: 40 to 44 pairs. The new ones (walkout-pushup Side pelvis/ribs, hill-sprint Front thigh/ribs, cable-pushdown Angle upper/pelvis) are old near-tie depth flips whose boxes now overlap because the rib cage reaches lower. Rendered frame by frame (FL): nothing visibly changes.
+- muscvis all: see the line below.
+- undefs: all five figure files resolve.
+- Not run: overlap.mjs and body.html (not in the repo), the browser tests (figv, overflow, v36; not in the cloud repo, the user runs them before merging).
+- sw.js already at lift-v122 against main, so no bump.
+- muscvis all, run today before and after: 92 dips before, 93 after. Gone: heel-touch Side, incline-walk Front. New in the list: leg-swing Angle (the hip-flexor tint fades as the leg swings back; frames 20 to 24 render the same as before, only the measured area crossed the line) and single-leg-rdl Front (listed as "low" before, at the same frames). No dip on the belly moves.
+- Time: about 60 minutes (the container clock was unreliable again).
+- Next: the female breast from the front could take a touch more shading if it reads too flat in the app; the far breast's outline still shows as a round shape at the side of the trunk in a hinge from behind; the lat-pulldown Side dip. Next in the rotation: incline-pushup.
