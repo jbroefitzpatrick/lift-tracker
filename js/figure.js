@@ -345,9 +345,9 @@ export function drawPose(J, pr, opts = {}) {
   let g = null;
   // b breaks exact ties: left and right limbs in a mirrored pose sit at the same depth.
   // p3: points along the part, for telling whether a box (a bench, a pad) is in front of it.
-  const begin = (b = 0) => { g = { items: [], ds: [], b, p3: [] }; };
+  const begin = (b = 0, tag) => { g = { items: [], ds: [], b, p3: [], tag }; };
   // A group of tints only (abs and obliques) has no solid parts; it takes the depth of its pieces.
-  const end = () => { if (g.items.length) { const ds = g.ds.length ? g.ds : g.items.map((it) => it.d); out.push({ group: 1, d: ds.reduce((a, b) => a + b, 0) / ds.length + g.b, items: g.items, p3: g.p3 }); } g = null; };
+  const end = () => { if (g.items.length) { const ds = g.ds.length ? g.ds : g.items.map((it) => it.d); out.push({ group: 1, d: ds.reduce((a, b) => a + b, 0) / ds.length + g.b, items: g.items, p3: g.p3, bone: g.bone, tag: g.tag, r: g.r }); } g = null; };
   const push = (L, d, s) => g.items.push({ L, d, s });
   // A spindle: circles along a to b with radii prof [[t, r]], wrapped in one outline.
   // A profile entry [t, r, dir, off] sits off the axis by off cm toward dir (a muscle belly).
@@ -389,7 +389,9 @@ export function drawPose(J, pr, opts = {}) {
   // A form made of several circles (a glute is a rounded quadrant). Glutes tint the whole form.
   const formBlob = (name, cs, dir) => {
     const c = colOf(name);
-    blob(cs, P.body, { free: true, hl: !c, contour: true });
+    // Facing well away (a glute seen from in front), it has no outline, so its lower edge never crosses the
+    // far thigh like the hem of a pair of briefs; its fill blends into the parts round it.
+    blob(cs, P.body, { free: true, hl: !c, contour: dot(dir, view) > -0.35, line: dot(dir, view) > -0.35 });
     if (!c) return;
     const v = smooth(-0.75, 0.2, dot(dir, view));
     if (v >= 0.03) blob(cs.map(([p, r]) => [p, r * 0.9]), c, { layer: 2, free: true, line: false, hl: false, soft: true, op: r1(0.92 * v), m: name });
@@ -405,7 +407,8 @@ export function drawPose(J, pr, opts = {}) {
   const lines = opts.lines !== false;
   const surf = (R, deg) => {
     const a = deg * RAD, c = Math.cos(a), s = Math.sin(a);
-    return { p: add(R.c, add(mul(R.e1, R.a * c), mul(R.e2, R.b * s))), n: norm(add(mul(R.e1, c / R.a), mul(R.e2, s / R.b))) };
+    const n = norm(add(mul(R.e1, c / R.a), mul(R.e2, s / R.b)));
+    return { p: add(add(R.c, add(mul(R.e1, R.a * c), mul(R.e2, R.b * s))), R.bump ? mul(n, R.bump(deg)) : [0, 0, 0]), n };
   };
   const wrapDeg = (x) => ((x % 360) + 540) % 360 - 180;
   // Corners are rounded first (two passes of corner cutting), so muscles have soft, organic outlines.
@@ -453,15 +456,17 @@ export function drawPose(J, pr, opts = {}) {
     }
     if (path) push(L + 0.001, d, { path, pts: ptsStr(pts), s: col ? shade(col, f - 0.16) : shade(P.body, f - 0.16), sw: r1(w * (col ? 0.5 : 0.34)), so: r1((col ? 0.94 : 0.5) * op) });
   };
-  // A groove across a muscle (the tendon lines of the abs): a line on the surface from a to b, drawn
+  // A groove (the tendon lines of the abs, the fold under the breast): a line on the surface through [t, deg] points, drawn
   // only where it faces the camera, in the same style as the muscle's own outline.
-  const seam = (S, name, a, b, n = 6) => {
+  const seam = (S, name, line, n = 6) => {
     const col = colOf(name);
     if (!col && !lines) return;
     let path = '', open = false, ds = 0, sc = 0;
     const qs = [];
-    for (let i = 0; i <= n; i++) {
-      const t = a[0] + ((b[0] - a[0]) * i) / n, R = S.ring(t), q = surf(R, a[1] + ((b[1] - a[1]) * i) / n);
+    const steps = [];
+    for (let j = 0; j + 1 < line.length; j++) for (let i = j ? 1 : 0; i <= n; i++) steps.push([line[j][0] + ((line[j + 1][0] - line[j][0]) * i) / n, line[j][1] + ((line[j + 1][1] - line[j][1]) * i) / n]);
+    for (const [t, deg] of steps) {
+      const R = S.ring(t), q = surf(R, deg);
       if (dot(q.n, view) < 0.3) { open = false; continue; }
       const Q = pr(add(q.p, mul(q.n, 0.25)));
       qs.push(Q); ds += Q.d; sc = Q.s;
@@ -495,12 +500,13 @@ export function drawPose(J, pr, opts = {}) {
   for (const k of [1, -1]) {
     const L = J.s[k], out_ = mul(sideH, k), outS = mul(sideS, k);
     // Shoe and ankle
-    begin(k * 1e-3);
+    begin(k * 1e-3, 'foot' + k);
     spindle(add(L.heel, [0, 1, 0]), add(L.toe, [0, 0.6, 0]), [[0, 4], [0.35, 4.4], [1, 3]], P.shoe, { hl: false });
     joint(L.ankle, 3.6);
     end();
     // Shin, knee and calf
-    begin(k * 1e-3);
+    begin(k * 1e-3, 'shin' + k);
+    g.bone = [0, 0.25, 0.5, 0.75, 1].map((t) => mix(L.knee, L.ankle, t)); g.r = 4.6;
     const sdir = norm(sub(L.ankle, L.knee)), shinFront = norm(cross(sideH, sdir));
     // The calf follows the ankle: up on the toes it shortens, rises and bulges; with the shin forward over
     // the foot (a deep squat) it lengthens and thins. Volume is kept, so length and girth trade off.
@@ -519,7 +525,8 @@ export function drawPose(J, pr, opts = {}) {
     muscle('calves', add(mix(L.knee, L.ankle, cTop), mul(shinFront, -calfOff)), add(mix(L.knee, L.ankle, cEnd), mul(shinFront, -1.4)), [[0, 3.6 * cs], [0.4 - 0.08 * cUp, 4.4 * cs], [1, 2.4]], mul(shinFront, -1), true);
     end();
     // Thigh
-    begin(k * 1e-3);
+    begin(k * 1e-3, 'thigh' + k);
+    g.bone = [0.15, 0.35, 0.55, 0.75, 0.95].map((t) => mix(L.hip, L.knee, t)); g.r = 7;
     const tdir = norm(sub(L.knee, L.hip)), front = norm(cross(sideH, tdir)), inner = perp(mul(out_, -1), tdir) || mul(out_, -1);
     const on = (t, v, r) => add(mix(L.hip, L.knee, t), mul(v, r));
     // Thigh muscles follow the knee and hip. The quads shorten and fill out at the front as the knee
@@ -545,7 +552,9 @@ export function drawPose(J, pr, opts = {}) {
     muscle('hip-flexors', add(T(0.1, k * 7, 7, 1), [0, 0, 0]), on(0.2, front, 4), [[0, 3.2], [1, 3]], fwH);
     end();
     // Upper arm: shoulder joint, deltoid heads, biceps and triceps
-    begin(k * 1e-3);
+    begin(k * 1e-3, 'arm' + k);
+    g.r = 4.6;
+    g.bone = [0.4, 0.55, 0.7, 0.85, 1].map((t) => mix(L.sh, L.elbow, t));
     const adir = norm(sub(L.elbow, L.sh)), fdir = norm(sub(L.hand, L.elbow));
     // The front of the arm: from the elbow bend when it is bent, and from the body when it is straight,
     // where the bend has no direction of its own (blended, so biceps and triceps never jump round the arm).
@@ -584,7 +593,9 @@ export function drawPose(J, pr, opts = {}) {
     }
     end();
     // Forearm, wrist and hand
-    begin(k * 1e-3);
+    begin(k * 1e-3, 'fore' + k);
+    g.r = 3.8;
+    g.bone = [0, 0.25, 0.5, 0.75, 1].map((t) => mix(L.elbow, L.hand, t));
     const wrist = add(L.hand, mul(fdir, -5.5));
     // The forearm's flexor side faces the upper arm once the elbow bends (blended from the arm's front when
     // straight). Its upper belly (brachioradialis and flexors) swells and rides up toward the elbow as the
@@ -620,20 +631,25 @@ export function drawPose(J, pr, opts = {}) {
   };
   const trunkS = (k) => ({ ring: (t) => {
     const [hw, hd, fo] = curve(TR, t), sd = norm(mix(sideH, sideS, smooth(0.15, 0.6, t))), fw = norm(cross(u, sd));
-    return { c: add(add(J.hipC, mul(u, t * TL)), mul(fw, fo)), e1: mul(sd, k), e2: fw, a: hw, b: hd };
+    const r = { c: add(add(J.hipC, mul(u, t * TL)), mul(fw, fo)), e1: mul(sd, k), e2: fw, a: hw, b: hd };
+    if (fem) {
+      const x = (t - 0.665) / (t < 0.665 ? 0.055 : 0.095), gt = Math.exp(-x * x);
+      if (gt > 0.01) r.bump = (deg) => { const a = wrapDeg(deg - 62) / 26, b = wrapDeg(deg - 118) / 26; return 2.9 * gt * (Math.exp(-a * a) + Math.exp(-b * b)); };
+    }
+    return r;
   } });
-  begin();
+  begin(0, 'trunk');
   {
     const S = trunkS(1), col = work.has('trunk') || work.has('shoulders') || work.has('pelvis') ? P.work : P.body;
-    const t0 = TR[0][0], t1 = TR[TR.length - 1][0], n = 32;
+    const t0 = TR[0][0], t1 = TR[TR.length - 1][0], n = fem ? 44 : 32, np = fem ? 36 : 24;
     const R = Array.from({ length: n + 1 }, (_, i) => {
       const t = t0 + ((t1 - t0) * i) / n, r = S.ring(t), pts = [], c = pr(r.c);
-      for (let j = 0; j < 24; j++) pts.push(pr(surf(r, (j / 24) * 360).p));
-      if (i % 4 === 0) g.p3.push(r.c);
+      for (let j = 0; j < np; j++) pts.push(pr(surf(r, (j / np) * 360).p));
+      if (i % (fem ? 5 : 4) === 0) g.p3.push(r.c);
       // The highlight: each ring drawn in toward its centre and up to the left, thinning to nothing at
       // the crotch and the neck, so it runs down the trunk as one soft band.
       const hw = 0.5 * smooth(-0.2, 0, t) * smooth(1.04, 0.86, t);
-      return { c, pts, hi: pts.map((q) => ({ x: c.x + (q.x - c.x) * hw - 0.12 * Math.abs(q.x - c.x), y: c.y + (q.y - c.y) * 0.9 })), hw };
+      return { t, c, pts, hi: pts.map((q) => ({ x: c.x + (q.x - c.x) * hw - 0.12 * Math.abs(q.x - c.x), y: c.y + (q.y - c.y) * 0.9 })), hw };
     });
     // The trunk sorts by points low and a little behind the hips, so the thighs go in front
     // of it seen from the front and behind the glutes seen from the back.
@@ -642,14 +658,16 @@ export function drawPose(J, pr, opts = {}) {
     g.ds.push(d);
     for (let i = 0; i + 1 < R.length; i++) {
       const h = ptsStr(hull(R[i].pts.concat(R[i + 1].pts)));
-      push(0, d, { poly: 1, pts: h, c: P.line, o: 1, s: P.line, sw: r1(1.5 * w) });
+      // No outline round the top rings, which run into the neck (a line there would cross it like a
+      // collar), and a thinner one round the bottom rings, so where they cross a thigh they read as the
+      // fold at the groin or under the buttock rather than a hard edge.
+      if (R[i + 1].t < 1.06) push(0, d, { poly: 1, pts: h, c: P.line, o: 1, s: P.line, sw: r1((R[i].t < 0 ? 0.9 : 1.5) * w) });
       push(1, d, { poly: 1, pts: h, c: shade(col, f), o: 1, s: shade(col, f), sw: 0.6 });
       if (R[i].hw > 0.02 || R[i + 1].hw > 0.02) push(1.5, d + 0.01, { poly: 1, pts: ptsStr(hull(R[i].hi.concat(R[i + 1].hi))), c: shade(col, f + 0.07), o: 1, s: shade(col, f + 0.07), sw: 0.6 });
     }
   }
-  // Neck: its fill goes under the trunk's, so it rises out of the shoulders from every side.
   const hUp = norm(sub(J.head, J.shC)), face = perp(fwS, hUp) || fwS;
-  spindle(T(0.97, 0, -0.6), add(J.head, add(mul(hUp, -6.4), mul(face, -0.8))), fem ? [[0, 5.1], [0.6, 4.5], [1, 4.6]] : [[0, 5.9], [0.6, 5.2], [1, 5.3]], P.body, { hl: false, layer: 0.9, free: true });
+  const neckS = () => spindle(T(0.97, 0, -0.6), add(J.head, add(mul(hUp, -6.4), mul(face, -0.8))), fem ? [[0, 5.1], [0.6, 4.5], [1, 4.6]] : [[0, 5.9], [0.6, 5.2], [1, 5.3]], P.body, { hl: false, free: true });
   for (const k of [1, -1]) {
     // The glute is a rounded quadrant from the sacrum and the back of the iliac crest down to the back
     // of the thigh. Its upper circles ride the pelvis and its lower ones the thigh, so it wraps the hip
@@ -667,8 +685,6 @@ export function drawPose(J, pr, opts = {}) {
       ? [[up, 5], [T(0.04, k * 10.6, -5.4, 1), 5.2], [mid, 7 * sq], [th(5.5, 3.8, 2.2), 5.5 * sq], [fold, 5.4 * sq], [T(-0.14, k * 6, -7.8, 1), 5.4]]
       : [[up, 4.6], [T(0.04, k * 9.4, -5.2, 1), 4.6], [mid, 6.4 * sq], [th(5.5, 3.4, 1.2), 5 * sq], [fold, 5 * sq], [T(-0.14, k * 5.4, -7.2, 1), 5]];
     formBlob('glutes', gl, norm(add(mul(fwH, -1), tback)));
-    // The female breast is part of the body's shape. (The chest, traps and hips are in the trunk's rings.)
-    if (fem) muscle('breast', T(0.67, k * 5.8, 8.2), T(0.65, k * 9.2, 7.6), [[0, 4.8], [0.5, 5.4], [1, 4.4]], fwS, true);
     // Trunk muscles, drawn on the trunk's surface. The third number orders overlaps (traps over the
     // upper back, lats over the lower back).
     const S = trunkS(k);
@@ -677,19 +693,70 @@ export function drawPose(J, pr, opts = {}) {
     patch(S, 'upper-back', [[0.68, -86], [0.7, -50], [0.84, -32], [0.92, -40], [0.9, -70], [0.84, -86]], 1);
     patch(S, 'traps', [[1.07, 72], [0.99, 50], [0.96, 12], [0.92, -15], [0.84, -50], [0.5, -88], [1.07, -88]], 2);
     patch(S, 'chest', fem
-      ? [[0.95, 87], [0.8, 87], [0.76, 60], [0.8, 30], [0.9, 18], [0.97, 35], [0.98, 65]]
+      ? [[0.95, 88], [0.66, 88], [0.62, 72], [0.64, 52], [0.71, 34], [0.8, 22], [0.87, 13], [0.92, 14], [0.95, 30], [0.97, 52], [0.97, 74]]
       : [[0.96, 88], [0.6, 88], [0.57, 72], [0.62, 50], [0.7, 34], [0.8, 22], [0.87, 13], [0.92, 14], [0.95, 30], [0.97, 52], [0.97, 74]], 1);
     patch(S, 'abs', [[0.04, 88.5], [0.04, 80], [0.2, 73], [0.45, 69], [0.6, 70], [0.63, 80], [0.63, 88.5]], 1);
-    for (const t of [0.27, 0.4, 0.52]) seam(S, 'abs', [t, 88.2], [t - 0.015, 70.5]);
+    for (const t of [0.27, 0.4, 0.52]) seam(S, 'abs', [[t, 88.2], [t - 0.015, 70.5]]);
+    if (fem) seam(S, 'chest', [[0.64, 36], [0.6, 48], [0.585, 62], [0.6, 76], [0.63, 84]], 3);
     patch(S, 'obliques', [[0.1, 66], [0.3, 70], [0.5, 68], [0.58, 50], [0.5, 18], [0.22, 8], [0.1, 28]], 0);
     patch(S, 'abductors', [[0.16, -12], [0.16, 20], [0, 24], [-0.1, 8], [-0.06, -22]], 1);
     patch(S, 'hip-flexors', [[0.12, 74], [0.12, 52], [-0.06, 42], [-0.14, 60]], 1);
   }
   end();
+  const trunkG = out[out.length - 1];
+  // Line of sight against the trunk decides which side of it each arm is drawn on: an arm whose bone
+  // the trunk hides from the camera goes behind it, one in front of the trunk goes over it. (One depth
+  // per part can put the far arm over the chest seen from an angle, or the near arm behind it.)
+  let inTrunk;
+  {
+    const TS = trunkS(1), ta = TR[0][0], tb = TR[TR.length - 1][0];
+    const inside = inTrunk = (p) => {
+      const t = dot(sub(p, J.hipC), u) / TL;
+      if (t < ta || t > tb) return false;
+      const r = TS.ring(t), q = sub(p, r.c), x = dot(q, r.e1) / r.a, y = dot(q, r.e2) / r.b;
+      return x * x + y * y < 0.85;
+    };
+    const sight = (p) => {
+      if (inside(p)) return 0;
+      for (let st = 1.5; st < 90; st += 1.5) if (inside(add(p, mul(view, st)))) return 1;
+      for (let st = 1.5; st < 90; st += 1.5) if (inside(add(p, mul(view, -st)))) return -1;
+      return 0;
+    };
+    for (const q of out) {
+      if (!q.bone) continue;
+      let hid = 0, fr = 0;
+      for (const p of q.bone) { const v = sight(p); if (v > 0) hid++; else if (v < 0) fr++; }
+      if (hid >= 2 && hid - fr >= 2 && q.d > trunkG.d) q.d = trunkG.d - 0.02;
+      else if (fr >= 2 && fr - hid >= 2 && q.d < trunkG.d) q.d = trunkG.d + 0.02;
+    }
+    // Limb against limb (crossed legs, a hand on a knee, an arm through the legs in a stretch): the same
+    // test against a tube round each other limb's bone. Joined pairs (thigh and shin, arm and forearm)
+    // are left to depth.
+    const segD = (p, a, b) => { const ab = sub(b, a), t = Math.max(0, Math.min(1, dot(sub(p, a), ab) / Math.max(1e-9, dot(ab, ab)))); return len(sub(p, add(a, mul(ab, t)))); };
+    const limbs = out.filter((q) => q.bone && q.r && q.bone.length > 1);
+    const tubeIn = (q) => (p) => { for (let i = 0; i + 1 < q.bone.length; i++) if (segD(p, q.bone[i], q.bone[i + 1]) < q.r * 0.9) return true; return false; };
+    const joinedT = (a, b) => { const sa = a.slice(-2) === '-1' ? -1 : 1, sb = b.slice(-2) === '-1' ? -1 : 1, x = a.replace(/-?1$/, ''), y = b.replace(/-?1$/, '');
+      return sa === sb && ((x === 'shin' && y === 'thigh') || (x === 'thigh' && y === 'shin') || (x === 'arm' && y === 'fore') || (x === 'fore' && y === 'arm')); };
+    for (const A of limbs) for (const Bq of limbs) {
+      if (A === Bq || joinedT(A.tag, Bq.tag)) continue;
+      const inB = tubeIn(Bq);
+      let hid = 0, fr = 0;
+      for (const p of A.bone) {
+        if (inB(p)) continue;
+        let h = false, fw2 = false;
+        for (let st = 1.5; st < 60 && !h; st += 1.5) h = inB(add(p, mul(view, st)));
+        if (!h) for (let st = 1.5; st < 60 && !fw2; st += 1.5) fw2 = inB(add(p, mul(view, -st)));
+        if (h) hid++; else if (fw2) fr++;
+      }
+      if (hid >= 3 && hid - fr >= 3 && A.d > Bq.d) A.d = Bq.d - 0.004;
+      else if (fr >= 3 && fr - hid >= 3 && A.d < Bq.d) A.d = Bq.d + 0.004;
+    }
+  }
   // The head: a featureless skull lofted from rings up its axis, shaped from the mannequin mesh: a round
   // cranium, the back of the skull over the neck, and a jaw that narrows forward and down to the chin, so
   // it shows where the lifter looks. Rings are [height from the chin, half width, half depth, forward].
-  begin();
+  begin(0, 'head');
+  g.bone = [J.head]; g.r = 9;
   {
     const hs = fem ? 0.94 : 1, side = norm(cross(hUp, face));
     const HP = [[0, 1.6, 1.4, 6.6], [1.4, 3.9, 3.4, 5.4], [3.4, 5.5, 5.6, 3.3], [6, 6.5, 7.9, 1.8], [9, 7.3, 9.2, 0.8], [12, 7.7, 9.7, 0.2],
@@ -713,6 +780,14 @@ export function drawPose(J, pr, opts = {}) {
     }
   }
   end();
+  const headG = out[out.length - 1];
+  // The neck rises out of the shoulders and into the underside of the skull, so it goes under both the
+  // trunk and the head from every side (never over the head, as a part sorted with the trunk would be
+  // when the chest is nearer, seen from the feet on a bench).
+  begin(0, 'neck');
+  neckS();
+  end();
+  out[out.length - 1].d = Math.min(trunkG.d, headG.d) - 0.01;
 
   // Props, each piece sorted on its own.
   const capP = (a, b, r, c, bias = 0, line = false) => {
@@ -749,6 +824,8 @@ export function drawPose(J, pr, opts = {}) {
     }
   }
   out.sort((a, b) => a.d - b.d);
+  // opts.probe: the parts in draw order with their bone points, and the trunk's inside test (tools/figures/overlap.mjs).
+  if (opts.probe) { opts.probe.groups = out.filter((q) => q.group && q.tag).map((q) => ({ tag: q.tag, bone: q.bone, r: q.r })); opts.probe.inTrunk = inTrunk; opts.probe.view = view; }
   const res = [];
   for (const q of out) {
     if (!q.group) { res.push(q); continue; }

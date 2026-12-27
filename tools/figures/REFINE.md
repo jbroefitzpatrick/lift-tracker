@@ -23,6 +23,21 @@ Issues the user has seen in the figures (check these first and keep them fixed):
 - Hands do not close round the bar or handle.
 - Worked muscles not tinted where the bank says they work, or tints spilling past the muscle.
 - Motion that looks too slow for the lift.
+- Wrong overlaps: a part drawn on the wrong side of another, such as the neck in front of the head,
+  the far arm over the chest seen from an angle, a near arm or leg hidden behind the body, or crossed
+  limbs in the wrong order. Run `node tools/figures/overlap.mjs` (below) and turn the camera all
+  round in gd.html renders.
+- Features stuck on rather than part of the body (balls, caps, lumps with their own outline). Body
+  shape belongs in the surfaces: the female breast is a smooth rise in the trunk's surface under the
+  pec, not a separate form, and must stay that way.
+
+How the body is built (body rework, merged 2026-12-25): the trunk is one surface lofted from oval
+rings (`TR`, `trunkS`); the head is a featureless skull lofted the same way, with the neck its own
+part drawn under both the trunk and the head; joints are flush fills; muscles are patches drawn on
+the surface of their part (`patch` with [t, deg] outlines, `limbS`, `seam` for grooves such as the
+abs' tendon lines); `opts.tint` colours muscles one by one and every muscle shape carries
+`data-m`, so the figure can stand in for the recovery map with tappable muscles. Each arm is drawn
+on the near or far side of the trunk by a line-of-sight test, not by depth alone.
 
 ## Branch (read this first)
 All work happens on the `figure-refine` branch. Never commit to, push to or merge into main, and
@@ -63,8 +78,10 @@ never deploy. The user reviews the branch and merges it.
    - Nothing pops in or out between neighbouring frames; tints fade smoothly.
    - Worked muscles (bank primary and secondary) are clearly readable in at least one view.
    - The manikin reads as human: proportions, joints, head direction.
-   - Both builds look right: male (flat pectoral plate, narrower hips) and female (breast form,
-     pectoral tint above it, narrower waist, wider hips). Check both with kb.html?b=female.
+   - Both builds look right: male (flat pectoral plate, narrower hips) and female (a smooth rise in
+     the chest with the pec over it, narrower waist, wider hips). Check both with kb.html?b=female.
+   - Smooth features: no balls, caps or lumps stuck on with their own outline. Shape the surface
+     (trunk rings, limb profiles) instead of adding forms on top.
    - Plate look: chalk body, #1f5fbf main, #9fb6d6 supporting, dark outlines.
    A fix must hold for every key lift, so re-render all of them small (kl.html) after a change.
 4. Do the sweep below.
@@ -91,6 +108,11 @@ rotation lift. Run these and fix what they flag:
    All checks are node scripts in tools/figures/:
    - jump2.mjs, clear-check.mjs, flick.mjs all (repeating flips only), limbs.mjs.
    - side-check.mjs, lifts-check.mjs, nancheck.mjs (must stay 0 NaN).
+   - overlap.mjs: parts drawn on the wrong side of each other, found by line of sight from each part's
+     bone to the camera. Run `overlap.mjs keys male 30` and `overlap.mjs keys female 30` (key lifts,
+     camera turned all round, must stay 0) and `overlap.mjs all male` (every move; slow, about 5
+     minutes). Fix anything new; the known cases are crossed limbs in a few stretches, where one
+     depth per part cannot be right for the whole limb.
    - boxclip.mjs: body inside boxes or rods. Anything over about 5 cm that is not a seat or pad
      contact is a clip to fix. Equipment must never vanish behind the body.
    - forescan.mjs: forearms tilted sideways over 25 degrees in presses.

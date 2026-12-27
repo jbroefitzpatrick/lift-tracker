@@ -11,7 +11,7 @@ const get = (id) => (hasLift(id) ? getLift(id) : hasSide(id) ? getSide(id) : get
 const orig = Array.prototype.sort; let cap = null;
 Array.prototype.sort = function (f) { if (this.length > 8 && this[0] && typeof this[0].d === 'number' && ('group' in this[0] || 'poly' in this[0] || 'dot' in this[0] || 'line' in this[0] || this.some((q) => q.group))) cap = this.slice(); return orig.call(this, f); };
 const NAMES = ['shoe', 'shin', 'thigh', 'upper', 'fore'];
-const label = (i, el) => (i < 10 ? NAMES[i % 5] + (i < 5 ? 'R' : 'L') : i < 12 ? ['trunk', 'head'][i - 10] : el.group ? 'prop' + (i - 12) : 'plate/poly' + (i - 12));
+const label = (i, el) => el.tag || (i < 10 ? NAMES[i % 5] + (i < 5 ? 'R' : 'L') : i < 12 ? ['trunk', 'head'][i - 10] : el.group ? 'prop' + (i - 12) : 'plate/poly' + (i - 12));
 function bbox(el) {
   const b = [Infinity, Infinity, -Infinity, -Infinity], addp = (x, y, r = 0) => { b[0] = Math.min(b[0], x - r); b[1] = Math.min(b[1], y - r); b[2] = Math.max(b[2], x + r); b[3] = Math.max(b[3], y + r); };
   const one = (s) => { if (s.line) { addp(s.x1, s.y1, s.w / 2); addp(s.x2, s.y2, s.w / 2); } else if (s.dot) addp(s.x, s.y, s.r); else if (s.pts) for (const q of s.pts.split(' ')) { const [x, y] = q.split(',').map(Number); addp(x, y); } };
