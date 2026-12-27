@@ -490,3 +490,13 @@ Checks (after the change against the start of the pass):
 - sw.js already at lift-v122 against main, so no bump.
 - Time: about 10 minutes (07:20 to 07:30 UTC).
 - Next: the lat-pulldown Side dip (the lat fades as the arm comes down in front of it); the far upper arm showing above the back at the bottom of a pushup from the side could be checked against a photo. Next in the rotation: decline-pushup.
+## 2026-12-27 body rework merged (local session, not a scheduled pass)
+The reworked body replaces the old figure on this branch. The nightly changes to the pelvis loft, waist ball, rib cage, breast form, lat flare forms and belly tints (12-24 to 12-27) were to code the rework removed; the rework covers each of them (one-piece trunk, lat patch wrapping under the armpit, breast as a rise in the trunk). The glute's low circle was kept.
+- Body: trunk lofted from rings (TR, trunkS), featureless skull head shaped from the mannequin mesh, thicker neck as its own part drawn under trunk and head, sloped traps, flush joints.
+- Muscles: patches on each part's surface (patch, limbS), pecs fanning to the armpit, abs with tendon seams (seam), lats as a V, quads with the teardrop, two-headed calves. opts.tint and data-m make every muscle tappable.
+- Female chest: a smooth rise in the trunk's surface (r.bump in trunkS), the pec patch over it and a soft fold under it. No breast form.
+- Overlaps: each arm and crossed limb is drawn on the side of the trunk or other limb its line of sight says (thresholds: arm vs trunk 2 of 5 bone points with a margin of 2, limb vs limb 3 with a margin of 3, so near-even cases do not flicker). The trunk's top rings have no outline (no collar on the neck); its bottom rings have a thin one; a form facing well away has no outline (no hem line across the far thigh).
+- New check: tools/figures/overlap.mjs (see REFINE.md). Key lifts 0 in both builds with the camera turned all round; all moves, male: 3 (decline-crunch, weighted-situp).
+- Checks: lifts-check 0 fails, side-check 1 (known), boxclip 52, nancheck 0, flick keys 4 (diamond-pushup, one frame); flick all was 64 at the looser thresholds and was not rerun at the final ones.
+- Not run: muscvis, rom, cues, the browser tests (figv, overflow, v36).
+- Next: the 3 overlaps left, flicker in box-jump and inchworm, the recovery screen swap to this figure.
