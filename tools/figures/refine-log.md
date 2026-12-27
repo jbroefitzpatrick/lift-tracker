@@ -471,3 +471,22 @@ Checks (final code against the start of the pass):
 - muscvis all, run today before and after: 92 dips before, 93 after. Gone: heel-touch Side, incline-walk Front. New in the list: leg-swing Angle (the hip-flexor tint fades as the leg swings back; frames 20 to 24 render the same as before, only the measured area crossed the line) and single-leg-rdl Front (listed as "low" before, at the same frames). No dip on the belly moves.
 - Time: about 60 minutes (the container clock was unreliable again).
 - Next: the female breast from the front could take a touch more shading if it reads too flat in the app; the far breast's outline still shows as a round shape at the side of the trunk in a hinge from behind; the lat-pulldown Side dip. Next in the rotation: incline-pushup.
+
+## 2026-12-27 scheduled pass: incline-pushup, lifelike area: the female breast seen from behind
+Note on the stored prompt: it again describes a reworked body (one-piece lofted trunk, skull head, separate neck, data-m muscles), tools/figures/overlap.mjs and body.html. None of it is on origin/figure-refine or origin/main, so this pass worked on the body as it is and could not run overlap.mjs or render body.html. If that rework lives on another machine, it needs pushing.
+Branch: fetched; origin/main already merged (no new commits).
+Rotation (incline-pushup), Side, Angle and Front at phases 0 and 1, both builds, a 16-frame strip (Side, Angle) and 7 camera angles at the bottom (IP0, IP0f, IPs, IPg2):
+- Full range from lockout to the chest at the bench edge, hands planted on the box top, chest main with triceps and front delts as also worked, smooth descent, the box behind the body from the feet end and beside it from the head end. No overlaps out of place with the camera turned all round. No change.
+User issues rechecked on all key lifts at app size, female (KLaf, KLbf): pull-up grips match, no bars in the body, hands closed, no half reps, tints on the right parts. No change.
+Lifelike area: the female breast in a hinge from behind (named as next on 12-25 and 12-26). Looked wrong (HB): in rdl, deadlift and bb-row from behind, the far breast poked past the back's outline as a round lump at the side of the trunk, with its own outline merged into the trunk's: a feature stuck on, not part of the body.
+- Changed (js/figure.js): the breast settles into the trunk as the chest turns away from the camera (bIn = 1 - smooth(-0.6, 0.1, dot(chest direction, view))): its circles move up to 3.4 cm in toward the ribs and shrink by up to a fifth. Side on and from the front (dot above about 0) it keeps its full rise, and the change is smooth, so nothing pops as the camera turns or the trunk tilts. Male unchanged.
+- After (HB4, KLaf, KLbf): no lump at the side of the trunk in rdl, deadlift or bb-row from behind; the bb-row Angle view (chest partly toward the camera) keeps the breast; front, side and bench views unchanged.
+- tools/figures/shot.sh now clears its Chrome profile each run: one render (HB2) showed the old fig-bundle.js from the browser cache and looked like the change did nothing.
+Checks (after the change against the start of the pass):
+- nancheck 0 NaN, limbs 0, lifts-check 0 fails, side-check 1 (the known inchworm), boxclip 52 over 2.5 cm, clear-check 19 over 1 cm, flick all 44 pairs, jump2, forescan, rom all, cues, cues-side: identical outputs.
+- muscvis, female, on the chest, hinge and pull moves (bench-press, incline-bench, decline-bench, close-grip-bench, the four pushups, deadlift, rdl, bb-row, db-row, pullup, ohp, hip-thrust): identical before and after (7 dips, all old). muscvis all was not run (male figures are unchanged).
+- undefs: all five figure files resolve.
+- Not run: overlap.mjs and body.html (not in the repo), the browser tests (figv, overflow, v36; not in the cloud repo, the user runs them before merging).
+- sw.js already at lift-v122 against main, so no bump.
+- Time: about 10 minutes (07:20 to 07:30 UTC).
+- Next: the lat-pulldown Side dip (the lat fades as the arm comes down in front of it); the far upper arm showing above the back at the bottom of a pushup from the side could be checked against a photo. Next in the rotation: decline-pushup.

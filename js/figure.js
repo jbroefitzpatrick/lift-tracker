@@ -583,10 +583,13 @@ export function drawPose(J, pr, opts = {}) {
   // Its depth is taken from its original rings, so the draw order is unchanged.
   loft(fem ? [[0.29, 10.2, 8.6, 0.4], [0.38, 11, 9, 0.5], [0.62, 14, 10.5, 1], [0.85, 15, 9.5, 0.5], [0.99, 10.5, 6.8, 0]] : [[0.29, 11.4, 9.3, 0.4], [0.38, 13, 9.8, 0.5], [0.62, 16, 11.5, 1.5], [0.85, 17.5, 10.5, 0.8], [0.99, 11.5, 7.2, 0]], work.has('trunk') ? P.work : work.has('shoulders') ? P.work : P.body,
     fem ? [[0.38, 0.5], [0.62, 1], [0.85, 0.5], [0.99, 0]] : [[0.38, 0.5], [0.62, 1.5], [0.85, 0.8], [0.99, 0]]);
+  // Seen from behind, the breast settles into the trunk (bIn 1), so it never shows past the back's
+  // outline as a round lump at the side; side on and from the front it keeps its full rise.
+  const bIn = fem ? 1 - smooth(-0.6, 0.1, dot(fwS, view)) : 0;
   for (const k of [1, -1]) {
     // Male pecs: a broad, flat plate from the breastbone to the shoulder, high on the rib cage.
     // Female: the breast is part of the body's shape, and a worked chest tints the pectoral above it.
-    if (fem) { muscle('breast', T(0.67, k * 5.8, 8.2), T(0.65, k * 9.2, 7.6), [[0, 4.8], [0.5, 5.4], [1, 4.4]], fwS, 'rise'); muscle('chest', T(0.86, k * 1.8, 7.4), T(0.87, k * 11.5, 5.6), [[0, 3], [0.45, 3.4], [1, 2.8]], fwS); }
+    if (fem) { muscle('breast', T(0.67, k * 5.8, 8.2 - bIn * 3.4), T(0.65, k * 9.2, 7.6 - bIn * 3.4), [[0, 4.8], [0.5, 5.4], [1, 4.4]].map(([t, r]) => [t, r * (1 - bIn * 0.2)]), fwS, 'rise'); muscle('chest', T(0.86, k * 1.8, 7.4), T(0.87, k * 11.5, 5.6), [[0, 3], [0.45, 3.4], [1, 2.8]], fwS); }
     else {
       // The pectoral is a fan: the upper (clavicular) part along the collarbone, and the larger lower
       // (sternal) part rising from the breastbone toward the shoulder, so it reads as a chest, not a band.

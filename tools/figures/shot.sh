@@ -13,7 +13,7 @@ for c in google-chrome google-chrome-stable chromium chromium-browser "/c/Progra
   [ -n "$C" ] && break; command -v "$c" >/dev/null 2>&1 && C="$c"
 done
 [ -z "$C" ] && { echo "No Chrome found: set CHROME"; exit 1; }
-prof="${TMPDIR:-/tmp}/fig-shot-prof"
+prof="${TMPDIR:-/tmp}/fig-shot-prof"; rm -rf "$prof"  # a fresh profile, so a cached old fig-bundle.js is never shown
 "$C" --headless=new --no-sandbox --disable-gpu --user-data-dir="$prof" --no-first-run --hide-scrollbars \
   --window-size="$2,$3" --screenshot="$dir/out/$1.png" "file://$( [[ $dir == /* ]] || echo /)$dir/$4" 2>/dev/null
 echo "out/$1.png"
