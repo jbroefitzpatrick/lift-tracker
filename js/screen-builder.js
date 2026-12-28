@@ -4,8 +4,8 @@
 // Build my own week), time and equipment, then the plan. A plate loads onto the bar per answer.
 // App state and the helpers this needs come from A: live getters, so db stays shared with app.js.
 import { DAY_KEYS, DAY_NAMES, PROGRESSIONS, e1rm, recommendScheme, roundTo } from './engine.js';
-import { EQUIPMENT, GOALS, LIMITS, VOLUME_MUSCLES, WEIGHT_GOALS, DAY_FOCUS, defaultProfile, fmtSec, focusOfKey, generatePlan, goalWeights, MOVEMENTS, dayMovements, movementVersions, movementOf, equipGroup, prescription, splitOptions, suggestDays, suggestedWeightGoal, volumeTarget, weekTemplates } from './builder.js';
-import { activeGym } from './gym.js';
+import { GOALS, LIMITS, VOLUME_MUSCLES, WEIGHT_GOALS, DAY_FOCUS, defaultProfile, fmtSec, focusOfKey, generatePlan, goalWeights, MOVEMENTS, dayMovements, movementVersions, movementOf, equipGroup, prescription, splitOptions, suggestDays, suggestedWeightGoal, volumeTarget, weekTemplates } from './builder.js';
+import { activeGym, applyPreset } from './gym.js';
 import { REFS, refNum } from './science.js';
 import { fromDisp, toDisp, wUnit } from './units.js';
 import { safetySnapshot, stashPlan, weekOrder } from './store.js';
@@ -36,10 +36,11 @@ const EXP_OPTS = {
   intermediate: { label: '1 to 3 years', sub: 'We suggest, you adjust', short: '1 to 3 years', r: 15, w: 7 },
   advanced: { label: '3+ years', sub: 'Every option, up front', short: '3+ years', r: 18, w: 7 },
 };
+// Where you train: each tile is a gym preset (PRESETS in gym.js), applied to the gym on save.
 export const WHERE = {
-  gym: { label: 'Gym', eq: Object.keys(EQUIPMENT) },
-  home: { label: 'Home', eq: ['dumbbell', 'bodyweight'] },
-  none: { label: 'No gear', eq: ['bodyweight'] },
+  gym: { label: 'Gym', preset: 'full' },
+  home: { label: 'Home', preset: 'home' },
+  none: { label: 'No gear', preset: 'none' },
 };
 const PANELS = { focus: 'Customize goals', week: 'Build my own week', details: 'More options' };
 const STEP_PANEL = { focus: 'focus', week: 'week', details: 'details' };
@@ -76,7 +77,7 @@ export function createBuilderScreens(A) {
     delete draft.rx;
     draft.mainGoal = guessGoal(draft);
     draft.mixEdited = !!A.db.profile && !draft.mainGoal;
-    draft.equipment = [...activeGym(A.db).equipment];
+    draft.where = null;
     draft.regulars = JSON.parse(JSON.stringify(regulars(A.db)));
     A.ui.b = { step: 0, draft, panel: null, open: null, liftEdited: !!A.db.profile, cardioEdited: !!A.db.profile, splitEdited: !!A.db.profile };
     A.ui.tab = 'builder';
@@ -312,7 +313,7 @@ export function createBuilderScreens(A) {
         ${!pk.all && list.length > 4 ? `<button class="list-row" data-a="b-lift-all"><span class="grow">All ${list.length}</span>${icon('right', 'chev')}</button>` : ''}</div>`);
   }
 
-  const whereOf = (p) => Object.keys(WHERE).find((k) => WHERE[k].eq.length === (p.equipment || []).length && WHERE[k].eq.every((e) => p.equipment.includes(e))) || null;
+  const whereOf = (p) => { const pre = p.where || activeGym(A.db).preset; return Object.keys(WHERE).find((k) => WHERE[k].preset === pre) || null; };
 
   function detailsStep(p) {
     const where = whereOf(p);
@@ -321,7 +322,6 @@ export function createBuilderScreens(A) {
       ${seg('b-set', 'sessionMin', { 30: '30 min', 45: '45 min', 60: '60 min', 75: '75 min', 90: '90+' }, p.sessionMin >= 90 ? 90 : p.sessionMin, { label: 'Time per lift' })}
       <h3 class="bld-h3">Where you train</h3>
       <div class="bld-grid three">${Object.entries(WHERE).map(([k, v]) => `<button class="bld-tile ${where === k ? 'on' : ''}" data-a="b-where" data-v="${k}" aria-pressed="${where === k}">${v.label}</button>`).join('')}</div>
-      ${where ? '' : '<p class="muted small">Your own equipment list. Change it under More options.</p>'}
       <h3 class="bld-h3">About you</h3>
       <div class="grid2">
         <label class="field"><span>Age</span><input type="text" inputmode="numeric" data-b="age" value="${A.esc(p.age)}" placeholder="e.g. 30"></label>
@@ -332,7 +332,7 @@ export function createBuilderScreens(A) {
   }
 
   function detailsPanel(p) {
-    return `<div class="field"><span>Equipment</span>${bChips('equipment', EQUIPMENT, p.equipment, true)}</div>
+    return `<div class="field"><span>Equipment</span><button class="btn block" data-a="gym-edit" data-id="${activeGym(A.db).id}">Edit ${A.esc(activeGym(A.db).name)}</button></div>
       <div class="field"><span>Go easy on</span>${bChips('limits', LIMITS, p.limits, true)}</div>
       <div class="grid2">
         <label class="field"><span>Height (ft)</span><input type="text" inputmode="numeric" data-b="heightFt" value="${p.heightIn ? Math.floor(p.heightIn / 12) : ''}" placeholder="e.g. 5"></label>
@@ -463,7 +463,8 @@ export function createBuilderScreens(A) {
     if (!A.ui.b.quick && Object.keys(A.db.plan || {}).length && !(await A.ask('Replace your current plan with this one? Workout history and targets are kept, and you can undo from the Plan tab.', 'Replace plan'))) return;
     safetySnapshot(A.db, 'Before new plan');
     stashPlan(A.db);
-    activeGym(A.db).equipment = [...p.equipment];
+    if (p.where) applyPreset(activeGym(A.db), p.where);
+    delete A.ui.b.draft.where;
     const oldPlan = A.db.plan;
     A.db.plan = out.plan;
     for (const d of Object.values(A.db.plan)) delete d.light;
@@ -604,7 +605,7 @@ export function createBuilderScreens(A) {
       A.render();
     },
     'b-panel': (d) => { A.ui.b.panel = A.ui.b.panel ? null : d.v; A.ui.b.open = null; window.scrollTo(0, 0); A.render(); },
-    'b-where': (d) => { A.ui.b.draft.equipment = [...WHERE[d.v].eq]; A.render(); },
+    'b-where': (d) => { const pre = WHERE[d.v].preset; A.ui.b.draft.where = pre === activeGym(A.db).preset ? null : pre; A.render(); },
     'b-own-open': (d) => { A.ui.b.open = A.ui.b.open === d.day ? null : d.day; A.render(); },
     'b-own': (d) => {
       const p = A.ui.b.draft;
@@ -713,7 +714,7 @@ export function createBuilderScreens(A) {
   function quickBuild(q) {
     const g = MAIN_GOALS[q.goal];
     const about = A.db.about || {};
-    const draft = { ...defaultProfile(A.db), age: about.age || 30, sex: about.sex, weightLb: about.weightLb, mainGoal: q.goal, goals: { ...g.goals }, weightGoal: g.weightGoal || null, liftDays: q.days, equipment: [...WHERE[q.equip].eq], routines: ['warm'], experience: q.exp || 'beginner' };
+    const draft = { ...defaultProfile(A.db), age: about.age || 30, sex: about.sex, weightLb: about.weightLb, mainGoal: q.goal, goals: { ...g.goals }, weightGoal: g.weightGoal || null, liftDays: q.days, where: WHERE[q.equip].preset === activeGym(A.db).preset ? null : WHERE[q.equip].preset, routines: ['warm'], experience: q.exp || 'beginner' };
     A.ui.b = { step: 0, draft, liftEdited: true, cardioEdited: false, splitEdited: false, quick: true };
     const { p, rx } = builderState();
     try { A.ui.b.out = generatePlan(A.db, p, rx, p.liftDays, p.cardioDays, p.split); } catch (e) { A.ui.b = null; A.toast(e.message || 'Could not build that plan.'); return false; }

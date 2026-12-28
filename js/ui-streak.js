@@ -22,7 +22,7 @@ export function createStreak(ctx) {
     const row = `${'<i class="sw-dot"></i>'.repeat(blanks)}${dots.map((w) => `<i class="sw-dot ${x.states[w]}" title="Week of ${w}: ${label[x.states[w]]}"></i>`).join('')}`;
     const week = x.thisWeek;
     // The streak's goal (Easy, Steady or All in), tappable to change.
-    const sub = week.hit ? 'This week is in the bank' : `Goal: ${week.target} ${week.target === 1 ? 'day' : 'days'} a week · ${week.done} so far`;
+    const sub = week.hit ? 'This week is in the bank' : `Goal: ${week.target} ${week.target === 1 ? 'day' : 'days'} a week, ${week.done} so far`;
     const goalBtn = `<button class="sh-goal" data-a="streak-goal" aria-label="Streak goal: ${STREAK_GOALS[goalOf(ctx.db)].name}. Change">${sub}</button>`;
     // While the freeze question is open, show the streak that's still at stake.
     const shown = x.offer ? x.offer.saved + x.current : x.current;

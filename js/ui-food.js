@@ -65,7 +65,7 @@ export function createFood(ctx) {
     const t = targets(db, d);
     const tot = dayTotals(db, d);
     const ph = t.goal.phase;
-    const goalChip = ph ? `${PHASE_TYPES[ph.phase.type].label} · week ${ph.weekInPhase} of ${ph.weeks}` : PHASE_TYPES[t.goal.type].label;
+    const goalChip = ph ? `${PHASE_TYPES[ph.phase.type].label}, week ${ph.weekInPhase} of ${ph.weeks}` : PHASE_TYPES[t.goal.type].label;
     const entries = db.foodLog.filter((x) => x.date === d);
     const left = t.kcal - r0(tot.kcal);
     const meals = Array.from({ length: t.meals }, (_, i) => i + 1);
@@ -76,10 +76,10 @@ export function createFood(ctx) {
       const low = items.length && mt.p < aimM.p * 0.8;
       return `<section class="meal" aria-label="${esc(mealName(m, t.meals))}">
         <div class="meal-head">
-          <div class="grow"><h3><button class="meal-title" data-a="meal-rename" data-meal="${m}" aria-label="Rename ${esc(mealName(m, t.meals))}">${esc(mealName(m, t.meals))}</button></h3><p class="muted small">${items.length ? `${r0(mt.kcal)} kcal · ${r0(mt.p)} g protein${low ? ` · <span class="hint">aim ~${aimM.p} g</span>` : ''}` : `Aim ~${aimM.kcal} kcal · ${aimM.p} g protein`}</p></div>
-          <button class="icon-btn accent" data-a="food-add" data-meal="${m}" aria-label="Add food to ${esc(mealName(m, t.meals))}">${icon('plus')}</button>
+          <div class="grow"><h3><button class="meal-title" data-a="meal-rename" data-meal="${m}" aria-label="Rename ${esc(mealName(m, t.meals))}">${esc(mealName(m, t.meals))}</button></h3><p class="muted small">${items.length ? `${r0(mt.kcal)} kcal, ${r0(mt.p)} g protein${low ? `. <span class="hint">Aim for ${aimM.p} g</span>` : ''}` : `Aim for ${aimM.kcal} kcal and ${aimM.p} g protein`}</p></div>
+          <button class="add-btn" data-a="food-add" data-meal="${m}" aria-label="Add food to ${esc(mealName(m, t.meals))}">${icon('plus')}<span>Add</span></button>
         </div>
-        ${items.map((x) => `<div class="list-row food-row"><span class="grow"><b>${esc(x.name)}</b><span class="pick-sub">${esc(fmtQty(x))} · ${r0(x.kcal)} kcal · P ${r0(x.p)} · C ${r0(x.c)} · F ${r0(x.f)}</span></span>
+        ${items.map((x) => `<div class="list-row food-row"><span class="grow"><b>${esc(x.name)}</b><span class="pick-sub">${esc(fmtQty(x))}, ${r0(x.kcal)} kcal</span></span><span class="food-macros">P ${r0(x.p)}  C ${r0(x.c)}  F ${r0(x.f)}</span>
           <button class="icon-btn subtle" data-a="food-del" data-id="${x.id}" aria-label="Remove ${esc(x.name)}">${icon('x')}</button></div>`).join('')}
         ${items.length > 1 ? `<button class="text-btn small-text" data-a="meal-save" data-meal="${m}">Save as a meal</button>` : ''}
       </section>`;
@@ -92,14 +92,13 @@ export function createFood(ctx) {
         <span class="progress thin" role="progressbar" aria-label="${label}" aria-valuemin="0" aria-valuemax="${r0(target)}" aria-valuenow="${r0(val)}"><i style="width:${Math.max(p, 2)}%"></i></span></div>`;
     };
 
-    // Calories left as a ring: the arc is what's been eaten.
-    const R = 54; const C = 2 * Math.PI * R;
-    const ringSvg = `<svg viewBox="0 0 128 128" class="kcal-ring" aria-hidden="true"><circle cx="64" cy="64" r="${R}" class="track"/><circle cx="64" cy="64" r="${R}" class="arc ${left < 0 ? 'over' : ''}" stroke-dasharray="${(Math.min(1, tot.kcal / t.kcal) * C).toFixed(1)} ${C.toFixed(1)}" transform="rotate(-90 64 64)"/></svg>`;
-    return `<header class="top"><div class="grow"><h1>Food</h1><p class="subtitle">${esc(fmtDay(d))} · ${esc(goalChip)}</p></div>
+    // Calories left as one big number, with a bar for what's been eaten.
+    const eatenPct = t.kcal ? Math.min(100, (tot.kcal / t.kcal) * 100) : 0;
+    return `<header class="top"><div class="grow"><h1>Food</h1><p class="subtitle">${esc(fmtDay(d))}. ${esc(goalChip)}</p></div>
         <button class="icon-btn" data-a="food-day" data-v="-1" aria-label="Previous day">${icon('left')}</button>
         <button class="icon-btn" data-a="food-day" data-v="1" aria-label="Next day" ${d >= todayStr() ? 'disabled' : ''}>${icon('right')}</button></header>
       <section class="food-hero" aria-label="Today's targets">
-        <button class="kcal-wrap" data-a="food-why" aria-label="${Math.abs(left)} kcal ${left >= 0 ? 'left' : 'over'}. How targets are set">${ringSvg}<span class="kcal-mid"><b class="tnum ${left < 0 ? 'over' : ''}">${Math.abs(left).toLocaleString()}</b><span>kcal ${left >= 0 ? 'left' : 'over'}</span></span></button>
+        <button class="kcal-line" data-a="food-why" aria-label="${Math.abs(left)} kcal ${left >= 0 ? 'left' : 'over'}. How targets are set"><span class="kcal-big"><b class="tnum ${left < 0 ? 'over' : ''}">${Math.abs(left).toLocaleString()}</b><span>kcal ${left >= 0 ? 'left' : 'over'}</span></span><span class="kcal-of">${r0(tot.kcal).toLocaleString()} of ${r0(t.kcal).toLocaleString()} eaten</span><span class="kcal-bar ${left < 0 ? 'over' : ''}"><i style="width:${eatenPct}%"></i></span></button>
         <div class="macro-row">
           ${macro('Protein', tot.p, t.protein, 'm-p')}
           ${macro('Carbs', tot.c, t.carbs, 'm-c')}
@@ -108,7 +107,7 @@ export function createFood(ctx) {
       </section>
       <div class="food-search"><button class="search-btn" data-a="food-add" data-meal="${nextMeal}">${icon('search')}<span>Search foods</span></button><button class="icon-btn accent" data-a="food-more" data-meal="${nextMeal}" aria-label="More ways to add food">${icon('plus')}</button></div>
       ${mealCards}
-      <div class="list-group"><button class="list-row" data-a="food-energy"><span class="grow"><b>Energy balance and weekly check-in</b><span class="pick-sub">Burned ~${r0(dayEnergy(db, d).total).toLocaleString()} kcal today${db.profile ? '' : ' · default targets'}</span></span>${icon('right', 'chev')}</button></div>
+      <div class="list-group"><button class="list-row" data-a="food-energy"><span class="grow"><b>Energy balance and weekly check-in</b><span class="pick-sub">About ${r0(dayEnergy(db, d).total).toLocaleString()} kcal burned today${db.profile ? '' : '. Default targets'}</span></span>${icon('right', 'chev')}</button></div>
       <button class="text-link center-link quiet-link" data-a="food-off">Turn off food tracking</button>`;
   }
 

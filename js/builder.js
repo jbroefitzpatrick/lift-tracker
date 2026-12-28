@@ -2,7 +2,7 @@
 // Every number traces back to a reference in science.js (ids in `refs`).
 import { MUSCLES, BANK } from './bank.js';
 import { pairFit } from './engine.js';
-import { hasGear, equipOf } from './gym.js';
+import { hasGear, equipOf, needsOf, withPreset } from './gym.js';
 import { autoPick, rankOf } from './exercise-rank.js';
 import { pickLiftDays, nearCompetition, ACT_KINDS } from './activities.js';
 import { sportOf, SEASONS, SPORTS } from './sport.js';
@@ -22,7 +22,6 @@ export const EXPERIENCE = {
   advanced: { label: 'Advanced', desc: '3+ years. Progress takes months' },
 };
 
-export const EQUIPMENT = { barbell: 'Barbell', dumbbell: 'Dumbbells', machine: 'Machines', cable: 'Cables', bodyweight: 'Pull-up bar / bodyweight' };
 export const LIMITS = { shoulder: 'Shoulders', lowerBack: 'Lower back', knee: 'Knees' };
 export const WEIGHT_GOALS = { gain: 'Gain (build)', maintain: 'Maintain', lose: 'Lose (cut)' };
 
@@ -48,7 +47,7 @@ export function defaultProfile(db) {
     experience: 'intermediate',
     goals: { strength: 2, hypertrophy: 4, physique: 2, stamina: 0, endurance: 1, fatLoss: 0 },
     weightGoal: null, liftDays: null, cardioDays: null, sessionMin: 60,
-    equipment: Object.keys(EQUIPMENT), limits: [], split: null,
+    limits: [], split: null,
   };
 }
 
@@ -380,13 +379,13 @@ const DEMANDING = ['nordic-curl', 'ghr', 'hspu', 'pullup', 'chinup', 'neutral-pu
 const baseKey = (key) => key.replace(/2$/, '');
 const activeGymOf = (db) => db.gyms?.find((g) => g.id === db.settings?.activeGym);
 
-// A test for exercises this lifter can do: their equipment, the gym's gear, and nothing their
-// limits (sore shoulders, knees, lower back) rule out.
+// A test for exercises this lifter can do: the gym's equipment (or the preset picked in the
+// builder, before it's saved to the gym), and nothing their limits (sore shoulders, knees, lower
+// back) rule out.
 function canDo(db, p) {
-  const equip = p.equipment?.length ? p.equipment : Object.keys(EQUIPMENT);
-  const gym = activeGymOf(db);
+  const gym = p.where ? withPreset(activeGymOf(db), p.where) : activeGymOf(db);
   const blocked = new Set((p.limits || []).flatMap((l) => JOINT_STRESS[l] || []));
-  return (e) => equip.includes(equipOf(e.type)) && hasGear(gym, e.needs) && !blocked.has(e.id);
+  return (e) => hasGear(gym, needsOf(e)) && !blocked.has(e.id);
 }
 
 function pickExercise(db, p, slotKey, variant, usedToday, role) {

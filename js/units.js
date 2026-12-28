@@ -33,8 +33,11 @@ export const KG_GYM = {
   dbStep: lbOfKg(2.5),
   machineStep: lbOfKg(2.5),
   dbMax: lbOfKg(60),
+  trapBar: lbOfKg(25),
+  ssbBar: lbOfKg(30),
+  kbList: [4, 6, 8, 10, 12, 14, 16, 20, 24, 28, 32].map(lbOfKg),
 };
-export const LB_GYM = { barWeight: 45, plates: [45, 35, 25, 10, 5, 2.5], dbStep: 5, machineStep: 5, dbMax: 150 };
+export const LB_GYM = { barWeight: 45, plates: [45, 35, 25, 10, 5, 2.5], dbStep: 5, machineStep: 5, dbMax: 150, trapBar: 60, ssbBar: 65, kbList: [10, 15, 20, 25, 30, 35, 40, 45, 50, 55, 60, 70] };
 // Choices offered in the gym editor, per unit (stored as pounds).
 export const SMITH_CHOICES = () => (unit === 'kg' ? [5, 7.5, 10, 12.5, 15].map(lbOfKg) : [10, 15, 20, 25, 30, 35]);
 // The usual Smith bar when a gym hasn't said: 25 lb, or 10 kg.

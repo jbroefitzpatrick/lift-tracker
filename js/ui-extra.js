@@ -12,8 +12,9 @@ import { mistakesFor } from './mistakes.js';
 import { baseRank } from './exercise-rank.js';
 import { EXTRA_STEPS } from './exercise-info-extra.js';
 import { bestRecords } from './records.js';
-import { activeGym, GEAR } from './gym.js';
-import { wt, wtEst, toDisp, wUnit, SMITH_CHOICES, smithBar, EZ_CHOICES, ezBar, ezFixed, BAR_CHOICES, PLATE_CHOICES, DB_STEP_CHOICES, MACHINE_STEP_CHOICES, fromDisp } from './units.js';
+import { activeGym, GEAR, GEAR_NAMES, PRESETS, withPreset, dbWeights, unitLoads } from './gym.js';
+import { plateRack } from './equipment.js';
+import { wt, wtEst, toDisp, wUnit, SMITH_CHOICES, smithBar, EZ_CHOICES, ezBar, ezFixed, BAR_CHOICES, PLATE_CHOICES, DB_STEP_CHOICES, MACHINE_STEP_CHOICES, fromDisp, lbOfKg } from './units.js';
 import { MUSCLES } from './bank.js';
 import { chips as kitChips, seg } from './ui-kit.js';
 import { muscleIcon } from './body.js';
@@ -27,7 +28,6 @@ import { encryptText, decryptText, isEncrypted, cryptoAvailable } from './crypto
 
 const MEASURE_ICON = { waist: 'abs', chest: 'chest', arms: 'biceps', thighs: 'quads', hips: 'glutes', neck: 'traps' };
 const MEASURES = { waist: 'Waist', chest: 'Chest', arms: 'Arms', thighs: 'Thighs', hips: 'Hips', neck: 'Neck' };
-const EQUIP = { barbell: 'Barbells', dumbbell: 'Dumbbells', machine: 'Machines', cable: 'Cables', bodyweight: 'Bodyweight' };
 
 export function createExtras(ctx) {
   const { esc, $ } = ctx;
@@ -168,43 +168,177 @@ export function createExtras(ctx) {
   }
 
   // ---------- Gyms ----------
+  // The gym page leads with the gym's plates, then anything not confirmed yet, the weights it can
+  // set and the equipment it lacks. Loads and the equipment list open in sheets. A new gym, or one
+  // never set up, gets a walkthrough: a preset, then one area of the gym per step.
+  const gymOf = () => ctx.db.gyms.find((x) => x.id === ui.gymEdit) || activeGym(ctx.db);
+  const has = (g, k) => !(g.missing || []).includes(k);
+  const isUnsure = (g, k) => (g.unsure || []).includes(k);
+  const rowVal = (v, cls = '') => (v ? `<span class="row-val${cls ? ` ${cls}` : ''}">${v}</span>` : '');
+  const navRow = (a, v, name, value) => `<button class="list-row" data-a="${a}" data-v="${v}"><span class="grow">${name}</span>${rowVal(value)}${icon('right', 'chev')}</button>`;
+  const steps = (a, k, what) => `<span class="steps"><button class="step-b" data-a="${a}" data-k="${k}" data-d="-1" aria-label="Less ${what}">${icon('minus')}</button><button class="step-b" data-a="${a}" data-k="${k}" data-d="1" aria-label="More ${what}">${icon('plus')}</button></span>`;
+  const span = (list) => (list.length ? `${toDisp(list[0])} to ${wt(list[list.length - 1])}` : 'None');
+  const kbOf = (g) => [...(g.kbList || unitLoads().kbList)].sort((a, b) => a - b);
+  const PAIRS = [0, 1, 2, 3, 4, 5, 6, 8, 10, Infinity];
+  const pairsOf = (g, p) => (g.plates.some((x) => Math.abs(x - p) < 0.001) ? g.platePairs?.[p] ?? Infinity : 0);
+  const TRAP_CHOICES = () => (wUnit() === 'kg' ? [20, 25, 30].map(lbOfKg) : [45, 55, 60, 65, 70, 75]);
+  const SSB_CHOICES = () => (wUnit() === 'kg' ? [25, 30, 32].map(lbOfKg) : [55, 60, 65, 70, 75]);
+  const KB_CHOICES = () => (wUnit() === 'kg' ? [4, 6, 8, 10, 12, 14, 16, 18, 20, 22, 24, 28, 32, 36, 40, 48].map(lbOfKg) : [5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55, 60, 70, 80, 90, 100]);
+  const ADD_ONS = () => (wUnit() === 'kg' ? [1.25, 2.5].map(lbOfKg) : [2.5, 5]);
+  const MACHINE_KEYS = ['cables', 'legs', 'upper'].flatMap((k) => Object.keys(GEAR[k].items)).filter((k) => !['rope', 'ankle-strap'].includes(k));
+  const valChips = (key, opts, cur, multi = false, action = 'gym-val') => kitChips(action, key, opts.map((v) => [v, typeof v === 'number' ? toDisp(v) : v]), cur, { multi, match: (a, b) => (typeof a === 'number' && typeof b === 'number' ? Math.abs(a - b) < 0.001 : String(a) === String(b)) });
 
-  function gymCard() {
-    const db = ctx.db;
-    const g = activeGym(db);
-    return `<div class="card">
-      <div class="chips wrap">${db.gyms.map((x) => `<button class="chip ${x.id === g.id ? 'on' : ''}" data-a="gym-use" data-id="${x.id}">${esc(x.name)}</button>`).join('')}
-        <button class="chip" data-a="gym-add">Add gym</button></div>
-      <p class="small">${esc(g.name)}: ${wt(g.barWeight)} bar · ${wt(smithBar(g))} Smith bar · plates ${g.plates.map(toDisp).join(', ')} · dumbbells every ${wt(g.dbStep)} up to ${toDisp(g.dbMax)} · machines every ${wt(g.machineStep)}${g.unavailable.length ? ` · ${g.unavailable.length} exercises marked unavailable` : ''}</p>
-      <button class="btn block" data-a="gym-edit" data-id="${g.id}">Edit ${esc(g.name)}</button>
-    </div>`;
+  function dbText(g) {
+    const list = dbWeights(g);
+    if (!list.length) return '';
+    const step = toDisp(g.dbStep || 5);
+    const head = g.dbFine && g.dbFineTo > list[0] ? `${toDisp(list[0])} to ${toDisp(g.dbFineTo)} by ${toDisp(g.dbFine)}, then to ${wt(list[list.length - 1])} by ${step}.` : `${toDisp(list[0])} to ${wt(list[list.length - 1])} by ${step}.`;
+    return `${head} ${list.length} pairs.`;
+  }
+  const stackText = (s) => (s ? `${toDisp(s.first || s.step)} to ${wt(s.max || 0)} by ${toDisp(s.step)}` : '');
+
+  function gymPage() {
+    const db = ctx.db, g = activeGym(db);
+    ui.gymEdit = g.id;
+    const unsure = (g.unsure || []).filter((k) => GEAR_NAMES[k] && has(g, k));
+    const miss = (g.missing || []).filter((k) => GEAR_NAMES[k]).map((k) => GEAR_NAMES[k]);
+    const bars = ['barbell', 'smith', 'ez-bar', 'trap-bar', 'safety-bar'].filter((k) => has(g, k));
+    const showPlates = (has(g, 'barbell') || has(g, 'plates')) && g.plates.length;
+    const missText = `${miss.slice(0, 3).join(', ')}${miss.length > 3 ? ` and ${miss.length - 3} more` : ''}`;
+    return `${PRESETS[g.preset] ? `<p class="gym-sub">${PRESETS[g.preset].name}</p>` : ''}
+      ${g.setup ? '' : `<button class="btn primary block" data-a="gym-setup" data-id="${g.id}">Set up ${esc(g.name)}</button>`}
+      ${showPlates ? `<button class="gym-plates" data-a="gym-load" data-v="plates" aria-label="Plates: ${[...g.plates].sort((a, b) => b - a).map(toDisp).join(', ')} ${wUnit()}. Change plates">${plateRack(g.plates)}</button>` : ''}
+      ${unsure.length ? `<h2 class="sect">Not sure yet</h2><div class="list-group">${unsure.map((k) => `<div class="list-row"><span class="grow">${GEAR_NAMES[k]}</span><button class="mini" data-a="gym-sure" data-k="${k}" data-v="1">Have it</button><button class="mini" data-a="gym-sure" data-k="${k}" data-v="0">Not here</button></div>`).join('')}</div>` : ''}
+      <h2 class="sect">Weights</h2>
+      <div class="list-group">
+        ${bars.length ? navRow('gym-load', 'bars', 'Bars', has(g, 'barbell') ? `${wt(g.barWeight)} barbell` : GEAR_NAMES[bars[0]]) : ''}
+        ${navRow('gym-load', 'db', 'Dumbbells', has(g, 'dumbbells') ? span(dbWeights(g)) : 'Not here')}
+        ${navRow('gym-load', 'kb', 'Kettlebells', has(g, 'kettlebell') ? span(kbOf(g)) : 'Not here')}
+        ${navRow('gym-load', 'stacks', 'Machines and cables', `${wt(g.machineStep)} steps`)}
+      </div>
+      <h2 class="sect">Equipment</h2>
+      <div class="list-group">
+        <button class="list-row" data-a="gym-load" data-v="equip"><span class="grow">${miss.length ? 'Not here' : 'Equipment'}<span class="pick-sub">${miss.length ? missText : 'Everything is here'}</span></span>${icon('right', 'chev')}</button>
+        ${g.unavailable.length ? navRow('gym-load', 'unavail', 'Exercises not here', String(g.unavailable.length)) : ''}
+      </div>
+      <h2 class="sect">Gyms</h2>
+      <div class="list-group">
+        ${db.gyms.length > 1 ? db.gyms.map((x) => `<button class="list-row" data-a="gym-use" data-id="${x.id}" aria-pressed="${x.id === g.id}"><span class="grow">${esc(x.name)}</span>${x.id === g.id ? icon('check', 'chev') : ''}</button>`).join('') : ''}
+        <button class="list-row" data-a="gym-rename"><span class="grow">Rename ${esc(g.name)}</span></button>
+        ${g.setup ? `<button class="list-row" data-a="gym-setup" data-id="${g.id}"><span class="grow">Set up again</span></button>` : ''}
+        <button class="list-row" data-a="gym-add"><span class="grow">Add a gym</span></button>
+        ${db.gyms.length > 1 ? `<button class="list-row danger-row" data-a="gym-del" data-id="${g.id}"><span class="grow">Delete ${esc(g.name)}</span></button>` : ''}
+      </div>`;
   }
 
-  function openGym(id) {
-    const db = ctx.db;
-    const g = db.gyms.find((x) => x.id === id);
-    const same = (a, b) => (typeof a === 'number' && typeof b === 'number' ? Math.abs(a - b) < 0.001 : a === b);
-    const chips = (key, opts, cur, multi) => kitChips('gym-set', key, opts.map((v) => [v, EQUIP[v] || (typeof v === 'number' ? toDisp(v) : v)]), cur, { multi, match: same });
-    ctx.openSheet(`<h2>Edit gym</h2>
-      <div class="field"><span>Name</span><input id="gym-name" type="text" value="${esc(g.name)}"></div>
-      <div class="field"><span>Equipment</span>${chips('equipment', Object.keys(EQUIP), g.equipment, true)}</div>
-      <div class="field"><span>What this gym has ${ctx.helpBtn ? ctx.helpBtn() : ''}</span><p class="help-text" hidden>Tap anything this gym doesn't have. Exercises that need it stop being suggested, and your plan swaps them for the closest thing you can do.</p>
-        <div class="gear-groups">${Object.entries(GEAR).map(([gk, grp]) => { const keys = Object.keys(grp.items); const have = keys.filter((k) => !(g.missing || []).includes(k)).length; return `<details class="gear-group" data-id="gear-${gk}"><summary><span class="grow">${grp.name}</span><span class="muted small">${have === keys.length ? 'All' : `${have} of ${keys.length}`}</span></summary>
-          <div class="chips wrap">${keys.map((k) => { const on = !(g.missing || []).includes(k); return `<button class="chip ${on ? 'on' : ''}" data-a="gym-gear" data-k="${k}" aria-pressed="${on}">${grp.items[k]}</button>`; }).join('')}</div>
-          <div class="row gear-all"><button class="text-btn" data-a="gym-gear-all" data-g="${gk}" data-v="1">Select all</button><button class="text-btn" data-a="gym-gear-all" data-g="${gk}" data-v="0">Select none</button></div></details>`; }).join('')}</div></div>
-      <div class="field"><span>Barbell weight (${wUnit()})</span>${chips('barWeight', BAR_CHOICES(), g.barWeight)}</div>
-      <div class="field"><span>Smith machine bar (${wUnit()})</span>${chips('smithBar', SMITH_CHOICES(), smithBar(g))}<p class="small muted">Most weigh 15–25 lb. A counterbalanced bar feels lighter. The label on the machine has the number.</p></div>
-      <div class="field"><span>EZ bar (${wUnit()})</span>${kitChips('gym-set', 'ezBar', [...EZ_CHOICES().map((v) => [v, toDisp(v)]), ['fixed', 'Fixed bars']], ezFixed(g) ? 'fixed' : ezBar(g), { match: same })}<p class="small muted">Most loadable EZ bars weigh 15–25 lb. Pick fixed bars if the gym has a rack of preset ones.</p></div>
-      <div class="field"><span>Plates available (${wUnit()})</span>${chips('plates', PLATE_CHOICES(), g.plates, true)}</div>
-      <div class="grid2">
-        <div class="field"><span>Dumbbell jumps (${wUnit()})</span>${chips('dbStep', DB_STEP_CHOICES(), g.dbStep)}</div>
-        <div class="field"><span>Machine / stack step (${wUnit()})</span>${chips('machineStep', MACHINE_STEP_CHOICES(), g.machineStep)}</div>
-      </div>
-      <div class="field"><span>Heaviest dumbbell (${wUnit()})</span><input id="gym-dbmax" type="text" inputmode="numeric" value="${toDisp(g.dbMax)}"></div>
-      ${g.unavailable.length ? `<h3 class="sect">Not available here</h3>${g.unavailable.map((exId) => `<div class="list-row"><span class="grow">${esc(db.exercises[exId]?.name || exId)}</span><button class="mini" data-a="gym-unblock" data-id="${exId}">Available</button></div>`).join('')}` : '<p class="muted small">Mark exercises "Not at this gym" from their detail page (tap an exercise name).</p>'}
-      <button class="btn primary block big" data-a="gym-save" data-id="${g.id}">Done</button>
-      ${db.gyms.length > 1 ? `<button class="btn danger block" data-a="gym-del" data-id="${g.id}">Delete this gym</button>` : ''}`);
-    ui.gymEdit = id;
+  // One sheet per kind of load, and the equipment list.
+  function gymSheet(v) {
+    const g = gymOf();
+    ui.gymSheet = v;
+    const u = wUnit();
+    const toggle = (k, yes, no) => `<div class="list-group"><button class="list-row${has(g, k) ? ' danger-row' : ''}" data-a="gym-gear" data-k="${k}"><span class="grow">${has(g, k) ? no : yes}</span></button></div>`;
+    if (v === 'plates') {
+      const rows = PLATE_CHOICES().map((p) => { const n = pairsOf(g, p); return `<div class="list-row"><span class="grow">${wt(p)}</span>${rowVal(n === 0 ? 'None' : n === Infinity ? 'Plenty' : `${n} ${n === 1 ? 'pair' : 'pairs'}`, 'num')}${steps('gym-pairs', p, `${toDisp(p)} ${u} plates`)}</div>`; }).join('');
+      return ctx.openSheet(`<h2>Plates</h2><div class="list-group">${rows}</div>`);
+    }
+    if (v === 'bars') {
+      const f = (k, label, opts, cur) => (has(g, k) ? `<div class="field"><span>${label} (${u})</span>${valChips(k === 'barbell' ? 'barWeight' : k === 'smith' ? 'smithBar' : k === 'ez-bar' ? 'ezBar' : k === 'trap-bar' ? 'trapBar' : 'ssbBar', opts, cur)}</div>` : '');
+      return ctx.openSheet(`<h2>Bars</h2>
+        ${f('barbell', 'Barbell', BAR_CHOICES(), g.barWeight)}
+        ${f('smith', 'Smith machine bar', SMITH_CHOICES(), smithBar(g))}
+        ${has(g, 'ez-bar') ? `<div class="field"><span>EZ bar (${u})</span>${kitChips('gym-val', 'ezBar', [...EZ_CHOICES().map((x) => [x, toDisp(x)]), ['fixed', 'Fixed bars']], ezFixed(g) ? 'fixed' : ezBar(g), { match: (a, b) => String(a) === String(b) || Math.abs(a - b) < 0.001 })}</div>` : ''}
+        ${f('trap-bar', 'Trap bar', TRAP_CHOICES(), g.trapBar ?? unitLoads().trapBar)}
+        ${f('safety-bar', 'Safety squat bar', SSB_CHOICES(), g.ssbBar ?? unitLoads().ssbBar)}`);
+    }
+    if (v === 'db') {
+      const fine = u === 'kg' ? [[0, 'None'], [lbOfKg(10), 'To 10 kg'], [lbOfKg(20), 'To 20 kg']] : [[0, 'None'], [15, 'To 15 lb'], [25, 'To 25 lb']];
+      const canFine = (g.dbStep || 5) >= (u === 'kg' ? lbOfKg(2) : 5) - 0.001;
+      return ctx.openSheet(`<h2>Dumbbells</h2>
+        ${has(g, 'dumbbells') ? `<div class="list-group">
+          <div class="list-row"><span class="grow">Lightest</span>${rowVal(wt(dbWeights(g)[0] || 0), 'num')}${steps('gym-db', 'dbMin', 'weight')}</div>
+          <div class="list-row"><span class="grow">Heaviest</span>${rowVal(wt(g.dbMax), 'num')}${steps('gym-db', 'dbMax', 'weight')}</div>
+        </div>
+        <div class="field"><span>Jumps</span>${seg('gym-val', 'dbStep', DB_STEP_CHOICES().map((x) => [x, wt(x)]), g.dbStep, { label: 'Jumps' })}</div>
+        ${canFine ? `<div class="field"><span>Smaller jumps for light weights</span>${seg('gym-fine', null, fine, g.dbFine ? g.dbFineTo : 0, { label: 'Smaller jumps for light weights' })}</div>` : ''}
+        <p class="muted small">${dbText(g)}</p>` : ''}
+        ${toggle('dumbbells', 'This gym has dumbbells', 'This gym has no dumbbells')}`);
+    }
+    if (v === 'kb') {
+      return ctx.openSheet(`<h2>Kettlebells</h2>
+        ${has(g, 'kettlebell') ? `<div class="field"><span>Sizes (${u})</span>${valChips('kbList', KB_CHOICES(), kbOf(g), true, 'gym-kb')}</div>` : ''}
+        ${toggle('kettlebell', 'This gym has kettlebells', 'This gym has no kettlebells')}`);
+    }
+    if (v === 'stacks') {
+      const items = MACHINE_KEYS.filter((k) => has(g, k));
+      const shown = ui.gymStacksAll ? items : items.slice(0, 6);
+      return ctx.openSheet(`<h2>Machines and cables</h2>
+        <div class="field"><span>Usual step (${u})</span>${valChips('machineStep', MACHINE_STEP_CHOICES(), g.machineStep)}</div>
+        <h3 class="sheet-h">Each machine</h3>
+        <div class="list-group">${shown.map((k) => navRow('gym-stack', k, GEAR_NAMES[k], stackText(g.stacks?.[k]) || 'Usual step')).join('')}
+          ${shown.length < items.length ? `<button class="list-row" data-a="gym-stacks-all"><span class="grow">Show all ${items.length}</span>${icon('down', 'chev')}</button>` : ''}</div>`);
+    }
+    if (v.startsWith('stack:')) {
+      const k = v.slice(6), s = g.stacks?.[k];
+      const cur = s || { first: g.machineStep, step: g.machineStep, max: u === 'kg' ? lbOfKg(100) : 200, adds: [] };
+      return ctx.openSheet(`<h2>${GEAR_NAMES[k]}</h2>
+        <button class="bld-pk-back" data-a="gym-load" data-v="stacks">${icon('left')}<span>Machines and cables</span></button>
+        <div class="list-group">
+          <div class="list-row"><span class="grow">First plate</span>${rowVal(wt(cur.first || cur.step), 'num')}${steps('gym-stk', 'first', 'weight')}</div>
+          <div class="list-row"><span class="grow">Top of the stack</span>${rowVal(wt(cur.max), 'num')}${steps('gym-stk', 'max', 'weight')}</div>
+        </div>
+        <div class="field"><span>Each plate (${u})</span>${valChips('step', MACHINE_STEP_CHOICES(), cur.step, false, 'gym-stk-set')}</div>
+        <div class="field"><span>Add-on weights (${u})</span>${valChips('adds', ADD_ONS(), cur.adds || [], true, 'gym-stk-add')}</div>
+        ${s ? `<div class="list-group"><button class="list-row" data-a="gym-stk-reset" data-k="${k}"><span class="grow">Use the usual step</span></button></div>` : ''}`);
+    }
+    if (v === 'equip') {
+      const rows = Object.values(GEAR).map((grp) => `<h3 class="list-h">${grp.name}</h3>${Object.entries(grp.items).map(([k, name]) => `<button class="list-row" data-a="gym-gear" data-k="${k}" aria-pressed="${has(g, k) && !isUnsure(g, k)}"><span class="grow">${name}</span>${isUnsure(g, k) ? rowVal('Not sure', 'warn') : has(g, k) ? icon('check', 'chev') : rowVal('Not here')}</button>`).join('')}`).join('');
+      return ctx.openSheet(`<h2>Equipment</h2>
+        <input class="search list-filter" type="search" placeholder="Search equipment" data-filter="#gear-list" autocomplete="off" enterkeyhint="search" aria-label="Search equipment">
+        <div class="list-group" id="gear-list">${rows}</div>`);
+    }
+    if (v === 'unavail') {
+      return ctx.openSheet(`<h2>Exercises not here</h2><div class="list-group">${g.unavailable.map((exId) => `<div class="list-row"><span class="grow">${esc(ctx.db.exercises[exId]?.name || exId)}</span><button class="mini" data-a="gym-unblock" data-id="${exId}">Available</button></div>`).join('')}</div>`);
+    }
+  }
+  const refreshGym = () => { ctx.persist(); ctx.render(); if (ui.gymSheet) gymSheet(ui.gymSheet); };
+
+  // ---------- Gym walkthrough ----------
+  const SETUP_STEPS = ['preset', ...Object.keys(GEAR)];
+  const PRESET_LINE = {
+    full: 'Racks, plates, heavy dumbbells, cables and most machines',
+    budget: 'Smith machines, lighter dumbbells and pin-loaded machines',
+    home: 'A rack, a barbell and plates, a bench and dumbbells',
+    hotel: 'Light dumbbells, maybe a cable machine, and cardio',
+    none: 'Your body weight',
+  };
+  function openSetup() {
+    const s = ui.gymSetup, d = s.draft, i = s.step, last = i === SETUP_STEPS.length - 1;
+    const key = SETUP_STEPS[i];
+    const bar = `<p class="gs-count">${i + 1} of ${SETUP_STEPS.length}</p><div class="gs-bar" aria-hidden="true">${SETUP_STEPS.map((_, j) => `<span${j <= i ? ' class="on"' : ''}></span>`).join('')}</div>`;
+    const next = last ? 'Save gym' : `Next: ${GEAR[SETUP_STEPS[i + 1]].name.toLowerCase()}`;
+    const foot = `<div class="gs-foot"><button class="btn primary block big" data-a="gs-next">${next}</button>${i ? `<div class="gs-sub"><button class="btn plain" data-a="gs-back">Back</button>${last ? '' : '<button class="btn plain" data-a="gs-save">Save and finish</button>'}</div>` : ''}</div>`;
+    if (key === 'preset') {
+      return ctx.openSheet(`<h2>Where do you train?</h2>${bar}
+        <div class="list-group">${Object.entries(PRESETS).map(([k, p]) => `<button class="list-row" data-a="gs-preset" data-v="${k}" aria-pressed="${d.preset === k}"><span class="grow"><b>${p.name}</b><span class="pick-sub">${PRESET_LINE[k]}</span></span>${d.preset === k ? icon('check', 'chev') : ''}</button>`).join('')}</div>${foot}`);
+    }
+    const state = (k) => ((d.unsure || []).includes(k) ? 'u' : (d.missing || []).includes(k) ? 'n' : 'y');
+    return ctx.openSheet(`<h2>${GEAR[key].name}</h2>${bar}
+      <div class="list-group">${Object.entries(GEAR[key].items).map(([k, name]) => `<div class="list-row gs-row"><span class="grow">${name}</span>${seg('gs-item', k, [['y', 'Yes'], ['n', 'No'], ['u', 'Not sure']], state(k), { label: name })}</div>`).join('')}</div>${foot}`);
+  }
+  function saveSetup() {
+    const s = ui.gymSetup, g = ctx.db.gyms.find((x) => x.id === s.id);
+    if (!g) return;
+    const { id: _i, name: _n, unavailable: _u, ...keep } = s.draft;
+    Object.assign(g, keep, { setup: true });
+    ui.gymSetup = null;
+    ctx.persist(); ctx.closeSheet(); ctx.render(); ctx.toast(`${g.name} saved.`);
+  }
+  function startSetup(id) {
+    const g = ctx.db.gyms.find((x) => x.id === id);
+    if (!g) return;
+    ui.gymEdit = id; ui.gymSheet = null;
+    ui.gymSetup = { id, step: 0, draft: JSON.parse(JSON.stringify(g)) };
+    openSetup();
   }
   const ui = ctx.ui;
 
@@ -391,57 +525,104 @@ export function createExtras(ctx) {
       photoUrls.delete(d.id);
       ctx.persist(); ctx.closeSheet(); ctx.render();
     },
-    'gym-use': (d) => { ctx.db.settings.activeGym = d.id; ctx.persist(); ctx.render(); ctx.toast(`Using ${activeGym(ctx.db).name}.`); },
+    'gym-use': (d) => { ctx.db.settings.activeGym = d.id; ctx.persist(); ctx.render(); },
     'gym-add': () => {
       const name = prompt('Name this gym', `Gym ${ctx.db.gyms.length + 1}`);
       if (!name) return;
-      const g = { ...defaultGym(`gym-${Date.now().toString(36)}`, name) };
-      ctx.db.gyms.push(g); ctx.db.settings.activeGym = g.id; ctx.persist(); ctx.render(); openGym(g.id);
+      const g = { ...defaultGym(`gym-${Date.now().toString(36)}`, name.trim()) };
+      ctx.db.gyms.push(g); ctx.db.settings.activeGym = g.id; ctx.persist(); ctx.render(); startSetup(g.id);
     },
-    'gym-edit': (d) => openGym(d.id),
+    'gym-rename': () => {
+      const g = activeGym(ctx.db);
+      const name = prompt('Rename this gym', g.name);
+      if (!name?.trim()) return;
+      g.name = name.trim(); ctx.persist(); ctx.render();
+    },
+    'gym-setup': (d) => startSetup(d.id),
+    'gym-load': (d) => { if (d.v !== 'stacks') ui.gymStacksAll = false; gymSheet(d.v); },
+    'gym-stacks-all': () => { ui.gymStacksAll = true; gymSheet('stacks'); },
+    'gym-stack': (d) => gymSheet(`stack:${d.v}`),
+    'gym-sure': (d) => {
+      const g = gymOf();
+      g.unsure = (g.unsure || []).filter((k) => k !== d.k);
+      if (d.v === '0') g.missing = [...new Set([...(g.missing || []), d.k])];
+      ctx.persist(); ctx.render();
+    },
+    // Equipment list: tapping flips between there and not there. Not sure becomes there.
     'gym-gear': (d) => {
-      const g = ctx.db.gyms.find((x) => x.id === ui.gymEdit);
+      const g = gymOf();
       const miss = new Set(g.missing || []);
-      if (miss.has(d.k)) miss.delete(d.k); else miss.add(d.k);
-      g.missing = [...miss]; ctx.persist(); ctx.haptic?.(); openGym(g.id);
+      if ((g.unsure || []).includes(d.k)) g.unsure = g.unsure.filter((k) => k !== d.k);
+      else if (miss.has(d.k)) miss.delete(d.k); else miss.add(d.k);
+      g.missing = [...miss]; ctx.haptic?.(); refreshGym();
     },
-    'gym-gear-all': (d) => {
-      const g = ctx.db.gyms.find((x) => x.id === ui.gymEdit);
-      const keys = Object.keys(GEAR[d.g].items);
-      const miss = new Set(g.missing || []);
-      keys.forEach((k) => (d.v === '1' ? miss.delete(k) : miss.add(k)));
-      g.missing = [...miss]; ctx.persist(); openGym(g.id);
-    },
-    'gym-set': (d, el) => {
-      const g = ctx.db.gyms.find((x) => x.id === ui.gymEdit);
+    'gym-val': (d) => {
+      const g = gymOf();
       const v = Number.isNaN(+d.v) ? d.v : +d.v;
-      if (d.multi) {
-        const arr = new Set(g[d.k]);
-        const hit = [...arr].find((x) => typeof x === 'number' && typeof v === 'number' ? Math.abs(x - v) < 0.001 : x === v);
-        if (hit !== undefined) arr.delete(hit); else arr.add(v);
-        g[d.k] = [...arr];
-        if (d.k === 'plates') g.plates.sort((a, b) => b - a);
-        el.classList.toggle('on');
-      } else {
-        g[d.k] = v;
-        el.parentElement.querySelectorAll('.chip').forEach((c) => c.classList.toggle('on', c === el));
-      }
-      ctx.persist();
+      g[d.k] = v;
+      if (d.k === 'dbStep' && g.dbFine) { if (v < (wUnit() === 'kg' ? lbOfKg(2) : 5) - 0.001) { delete g.dbFine; delete g.dbFineTo; } else g.dbFine = v / 2; }
+      refreshGym();
     },
-    'gym-unblock': (d) => { const g = ctx.db.gyms.find((x) => x.id === ui.gymEdit); g.unavailable = g.unavailable.filter((x) => x !== d.id); ctx.persist(); openGym(g.id); },
-    'gym-save': (d) => {
-      const g = ctx.db.gyms.find((x) => x.id === d.id);
-      g.name = $('#gym-name').value.trim() || g.name;
-      g.dbMax = fromDisp(ctx.num('gym-dbmax')) || g.dbMax;
-      if (!g.plates.length) g.plates = [5];
-      ctx.persist(); ctx.closeSheet(); ctx.render();
+    'gym-fine': (d) => {
+      const g = gymOf();
+      if (+d.v) { g.dbFine = (g.dbStep || 5) / 2; g.dbFineTo = +d.v; } else { delete g.dbFine; delete g.dbFineTo; }
+      refreshGym();
     },
+    'gym-db': (d) => {
+      const g = gymOf(), step = g.dbStep || 5, dir = +d.d;
+      if (d.k === 'dbMin') g.dbMin = Math.max(step / 2, Math.min(g.dbMax - step, (dbWeights(g)[0] || step) + dir * step));
+      else g.dbMax = Math.max((dbWeights(g)[0] || step) + step, Math.min(wUnit() === 'kg' ? lbOfKg(100) : 200, g.dbMax + dir * step));
+      refreshGym();
+    },
+    'gym-kb': (d) => {
+      const g = gymOf(), v = +d.v;
+      const list = kbOf(g);
+      const hit = list.findIndex((x) => Math.abs(x - v) < 0.001);
+      if (hit >= 0) list.splice(hit, 1); else list.push(v);
+      g.kbList = list.sort((a, b) => a - b);
+      refreshGym();
+    },
+    'gym-pairs': (d) => {
+      const g = gymOf(), p = +d.k;
+      const i = PAIRS.indexOf(pairsOf(g, p));
+      const n = PAIRS[Math.max(0, Math.min(PAIRS.length - 1, (i < 0 ? 0 : i) + +d.d))];
+      g.plates = g.plates.filter((x) => Math.abs(x - p) > 0.001);
+      g.platePairs = { ...(g.platePairs || {}) }; delete g.platePairs[p];
+      if (n) { g.plates.push(p); g.plates.sort((a, b) => b - a); if (n !== Infinity) g.platePairs[p] = n; }
+      if (!Object.keys(g.platePairs).length) delete g.platePairs;
+      refreshGym();
+    },
+    // One machine's stack: first plate, top, plate size and add-on weights.
+    ...Object.fromEntries(['gym-stk', 'gym-stk-set', 'gym-stk-add'].map((a) => [a, (d) => {
+      const g = gymOf(), k = ui.gymSheet.slice(6);
+      g.stacks = { ...(g.stacks || {}) };
+      const s = g.stacks[k] ||= { first: g.machineStep, step: g.machineStep, max: wUnit() === 'kg' ? lbOfKg(100) : 200, adds: [] };
+      if (a === 'gym-stk') { const dir = +d.d; if (d.k === 'first') s.first = Math.max(s.step, Math.min(s.max, (s.first || s.step) + dir * s.step)); else s.max = Math.max((s.first || s.step) + s.step, s.max + dir * s.step * (s.max >= 100 ? 2 : 1)); }
+      if (a === 'gym-stk-set') s.step = +d.v;
+      if (a === 'gym-stk-add') { const v = +d.v; s.adds = (s.adds || []).some((x) => Math.abs(x - v) < 0.001) ? s.adds.filter((x) => Math.abs(x - v) > 0.001) : [...(s.adds || []), v].sort((x, y) => x - y); }
+      refreshGym();
+    }])),
+    'gym-stk-reset': (d) => { const g = gymOf(); if (g.stacks) delete g.stacks[d.k]; gymSheet('stacks'); ctx.persist(); ctx.render(); },
+    'gym-unblock': (d) => { const g = gymOf(); g.unavailable = g.unavailable.filter((x) => x !== d.id); ctx.persist(); ctx.render(); if (g.unavailable.length) gymSheet('unavail'); else ctx.closeSheet(); },
     'gym-del': async (d) => {
       if (!(await ctx.ask('Delete this gym?', 'Delete', true))) return;
       ctx.db.gyms = ctx.db.gyms.filter((x) => x.id !== d.id);
       ctx.db.settings.activeGym = ctx.db.gyms[0].id;
-      ctx.persist(); ctx.closeSheet(); ctx.render();
+      ctx.persist(); ctx.render();
     },
+    // Walkthrough.
+    'gs-preset': (d) => { const s = ui.gymSetup; s.draft = withPreset(s.draft, d.v); openSetup(); },
+    'gs-item': (d) => {
+      const dr = ui.gymSetup.draft;
+      dr.missing = (dr.missing || []).filter((k) => k !== d.k);
+      dr.unsure = (dr.unsure || []).filter((k) => k !== d.k);
+      if (d.v === 'n') dr.missing.push(d.k);
+      if (d.v === 'u') dr.unsure.push(d.k);
+      openSetup();
+    },
+    'gs-back': () => { ui.gymSetup.step = Math.max(0, ui.gymSetup.step - 1); openSetup(); },
+    'gs-next': () => { const s = ui.gymSetup; if (s.step >= SETUP_STEPS.length - 1) return saveSetup(); s.step += 1; openSetup(); },
+    'gs-save': () => saveSetup(),
     'set-warmups': (d, el) => { ctx.db.settings.warmups = el.checked; ctx.persist(); },
     'set-ramp': (d, el) => { ctx.db.settings.rampEffort = el.checked; ctx.persist(); },
     'set-backup-remind': (d, el) => { ctx.db.settings.backupReminder = el.checked; ctx.persist(); },
@@ -667,5 +848,5 @@ export function createExtras(ctx) {
     return false;
   }
 
-  return { exerciseInfo, volumeCard, bodyCards, gymCard, dataCard, backupBanner, summaryBackupCard, actions, onChange };
+  return { exerciseInfo, volumeCard, bodyCards, gymPage, dataCard, backupBanner, summaryBackupCard, actions, onChange };
 }

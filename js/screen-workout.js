@@ -24,7 +24,7 @@ import { addOptions, muscleWork } from './review.js';
 import { workoutBurn, workoutMinutes } from './energy.js';
 import { detectPRs } from './records.js';
 import { peakWeek } from './maxes.js';
-import { familyDisc, loadSetup } from './equipment.js';
+import { familyDisc, familyNode, loadSetup } from './equipment.js';
 
 export function createWorkoutScreens(A) {
   // ---------- Screens: Today ----------
@@ -109,8 +109,9 @@ export function createWorkoutScreens(A) {
   const unitLabel = (ex) => (loadNote(ex) ? `${wUnit()} ${loadNote(ex)}` : wUnit());
 
   // The exercise's figure, or its main muscle when there's no figure.
-  function thumb(ex) {
-    return !ex.custom && hasFigure(ex.id) ? figureThumb(ex.id) : muscleIcon(ex.primary?.[0] || 'chest');
+  // moving false: one still pose (on the route only the lift you're on, or next, moves).
+  function thumb(ex, moving = true) {
+    return !ex.custom && hasFigure(ex.id) ? figureThumb(ex.id, moving) : muscleIcon(ex.primary?.[0] || 'chest');
   }
 
   // A plan made today on a day without lifting: the first workout, and the option to do it now.
@@ -160,7 +161,7 @@ export function createWorkoutScreens(A) {
       !Object.keys(A.db.plan || {}).length ? '' : `<button class="sub-link" data-a="explain-week">${A.db.settings.deloadOff ? `Week ${wi.week}` : `Week ${wi.cyclePos} of ${wi.cycleLen}${wi.isDeload ? ' (deload)' : ''}`}</button>`,
       ph ? `${PHASE_TYPES[ph.phase.type].label}, week ${ph.weekInPhase}` : '',
       A.db.peak && peakWeek(A.db) ? `<button class="sub-link" data-a="peak-open">${peakWeek(A.db).test ? 'Test week' : `Peak ${peakWeek(A.db).idx + 1} of ${peakWeek(A.db).total}`}</button>` : '',
-    ].filter(Boolean).join(' · ');
+    ].filter(Boolean).join('<span class="sub-gap"></span>');
     let html = `
       <header class="top">
         <div class="grow"><h1>${title}</h1><p class="subtitle">${subtitle}</p></div>
@@ -231,7 +232,7 @@ export function createWorkoutScreens(A) {
     if (items.length) {
       html += session
         ? ''
-        : `<div class="day-meta"><button class="day-line" data-a="day-edit" data-day="${day}" aria-label="Time, gym, warm-up and cool-down for this workout"><span class="grow"><b>${est} min</b> · ${A.esc(A.db.gyms.find((g) => g.id === weekOverride(A.db, day)?.gymId)?.name || activeGym(A.db).name)}${dayExtras(A.db, day).warm ? ' · warm-up' : ''}${isDeload ? ' · deload' : ''}</span>
+        : `<div class="day-meta"><button class="day-line" data-a="day-edit" data-day="${day}" aria-label="Time, gym, warm-up and cool-down for this workout"><span class="grow"><b>${est} min</b> at ${A.esc(A.db.gyms.find((g) => g.id === weekOverride(A.db, day)?.gymId)?.name || activeGym(A.db).name)}${dayExtras(A.db, day).warm ? ', warm-up' : ''}${isDeload ? ', deload' : ''}</span>
             ${icon('down')}</button>${readyChip(items)}</div>
           <button class="cta" data-a="start-workout">Start workout</button>`;
       if (!session && A.ui.showMuscles) html += targetMuscles(items, true);
@@ -245,6 +246,12 @@ export function createWorkoutScreens(A) {
       html += `<div class="quick-log"><button class="chip" data-a="quick-log" data-day="${day}">${icon('plus')} Log cardio, yoga or mobility</button></div>`;
       return html;
     }
+    // During a workout: the lift you're on, big, with the rest of the route under it.
+    if (session && !selecting && A.db.settings.listView !== 'full' && items.length) {
+      A.ui.nextUid = ((A.ui.exUid && items.find((i) => i.uid === A.ui.exUid && setsLeft(session, i))) || items.find((i) => setsLeft(session, i)))?.uid;
+      html += sessionRoute(items, session, isDeload);
+      return html + sessionTail(session, day, mode);
+    }
     html += `<div class="list-head">
       <h2>${items.filter((i) => !i.phase).length} exercise${items.filter((i) => !i.phase).length === 1 ? '' : 's'}</h2>
       <div class="row">
@@ -255,23 +262,30 @@ export function createWorkoutScreens(A) {
     if (selecting) html += `<p class="muted small">Select to link as a superset, or drag to reorder. ${session ? 'Today only.' : `Applies every ${A.FULL_DAY[day]}.`}</p>`;
     // The exercise you're on: the last one opened if it has sets left, else the first with sets left.
     A.ui.nextUid = session ? ((A.ui.exUid && items.find((i) => i.uid === A.ui.exUid && setsLeft(session, i))) || items.find((i) => setsLeft(session, i)))?.uid : null;
-    html += '<div class="ex-list">';
+    const full = A.db.settings.listView === 'full' && !selecting;
+    html += `<div class="ex-list${full ? '' : ' route'}">`;
     let lastPhase = null;
     let linkN = 0;
     const warmOpen = A.ui.warmList ?? !!session;
     const warmItems = items.filter((x) => x.phase === 'warmup');
-    for (const grp of groupsOf(items)) {
-      const full = A.db.settings.listView === 'full' && !selecting;
-      const rows = grp.items.map((i) => (full ? exerciseFull(i, session, isDeload) : exerciseRow(i, session, isDeload, selecting, sel))).join('');
+    // Before a workout only the first lift moves; the others hold one pose.
+    const firstUid = (items.find((i) => !i.phase) || items[0])?.uid;
+    const groups = groupsOf(items);
+    for (const grp of groups) {
+      const last = grp === groups[groups.length - 1];
+      const rows = grp.items.map((i, k) => (full ? exerciseFull(i, session, isDeload) : exerciseRow(i, session, isDeload, selecting, sel, {
+        moving: !session && i.uid === firstUid, next: !session && i.uid === firstUid,
+        rest: !selecting && !grp.linked && !last && i.restSec ? `${A.fmtRest(i.restSec)} rest` : '',
+      }))).join('');
       const phase = grp.items[0].phase || 'main';
-      if (phase !== lastPhase && (phase !== 'main' || lastPhase)) html += `<h3 class="phase-h">${phase === 'warmup' ? `<button class="phase-toggle" data-a="warm-list" aria-expanded="${warmOpen}"><span>Warm-up</span><small>${warmItems.length} moves · about ${warmupMinutes(warmItems)} min ${warmOpen ? '▴' : '▾'}</small></button>${!session && warmOpen ? ' <button class="text-btn phase-act" data-a="warm-shuffle">Shuffle</button>' : ''}` : phase === 'cooldown' ? 'Cool-down' : 'Workout'}</h3>`;
+      if (phase !== lastPhase && (phase !== 'main' || lastPhase)) html += `<h3 class="phase-h">${phase === 'warmup' ? `<button class="phase-toggle" data-a="warm-list" aria-expanded="${warmOpen}"><span>Warm-up</span><small>${warmItems.length} moves, about ${warmupMinutes(warmItems)} min</small>${icon('down', 'chev')}</button>${!session && warmOpen ? ' <button class="text-btn phase-act" data-a="warm-shuffle">Shuffle</button>' : ''}` : phase === 'cooldown' ? 'Cool-down' : 'Workout'}</h3>`;
       lastPhase = phase;
       if (phase === 'warmup' && !warmOpen) continue;
       if (grp.linked) {
         const restSec = Math.max(...grp.items.map((i) => i.restSec || 0));
         const letter = 'ABCDEFGH'[linkN++ % 8];
         html += `<section class="link-group" style="--g:'${letter}'" aria-label="${linkLabel(grp.items.length)} ${letter}">
-          <div class="link-label"><b>${linkLabel(grp.items.length)} ${letter}</b>${restSec ? `<span>Rest ${A.fmtRest(restSec)} after each round</span>` : ''}</div>${rows}</section>`;
+          ${rows}<div class="link-label">${grp.items.length > 2 ? 'Circuit' : 'Back to back'}${restSec ? `, rest ${A.fmtRest(restSec)} after each round` : ''}</div></section>`;
       } else html += rows;
     }
     html += '</div>';
@@ -285,24 +299,165 @@ export function createWorkoutScreens(A) {
     }
     if (session?.freestyle && !items.length) html += '<p class="muted small center pad">Add exercises from the library to build this workout.</p>';
 
-    if (session && mode !== 'both' && A.ui.workoutCardio !== day) { /* cardio stays out of the way during a workout */ } else if (session || mode === 'both') html += A.cardioSection(day, session ? 'Cardio' : 'Cardio after lifting', true);
+    if (session) return html + sessionTail(session, day, mode);
+    if (mode === 'both') html += A.cardioSection(day, 'Cardio after lifting', true);
     else if (A.ui.showCardio) html += A.cardioSection(day, 'Cardio', true);
-    if (!session) html += `<div class="quick-log"><button class="chip" data-a="quick-log" data-day="${day}">${icon('plus')} Log cardio, yoga or mobility</button></div>`;
-
-    if (session) {
-      const has = (ph) => session.order.some((u) => session.entries[u]?.phase === ph);
-      html += `<div class="finish-bar">
-        <div class="add-row" role="group" aria-label="Add to this workout">
-          ${!session.freestyle && !has('warmup') ? `<button class="chip" data-a="add-routine" data-k="warm">${icon('plus')} Warm-up</button>` : ''}
-          <button class="chip" data-a="fin-open">${icon('plus')} Finisher</button>
-          ${A.ui.workoutCardio !== day && mode !== 'both' ? `<button class="chip" data-a="add-cardio">${icon('plus')} Cardio</button>` : ''}
-          ${!session.freestyle && !has('cooldown') ? `<button class="chip" data-a="add-routine" data-k="cool">${icon('plus')} Cool-down</button>` : ''}
-        </div>
-        ${session.pausedAt ? '<button class="btn primary block big" data-a="resume">Resume workout</button>' : ''}
-        <div class="row">${session.pausedAt ? '' : '<button class="btn grow" data-a="pause">Pause</button>'}<button class="btn plain grow" data-a="discard">Discard</button></div>
-      </div>`;
-    }
+    html += `<div class="quick-log"><button class="chip" data-a="quick-log" data-day="${day}">${icon('plus')} Log cardio, yoga or mobility</button></div>`;
     return html;
+  }
+
+  // ---------- During a workout: the lift you're on, big, then the rest of the route ----------
+
+  // Ramp-up sets the app adds on its own: the full ramp for the day's first compound, a short one
+  // (about 60% and 80%) for a later compound that starts a new movement pattern.
+  function autoWarmFor(item, items, ex, target, gym) {
+    if (!A.db.settings.warmups || !target) return [];
+    const idx = items.indexOf(item);
+    const firstCompound = items.find((i) => i.ex.category === 'compound' && i.ex.type !== 'bodyweight');
+    const newPattern = ex.category === 'compound' && ex.type !== 'bodyweight' && !items.slice(0, idx).some((i) => i.ex.category === 'compound' && i.ex.pattern === ex.pattern);
+    return item === firstCompound ? warmupSets(ex, target, gym) : newPattern ? warmupSets(ex, target, gym).slice(-2) : [];
+  }
+
+  const andList = (a) => (a.length > 1 ? `${a.slice(0, -1).join(', ')} and ${a[a.length - 1]}` : String(a[0] ?? ''));
+  // A finished lift's results on one line: "225 lb for 8, 8 and 7".
+  function resultLine(item, session) {
+    const e = session.entries[item.uid], ex = item.ex;
+    const done = e ? e.sets.filter((s) => s.done) : [];
+    if (!done.length) return e?.pain ? 'Stopped for pain' : 'Skipped';
+    if (ex.category === 'conditioning' || (e.metric && e.metric !== 'reps')) return `${done.length} ${done.length === 1 ? 'round' : 'rounds'}`;
+    const ws = [...new Set(done.map((s) => Number(s.weight) || 0))];
+    if (ex.noLoad || (ex.type === 'bodyweight' && !ws.some((w) => w > 0))) return `${andList(done.map((s) => s.reps))} reps`;
+    if (ws.length === 1) return `${A.fmtW(ws[0], ex)} for ${andList(done.map((s) => s.reps))}`;
+    return andList(done.map((s) => `${s.reps} at ${toDisp(s.weight)}`));
+  }
+
+  function doneLine(item, session) {
+    return `<button class="done-line" data-a="ex-open" data-uid="${item.uid}" aria-label="${A.esc(item.ex.name)}, done: ${resultLine(item, session)}. Open to change">
+      <span class="done-dot" aria-hidden="true">${icon('check')}</span><span class="grow"><b>${A.esc(item.ex.name)}</b> ${resultLine(item, session)}</span>${icon('right', 'chev')}</button>`;
+  }
+
+  // Reps left in the tank, asked right after a set is logged.
+  function rirAsk(uid, i) {
+    const rpe = A.db.settings.effortScale === 'rpe';
+    return `<div class="rir-ask" role="group" aria-label="${rpe ? 'How hard was it, RPE' : 'Reps left in the tank'}"><span>${rpe ? 'RPE?' : 'Reps left?'}</span>${[0, 1, 2, 3].map((v) => `<button data-a="rir-quick" data-uid="${uid}" data-i="${i}" data-v="${v}">${rpe ? 10 - v : v === 3 ? '3+' : v}</button>`).join('')}<button class="rir-skip" data-a="rir-later" aria-label="Skip">${icon('x')}</button></div>`;
+  }
+
+  function sessionRoute(items, session, isDeload) {
+    const cur = items.find((i) => i.uid === A.ui.nextUid);
+    const isDone = (i) => i !== cur && !setsLeft(session, i);
+    const done = items.filter(isDone);
+    const rest = items.filter((i) => i !== cur && !isDone(i));
+    let h = done.length ? `<div class="done-lines">${done.map((i) => doneLine(i, session)).join('')}</div>` : '';
+    h += cur ? heroCard(cur, session, isDeload, items)
+      : '<section class="hero all-done"><h2>All sets done</h2><p class="muted">Add a lift, or finish the workout.</p><button class="btn primary block big" data-a="finish">Finish workout</button></section>';
+    if (rest.length) {
+      h += '<div class="then-head"><h2>Then</h2><span>Tap one to do it now. Hold to move it.</span></div><div class="ex-list route">';
+      const groups = groupsOf(rest);
+      for (const grp of groups) {
+        const last = grp === groups[groups.length - 1];
+        const rows = grp.items.map((i) => exerciseRow(i, session, isDeload, false, new Set(), { list: 'session-rest', now: true, rest: !grp.linked && !last && i.restSec ? `${A.fmtRest(i.restSec)} rest` : '' })).join('');
+        if (grp.linked) {
+          const restSec = Math.max(...grp.items.map((i) => i.restSec || 0));
+          h += `<section class="link-group">${rows}<div class="link-label">${grp.items.length > 2 ? 'Circuit' : 'Back to back'}${restSec ? `, rest ${A.fmtRest(restSec)} after each round` : ''}</div></section>`;
+        } else h += rows;
+      }
+      h += '</div>';
+    }
+    return h;
+  }
+
+  // The lift you're on: figure and plates, the target, weight and reps, the sets on one line
+  // (tap for every set, ramp-ups and drop sets), and Log.
+  function heroCard(item, session, isDeload, items) {
+    const { ex, gym, t, target, entry, sets, notices, conditioning } = A.cardModel(item, session, isDeload);
+    const uid = item.uid;
+    const ended = entry?.pain;
+    const curI = sets.findIndex((s) => !s.done);
+    const cur = sets[curI] || {};
+    const hasFig = !ex.custom && hasFigure(ex.id);
+    const head = (sub) => `<div class="hero-head">
+        <button class="hero-name" data-a="ex-open" data-uid="${uid}" aria-label="${A.esc(ex.name)}. Open every detail"><span class="next-label">Now</span><span class="hero-title">${A.esc(ex.name)}</span><span class="hero-sub">${sub}</span></button>
+        <button class="hero-swap" data-a="swap" data-uid="${uid}">${icon('swap')}<span>Swap</span></button>
+        <button class="icon-btn plain" data-a="ex-sheet" data-uid="${uid}" aria-label="More for ${A.esc(ex.name)}">${icon('more')}</button>
+      </div>`;
+    const figBtn = `<button class="hero-fig" data-a="ex-info" data-id="${ex.id}" aria-label="How-to, with the full figure"><span class="thumb">${thumb(ex, true)}</span>${hasFig ? `<span class="fig-expand" aria-hidden="true">${icon('expand')}</span>` : ''}</button>`;
+    const prep = ['warmup', 'cooldown'].includes(item.phase || entry?.phase) || ['mobility', 'prehab'].includes(ex.pattern);
+    if (conditioning || ended || entry?.maxTest || prep) {
+      const n = sets.filter((s) => s.done).length;
+      return `<section class="hero" aria-label="Now: ${A.esc(ex.name)}">${head(`${n} of ${sets.length} ${conditioning ? 'rounds' : 'sets'} done`)}
+        <div class="hero-art">${figBtn}</div>
+        <button class="btn primary block big" data-a="ex-open" data-uid="${uid}">${n ? 'Keep going' : 'Start'}</button></section>`;
+    }
+    const warm = entry?.warm || item.warm || t.warm || autoWarmFor(item, items, ex, target, gym);
+    const rampI = warm.findIndex((w) => !w.done);
+    const ramp = rampI >= 0 && !sets.some((s) => s.done);
+    const loaded = !ex.noLoad && ex.type !== 'bodyweight';
+    const w = ramp ? warm[rampI].weight : cur.weight;
+    const su = (loaded || ex.type === 'bodyweight') && w > 0 ? loadSetup(ex, w, gym) : null;
+    const li = curI < 0 ? sets.length - 1 : curI;
+    const last = t.st?.last;
+    const lastTxt = last?.reps?.[li] != null ? (loaded && last.weights?.[li] ? `${last.reps[li]} at ${toDisp(last.weights[li])}` : `${last.reps[li]} reps`) : 'First time';
+    const side = sideNote(ex);
+    const range = item.repMin === item.repMax ? `${item.repMin}` : `${item.repMin} to ${item.repMax}`;
+    const cue = t.aim || (t.scheme === 'linear' ? `Finish all ${t.sets} × ${t.reps} to add weight` : repCue(t, item, ex, repsLabel(ex, 'reps')));
+    const step = (k, val, unit, label) => `<div class="hero-step"><span class="hs-label">${label}</span>
+        <button class="dial-btn" data-a="dial" data-uid="${uid}" data-k="${k}" data-v="-1" aria-label="Less">${icon('minus')}</button>
+        <span class="hs-val"><b>${val ?? '—'}</b><small>${unit}</small></span>
+        <button class="dial-btn" data-a="dial" data-uid="${uid}" data-k="${k}" data-v="1" aria-label="More">${icon('plus')}</button></div>`;
+    const fixed = (val, unit, label) => `<div class="hero-step"><span class="hs-label">${label}</span><span class="hs-val"><b>${val ?? '—'}</b><small>${unit}</small></span></div>`;
+    const values = ramp
+      ? `${loaded ? fixed(toDisp(warm[rampI].weight), unitLabel(ex), 'Weight') : ''}${fixed(warm[rampI].reps, repsLabel(ex, 'reps'), 'Reps')}`
+      : `${loaded ? step('weight', toDisp(cur.weight), unitLabel(ex), 'Weight') : ''}${step('reps', cur.reps, repsLabel(ex, 'reps'), 'Reps')}`;
+    // The sets on one line: ramp-ups as a short group, then each work set (two halves when done one side at a time).
+    const open = !!A.ui.heroSets?.[uid];
+    const two = !!side;
+    const rampMarks = warm.length ? `<span class="sl-ramp"><span class="sl-bars">${warm.map((x, i) => `<i class="${x.done ? 'done' : ramp && i === rampI ? 'now' : ''}"></i>`).join('')}</span><span>Ramp-up</span></span>` : '';
+    const setMarks = sets.map((s, i) => `<span class="sl-set ${s.done ? 'done' : !ramp && i === curI ? 'now' : ''}"><span class="sl-bars">${two ? '<i></i><i></i>' : '<i></i>'}</span><span>${s.done ? `<b>${s.reps ?? ''}</b> ` : ''}${s.type === 'd' ? 'Drop' : `Set ${i + 1}`}</span></span>`).join('');
+    const line = `<button class="set-line" data-a="hero-sets" data-uid="${uid}" aria-expanded="${open}" aria-label="${open ? 'Hide' : 'Show'} every set${two ? ', both sides in each' : ''}">${rampMarks}${setMarks}${icon('down', 'chev')}</button>`;
+    const barbell = ex.type?.startsWith('barbell');
+    const table = open ? `<div class="hero-sets">
+        ${warmBlock(item, entry, warm, ex, gym, barbell)}
+        ${!warm.length ? `<button class="text-btn" data-a="warm-make" data-uid="${uid}">${icon('plus')} Ramp-up sets</button>` : ''}
+        <div class="set-table" role="group" aria-label="Sets">${setHead(false, null, ex)}${liftRows(item, sets, ended, t, ex)}</div>
+        <div class="hero-adds"><button class="text-btn" data-a="add-set" data-uid="${uid}">${icon('plus')} Add set</button><button class="text-btn" data-a="add-drop" data-uid="${uid}">${icon('plus')} Add drop set</button></div>
+      </div>` : '';
+    const ask = !open && A.ui.rirAsk?.uid === uid ? rirAsk(uid, A.ui.rirAsk.idx) : '';
+    const sub = ramp ? `Ramp-up ${rampI + 1} of ${warm.length}, then ${sets.length} sets` : curI < 0 ? 'Every set done' : `Set ${curI + 1} of ${sets.length}`;
+    return `<section class="hero" aria-label="Now: ${A.esc(ex.name)}">
+      ${head(sub)}
+      <div class="hero-art">${figBtn}${su?.art ? `<div class="hero-load">${su.art}${su.line ? `<span>${A.esc(su.line)}${su.sub ? ` ${su.sub}` : ''}</span>` : ''}</div>` : ''}</div>
+      ${notices.filter((n) => n[2] !== 'pain').slice(0, 1).map(([c, m]) => `<p class="notice ${c}">${A.esc(m)}</p>`).join('')}
+      <div class="hero-target">${ramp
+        ? `<div><span>Ramp-up</span><b>Easy, not counted</b></div><div><span>Work sets</span><b>${target != null && loaded ? `${toDisp(target)} ${unitLabel(ex)}` : `${range} reps`}</b></div>`
+        : `<div><span>Target</span><b>${range} ${repsLabel(ex, 'reps')}</b></div><div><span>Last time</span><b>${lastTxt}</b></div>`}</div>
+      ${!ramp && cue && /^(Get|Finish)/.test(cue) ? `<p class="hero-cue">${A.esc(cue)}</p>` : ''}
+      ${values}
+      ${line}
+      ${table}
+      ${ask}
+      ${ramp
+        ? `<button class="btn primary block big" data-a="warm-check" data-uid="${uid}" data-i="${rampI}">Log ramp-up</button><button class="text-btn hero-skip" data-a="warm-skip" data-uid="${uid}">Skip ramp-ups</button>`
+        : curI >= 0 ? `<button class="btn primary block big" data-a="log-cur" data-uid="${uid}" data-i="${curI}">Log ${cur.type === 'd' ? 'drop set' : `set ${curI + 1}`}</button>` : ''}
+    </section>`;
+  }
+
+  // Under the route while a workout is open: more to add, then pause or discard.
+  function sessionTail(session, day, mode) {
+    let h = '';
+    if (A.ui.workoutCardio === day || mode === 'both') h += A.cardioSection(day, 'Cardio', true);
+    const has = (ph) => session.order.some((u) => session.entries[u]?.phase === ph);
+    h += `<div class="finish-bar">
+        <div class="add-list" role="group" aria-label="Add to this workout">
+          <button class="text-btn" data-a="today-add">${icon('plus')} Add a lift</button>
+          ${!session.freestyle && !has('warmup') ? `<button class="text-btn" data-a="add-routine" data-k="warm">${icon('plus')} Warm-up</button>` : ''}
+          <button class="text-btn" data-a="fin-open">${icon('plus')} Finisher</button>
+          ${A.ui.workoutCardio !== day && mode !== 'both' ? `<button class="text-btn" data-a="add-cardio">${icon('plus')} Cardio</button>` : ''}
+          ${!session.freestyle && !has('cooldown') ? `<button class="text-btn" data-a="add-routine" data-k="cool">${icon('plus')} Cool-down</button>` : ''}
+        </div>
+        ${session.pausedAt ? '<button class="btn primary block big" data-a="resume">Resume workout</button>' : '<button class="btn block" data-a="pause">Pause workout</button>'}
+        <button class="text-btn danger-text" data-a="discard">Discard workout</button>
+      </div>`;
+    return h;
   }
 
   // The muscles today's exercises train, with how recovered each one is.
@@ -335,14 +490,16 @@ export function createWorkoutScreens(A) {
     // Small body icons with names, scrolling sideways so a big day doesn't push the list down.
     const names = tiles.slice(0, 3).map((x) => x.g.name).join(', ');
     const low = Math.min(...tiles.map((x) => x.pct));
-    const line = `<button class="muscle-line" data-a="muscles-toggle" aria-expanded="${!!A.ui.showMuscles}"><span class="grow"><b>${A.esc(names)}${tiles.length > 3 ? ` +${tiles.length - 3}` : ''}</b><span class="${low < 50 ? 'low' : low < 80 ? 'mid' : ''}"> · ${low === 100 ? 'fully recovered' : `${low}% recovered`}</span></span>${icon('down')}</button>`;
+    const line = `<button class="muscle-line" data-a="muscles-toggle" aria-expanded="${!!A.ui.showMuscles}"><span class="grow"><b>${A.esc(names)}${tiles.length > 3 ? ` +${tiles.length - 3}` : ''}</b><span class="${low < 50 ? 'low' : low < 80 ? 'mid' : ''}">, ${low === 100 ? 'fully recovered' : `${low}% recovered`}</span></span>${icon('down')}</button>`;
     const TILE = (g, lead, pct) => `<button class="target-tile" data-a="open-recovery" data-g="${g.id}" aria-label="${g.name}, ${pct}% recovered"><span class="tile-art">${muscleIcon(lead)}<span class="pct-badge ${pct < 50 ? 'low' : pct < 80 ? 'mid' : ''}">${pct}%</span></span><span class="tile-name">${g.name}</span></button>`;
     if (!A.ui.showMuscles && !open) return line;
     if (open) return `<div class="target-strip" role="group" aria-label="Muscles worked today">${tiles.map(({ g, lead, pct }) => TILE(g, lead, pct)).join('')}</div>`;
     return line + `<div class="target-strip" role="group" aria-label="Muscles worked today">${tiles.map(({ g, lead, pct }) => `<button class="target-tile" data-a="open-recovery" data-g="${g.id}" aria-label="${g.name}, ${pct}% recovered"><span class="tile-art">${muscleIcon(lead)}<span class="pct-badge ${pct < 50 ? 'low' : pct < 80 ? 'mid' : ''}">${pct}%</span></span><span class="tile-name">${g.name}</span></button>`).join('')}</div>`;
   }
 
-  function exerciseRow(item, session, isDeload, selecting, sel) {
+  // o: { moving, next, list, now, rest }. moving: the figure moves. next: labelled Next. list: the
+  // drag list. now: a tap makes it the lift you're on (during a workout). rest: the rest line under it.
+  function exerciseRow(item, session, isDeload, selecting, sel, o = {}) {
     const ex = item.ex;
     const { t, target, entry, sets, notices, conditioning, metric } = A.cardModel(item, session, isDeload);
     const doneN = sets.filter((s) => s.done).length;
@@ -357,12 +514,13 @@ export function createWorkoutScreens(A) {
         : t.setReps ? (t.setReps.every((r) => r === t.setReps[0]) ? `${t.setReps.length} × ${t.setReps[0]}${t.cycle?.amrap ? '+' : ''}` : `${t.setReps.join(' / ')}${t.cycle?.amrap ? '+' : ''} reps`) + (!t.setWeights || t.setWeights.every((w) => w === t.setWeights[0]) ? weight : `, top set ${A.fmtW(t.weight, ex)}`)
           : t.scheme === 'linear' || t.scheme === 'stages' ? `${t.sets} × ${t.reps}${weight}` : `${t.sets} × ${reps}${weight}`;
     const checked = sel.has(item.uid);
-    const isNext = session && item.uid === A.ui.nextUid;
-    return `<div class="ex-item ${allDone ? 'is-done' : ''} ${checked ? 'is-selected' : ''} ${isNext ? 'is-next' : ''}" data-drag-item data-drag-press ${session || (item.phase || 'main') === 'main' ? 'data-drag-join' : ''} data-drag-list="session" data-drag-id="${item.uid}" ${session && !selecting ? `data-swipe="ex-remove" data-swipe-label="Remove" data-uid="${item.uid}"` : ''}>
-      ${selecting ? `<label class="sel"><input type="checkbox" data-a="sel-toggle" data-uid="${item.uid}" ${checked ? 'checked' : ''} aria-label="Select ${A.esc(ex.name)}"></label>` : ''}
-      <button class="ex-item-main" data-a="ex-open" data-uid="${item.uid}" ${selecting ? 'tabindex="-1"' : ''}>
-        <span class="thumb">${thumb(ex)}${familyDisc(ex)}</span>
-        <span class="grow">${isNext ? '<span class="eyebrow next">Up next</span>' : ''}<span class="ex-name2">${A.esc(ex.name)}</span><span class="ex-meta">${meta}</span>
+    const isNext = o.next || (session && item.uid === A.ui.nextUid);
+    const started = entry && doneN > 0 && !allDone;
+    return `<div class="ex-item ${allDone ? 'is-done' : ''} ${checked ? 'is-selected' : ''} ${isNext ? 'is-next' : ''}" data-drag-item data-drag-press ${session || (item.phase || 'main') === 'main' ? 'data-drag-join' : ''} data-drag-list="${o.list || 'session'}" data-drag-id="${item.uid}" ${!selecting ? `data-swipe="ex-remove" data-swipe-label="Remove" data-swipe2="swap" data-swipe2-label="Swap" data-uid="${item.uid}"` : ''}>
+      ${selecting ? `<label class="sel"><input type="checkbox" data-a="sel-toggle" data-uid="${item.uid}" ${checked ? 'checked' : ''} aria-label="Select ${A.esc(ex.name)}"></label>` : familyNode(ex)}
+      <button class="ex-item-main" data-a="${o.now ? 'ex-now' : 'ex-open'}" data-uid="${item.uid}" ${selecting ? 'tabindex="-1"' : ''} ${o.now ? `aria-label="Do ${A.esc(ex.name)} now"` : ''}>
+        <span class="thumb">${thumb(ex, !!o.moving)}</span>
+        <span class="grow">${isNext && !session ? '<span class="next-label">Next</span>' : ''}<span class="ex-name2">${A.esc(ex.name)}</span><span class="ex-meta">${started ? `${doneN} of ${sets.length} sets done` : meta}</span>
           ${notices.length ? `<span class="row-notice ${notices[0][0]}">${A.esc(notices[0][1])}</span>` : ''}</span>
         ${allDone || selecting ? '' : `<span class="row-val">${rowVal[0]}${rowVal[1] ? `<small>${rowVal[1]}</small>` : ''}</span>`}
       </button>
@@ -370,6 +528,7 @@ export function createWorkoutScreens(A) {
       ${selecting
         ? `<button class="drag-handle" data-drag-handle aria-label="Reorder ${A.esc(ex.name)} (arrow keys move it)">${A.GRIP}</button>`
         : `<button class="icon-btn plain" data-a="ex-sheet" data-uid="${item.uid}" aria-label="Options for ${A.esc(ex.name)}">${icon('more')}</button>`}
+      ${o.rest ? `<span class="rest-line">${o.rest}</span>` : ''}
     </div>`;
   }
 
@@ -465,11 +624,8 @@ export function createWorkoutScreens(A) {
     const fields = conditioning ? fieldsFor(ex, metric) : null;
     const barbell = ex.type?.startsWith('barbell');
     const grp = groupsOf(items).find((g) => g.items.includes(item));
-    const firstCompound = items.find((i) => i.ex.category === 'compound' && i.ex.type !== 'bodyweight');
-    // Ramp-up sets: the full ramp for the day's first compound; a short one (about 60% and 80%) for
-    // each later compound that starts a new movement pattern, since you're already warm by then.
-    const newPattern = ex.category === 'compound' && ex.type !== 'bodyweight' && !items.slice(0, idx).some((i) => i.ex.category === 'compound' && i.ex.pattern === ex.pattern);
-    const autoWarm = !A.db.settings.warmups || !target ? [] : item === firstCompound ? warmupSets(ex, target, gym) : newPattern ? warmupSets(ex, target, gym).slice(-2) : [];
+    // Ramp-up sets: see autoWarmFor.
+    const autoWarm = autoWarmFor(item, items, ex, target, gym);
     const warm = entry?.warm || item.warm || t.warm || autoWarm;
     const rir = rirTarget(weekInfo(A.db));
     const allDone = entry && sets.every((s) => s.done);
@@ -598,10 +754,14 @@ export function createWorkoutScreens(A) {
     const e = sx?.entries[uid];
     if (!e) return null;
     if (!e.warm) {
-      const item = todayItems(A.ui.day).find((i) => i.uid === uid);
+      const items = todayItems(A.ui.day);
+      const item = items.find((i) => i.uid === uid);
       const t = targetsFor(A.db, item, sx.isDeload);
       const gym = activeGym(A.db);
-      e.warm = defaultWarm(item.ex, roundToGym(item.ex, t.weight, gym), gym).map((w) => ({ ...w, done: false }));
+      const target = roundToGym(item.ex, t.weight, gym);
+      // The ramp shown before it was touched, so checking one off keeps the same sets.
+      const shown = item.warm || t.warm || autoWarmFor(item, items, item.ex, target, gym);
+      e.warm = (shown.length ? shown : defaultWarm(item.ex, target, gym)).map((w) => ({ ...w, done: false }));
     }
     return e.warm;
   }
@@ -756,7 +916,7 @@ export function createWorkoutScreens(A) {
       if (x.time) parts.push(mmss(x.time));
       if (x.dist) parts.push(dist(x.dist));
       if (x.cal) parts.push(`${x.cal} cal`);
-      return parts.join(' · ') || '—';
+      return parts.join(', ');
     };
     const prepOf = (e) => /^(warmup|cooldown)-/.test(e.uid || '') || ['mobility', 'prehab'].includes(A.db.exercises[e.exerciseId]?.pattern);
     const prep = s.entries.filter((e) => e.sets?.length && prepOf(e));
@@ -766,11 +926,11 @@ export function createWorkoutScreens(A) {
       const top = work.reduce((m, x) => (!m || (x.weight || 0) * (1 + (x.reps || 0) / 30) > (m.weight || 0) * (1 + (m.reps || 0) / 30) ? x : m), null);
       const r = withResults && (s.results || []).find((q) => q.exerciseId === e.exerciseId && q.status !== 'skipped');
       const st = r && STATUS[r.status];
-      const line = `${work.length} ${work.length === 1 ? 'set' : 'sets'}${top ? ` · best ${A.esc(one(top, ex))}` : ''}`;
+      const line = `${work.length} ${work.length === 1 ? 'set' : 'sets'}${top ? `, best ${A.esc(one(top, ex))}` : ''}`;
       let n = 0;
       const lines = e.sets.map((x) => {
         const no = x.type === 'w' ? 'R' : String(++n);
-        const note = [tag[x.type] || '', x.rir != null ? `${x.rir} in reserve` : '', x.pain ? 'Pain' : ''].filter(Boolean).join(' · ');
+        const note = [tag[x.type] || '', x.rir != null ? `${x.rir} in reserve` : '', x.pain ? 'Pain' : ''].filter(Boolean).join(', ');
         return `<li class="${x.type === 'w' ? 'ramp' : ''}${x.pain ? ' pain' : ''}"><span class="ps-no">${no}</span><span class="ps-val tnum">${A.esc(one(x, ex))}</span><span class="ps-note">${note}</span></li>`;
       }).join('');
       const detail = r ? `<p class="small">${r.next ? `Next time: <b>${A.fmtW(r.next.weight, ex)} × ${r.next.reps}</b>. ` : ''}<span class="muted">${A.esc(r.message || '')}</span></p>` : '';
@@ -816,17 +976,16 @@ export function createWorkoutScreens(A) {
     };
     const prs = s.prs || [];
     const adj = s.adjustments || [];
-    const stamp = `<span class="finish-stamp${A.ui.summaryFresh ? ' fresh' : ''}" aria-hidden="true">Done</span>`;
-    return `<header class="top summary-top">${stamp}<div><h1>${A.ui.summaryFresh ? 'Workout done' : 'Workout'}</h1><p class="muted small">${A.fmtDate(s.date)} · ${DAY_NAMES[s.day]} · ${s.freestyle ? 'Custom workout' : A.esc(A.db.plan[s.day]?.name || '')}${s.isDeload ? ' · deload' : ''}</p></div></header>
+    return `<header class="top summary-top"><div><h1>${A.ui.summaryFresh ? 'Workout done' : 'Workout'}</h1><p class="subtitle">${s.freestyle ? 'Custom workout' : A.esc(A.db.plan[s.day]?.name || DAY_NAMES[s.day])}${s.isDeload ? ', deload' : ''}<span class="sub-gap"></span>${A.fmtDate(s.date)}</p></div></header>
       <div class="stats sum-stats">
         <div class="stat"><b data-count="${mins}">${mins}</b><span>min</span></div>
         <div class="stat"><b data-count="${sets}">${sets}</b><span>sets</span></div>
         <div class="stat"><b data-count="${Math.round(toDisp(vol))}">${Math.round(toDisp(vol)).toLocaleString()}</b><span>${wUnit()} volume</span></div>
         <button class="stat" data-a="energy-why" aria-label="About ${Math.round(workoutBurn(A.db, s).active)} active calories"><b>~${Math.round(workoutBurn(A.db, s).active)}</b><span>active kcal</span></button>
       </div>
-      ${prs.length ? `<div class="card pr-card ${A.ui.summaryFresh ? 'celebrate' : ''}"><h3>${prs.length === 1 ? 'New record' : `${prs.length} new records`}</h3>${prs.filter((p) => p.type === 'e1rm' && p.to > p.from).slice(0, 1).map((p) => `<div class="pr-big"><b class="num" ${A.ui.summaryFresh ? `data-from="${Math.round(toDisp(p.from))}" data-count="${Math.round(toDisp(p.to))}"` : ''}>${Math.round(toDisp(p.to))}</b><span>${wUnit()} est. max · ${A.esc(p.name)}<br><small>up from ${Math.round(toDisp(p.from))}</small></span></div>`).join('')}${prs.map((p) => `<p class="small"><b>${A.esc(p.name)}</b> — ${A.esc(p.text)}</p>`).join('')}${A.peopleOn() && prs.some((p) => p.type === 'e1rm' || p.type === 'reps') ? `<button class="btn block" data-a="ppl-share-pr" data-sid="${s.id}">Share with friends</button>` : ''}</div>` : ''}
+      ${prs.length ? `<div class="card pr-card ${A.ui.summaryFresh ? 'celebrate' : ''}"><h3>${prs.length === 1 ? 'New record' : `${prs.length} new records`}</h3>${prs.filter((p) => p.type === 'e1rm' && p.to > p.from).slice(0, 1).map((p) => `<div class="pr-big"><b class="num" ${A.ui.summaryFresh ? `data-from="${Math.round(toDisp(p.from))}" data-count="${Math.round(toDisp(p.to))}"` : ''}>${Math.round(toDisp(p.to))}</b><span>${wUnit()} estimated max<br>${A.esc(p.name)}<br><small>Up from ${Math.round(toDisp(p.from))}</small></span></div>`).join('')}${prs.map((p) => `<p class="small"><b>${A.esc(p.name)}</b><br>${A.esc(p.text)}</p>`).join('')}${A.peopleOn() && prs.some((p) => p.type === 'e1rm' || p.type === 'reps') ? `<button class="btn block" data-a="ppl-share-pr" data-sid="${s.id}">Share with friends</button>` : ''}</div>` : ''}
       ${s.goalHit ? `<div class="card pr-card ${A.ui.summaryFresh ? 'celebrate' : ''}"><h3>Big goal reached</h3><p class="small"><b>${A.esc(s.goalHit)}</b></p></div>` : ''}
-      ${!A.ui.summaryFresh && !s.isDeload ? '' : s.isDeload ? '<p class="muted small pad">Deload workouts don\'t change targets.</p>' : res.length ? `<div class="card"><h3>Next time${progressed.length ? ` · <span class="up-count">${progressed.length} up</span>` : ''}</h3>${[...progressed, ...res.filter((r) => !progressed.includes(r) && !stalled.includes(r)), ...stalled].map(row).join('')}</div>` : ''}
+      ${!A.ui.summaryFresh && !s.isDeload ? '' : s.isDeload ? '<p class="muted small pad">Deload workouts don\'t change targets.</p>' : res.length ? `<div class="card"><h3>Next time${progressed.length ? `<span class="up-count">${progressed.length} up</span>` : ''}</h3>${[...progressed, ...res.filter((r) => !progressed.includes(r) && !stalled.includes(r)), ...stalled].map(row).join('')}</div>` : ''}
       ${adj.length ? `<div class="card"><h3>Plan changes</h3>${adj.map((a) => `<p class="small">${A.esc(a.text)}</p>`).join('')}</div>` : ''}
       ${workedMap(s)}
       ${exerciseList(s, !A.ui.summaryFresh)}

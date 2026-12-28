@@ -2108,3 +2108,27 @@ lift-figure[still] svg, .pick-row .pk-thumb lift-figure svg, .vary-row .pk-thumb
 .fig-strip { display: block; height: 100%; max-width: none; animation-name: fig-run; animation-iteration-count: infinite; will-change: transform; }
 @keyframes fig-run { to { transform: translateX(-100%); } }
 @media (prefers-reduced-motion: reduce) { .fig-strip { animation: none; } }
+
+/* ---------- Gym page and walkthrough ---------- */
+.gym-sub { color: var(--muted); margin: -4px 0 14px; }
+.gym-plates { display: block; width: 100%; padding: 4px 0 8px; border: 0; background: none; border-radius: var(--radius); }
+.gym-plates svg { display: block; width: 100%; max-width: 420px; height: auto; }
+.row-val { color: var(--muted); text-align: right; max-width: 55%; }
+.row-val.warn { color: var(--warn); }
+.row-val.num { font-variant-numeric: tabular-nums; font-weight: 600; color: var(--text); }
+.list-row > .mini + .mini { margin-left: -4px; }
+.steps { display: flex; gap: 6px; flex: none; }
+.step-b { width: var(--tap); height: var(--tap); display: grid; place-items: center; border: 0; border-radius: var(--radius); background: var(--surface-2); color: var(--text); }
+.step-b .ic { width: 18px; height: 18px; }
+.list-h { margin: 0; padding: 16px 16px 6px; font-size: 0.9375rem; font-weight: 600; color: var(--muted); border-top: 1px solid var(--line); }
+.list-group > .list-h:first-child { border-top: 0; }
+.list-h + .list-row { border-top: 0; }
+.gs-count { color: var(--muted); margin: 0 0 8px; font-size: 0.9375rem; }
+.gs-bar { display: flex; gap: 4px; margin-bottom: 16px; }
+.gs-bar span { flex: 1; height: 4px; border-radius: 2px; background: var(--line-strong); }
+.gs-bar span.on { background: var(--text); }
+.gs-sub { display: flex; justify-content: space-between; }
+.gs-row { flex-wrap: wrap; }
+.gs-row .segmented { margin: 0; padding: 2px; flex: none; background: var(--surface-2); border-radius: var(--radius); }
+.gs-row .segmented button { flex: none; min-height: var(--tap); padding: 0 12px; border-radius: var(--radius-sm); }
+.gs-foot { position: sticky; bottom: calc(-18px - env(safe-area-inset-bottom)); margin: 0 -18px; padding: 12px 18px calc(18px + env(safe-area-inset-bottom)); background: var(--surface); border-top: 1px solid var(--line); display: grid; gap: 6px; }

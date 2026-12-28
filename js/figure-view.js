@@ -292,7 +292,7 @@ function stripPump() {
 }
 let thumbIO = null;
 function thumbWatch(el) {
-  if (reduce.matches || el.L.still || !('IntersectionObserver' in window)) return;
+  if (reduce.matches || el.L.still || el.hasAttribute('nomove') || !('IntersectionObserver' in window)) return;
   thumbIO ||= new IntersectionObserver((es) => {
     for (const e of es) if (e.isIntersecting) { thumbIO.unobserve(e.target); stripQueue.push(e.target); }
     stripPump();
@@ -303,7 +303,8 @@ function thumbWatch(el) {
 if (!window.customElements.get('lift-figure')) window.customElements.define('lift-figure', LiftFigure);
 
 // Markup: a thumbnail, or the player with its controls.
-export const figureThumb = (id) => `<lift-figure ex="${id}" still></lift-figure>`;
+// moving false: one still pose, for lists where only one figure should move.
+export const figureThumb = (id, moving = true) => `<lift-figure ex="${id}" still${moving ? '' : ' nomove'}></lift-figure>`;
 export const figurePlayer = (id) => `<lift-figure class="fig-player" ex="${id}" controls></lift-figure>`;
 export const figureBig = (id) => `<lift-figure ex="${id}" big></lift-figure>`;
 export const figureActions = {

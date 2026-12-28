@@ -63,14 +63,17 @@ export function createPlanScreens(A) {
       const p = A.db.plan[d];
       const lift = liftItems.length && (mode === 'lift' || mode === 'both');
       const name = lift ? A.esc(p.name) : evNames.length ? evNames.join(' + ') : mode === 'cardio' ? 'Cardio' : 'Rest';
-      const sub = lift ? `${liftItems.length} exercises · ~${estimateMinutes(liftItems)} min${evNames.length ? ` + ${evNames.join(' + ').toLowerCase()}` : mode === 'both' ? ' + cardio' : ''}` : '';
+      const sub = lift ? `${liftItems.length} exercises${evNames.length ? `, plus ${evNames.join(' and ').toLowerCase()}` : mode === 'both' ? ', plus cardio' : ''}` : '';
+      const node = dayNode(lift ? 'lift' : evNames.length ? 'cardio' : 'rest');
       return lift || evNames.length
-        ? `<button class="list-row week-row" data-a="wk-peek" data-day="${d}" data-off="${off}"><span class="wd">${DAY_NAMES[d]}</span><span class="grow"><b>${name}</b><span class="pick-sub">${sub}</span></span>${icon('right', 'chev')}</button>`
-        : `<div class="list-row week-row"><span class="wd">${DAY_NAMES[d]}</span><span class="grow"><b>${name}</b></span></div>`;
+        ? `<button class="list-row week-row" data-a="wk-peek" data-day="${d}" data-off="${off}">${node}<span class="wd">${DAY_NAMES[d]}</span><span class="grow"><b>${name}</b><span class="pick-sub">${sub}</span></span>${lift ? `<span class="lr-val num">${estimateMinutes(liftItems)} min</span>` : ''}${icon('right', 'chev')}</button>`
+        : `<div class="list-row week-row">${node}<span class="wd">${DAY_NAMES[d]}</span><span class="grow"><b>${name}</b></span></div>`;
     }).join('');
     const deload = b.isDeload && !eventActive(A.db, start);
-    return `<p class="muted small week-note">${evNote ? A.esc(evNote) : `Block ${b.index} · week ${b.weekInBlock} of ${b.n}${deload ? ' · <b>Deload week</b>' : ''}`}</p><div class="list-group">${rows}</div>`;
+    return `<p class="muted small week-note">${evNote ? A.esc(evNote) : `Block ${b.index}, week ${b.weekInBlock} of ${b.n}${deload ? '. <b>Deload week</b>' : ''}`}</p><div class="week-route">${rows}</div>`;
   }
+  // A day on the week's route: a filled node for lifting, the cardio color for cardio, hollow for rest.
+  const dayNode = (kind) => `<span class="node day-node ${kind}" aria-hidden="true"></span>`;
   const weekLabel = (off) => (off === 0 ? 'This week' : off === 1 ? 'Next week' : `In ${off} weeks`);
   const shortDate = (d) => new Date(`${d}T12:00:00`).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
   const weekNav = (off) => {
@@ -89,13 +92,14 @@ export function createPlanScreens(A) {
       const lift = p?.items?.length && (mode === 'lift' || mode === 'both');
       const evs = A.eventNames(d);
       const evText = evs.map((e) => A.esc(e.name)).join(' + ');
-      const moved = evs.some((e) => e.moved) ? ' · moved here' : '';
+      const moved = evs.some((e) => e.moved) ? ', moved here' : '';
       const acts = A.esc(actsOn(regulars(A.db), d).map(actName).join(', '));
       const name = lift ? A.esc(p.name) : mode === 'cardio' ? evText || (acts ? `${acts}, cardio` : 'Cardio') : acts || 'Rest';
       const note = weekOverride(A.db, d)?.note;
-      const sub = lift && acts ? `${p.items.length} exercises, plus ${acts.toLowerCase()}` : lift ? `${p.items.length} exercises · ~${estimateMinutes(p.items)} min${mode === 'both' ? ` + ${evText ? evText.toLowerCase() : 'cardio'}` : ''}${moved}` : moved ? moved.slice(3) : note ? A.esc(note) : '';
+      const sub = lift && acts ? `${p.items.length} exercises, plus ${acts.toLowerCase()}` : lift ? `${p.items.length} exercises${mode === 'both' ? `, plus ${evText ? evText.toLowerCase() : 'cardio'}` : ''}${moved}` : moved ? 'Moved here' : note ? A.esc(note) : '';
+      const node = dayNode(lift ? 'lift' : mode === 'cardio' || acts ? 'cardio' : 'rest');
       const off = lift && A.train.canTakeOff(d) ? `data-swipe="day-off" data-swipe-label="Can't make it"` : '';
-      return `<button class="list-row week-row ${d === today ? 'is-today' : ''}" data-a="plan-open-day" data-day="${d}" ${off}><span class="wd">${DAY_NAMES[d]}</span><span class="grow"><b>${name}</b>${news.includes(d) ? '<span class="new-dot" role="img" aria-label="Changed"></span>' : ''}${sub ? `<span class="pick-sub">${sub}</span>` : ''}</span>${icon('right', 'chev')}</button>`;
+      return `<button class="list-row week-row ${d === today ? 'is-today' : ''}" data-a="plan-open-day" data-day="${d}" ${off}>${node}<span class="wd">${DAY_NAMES[d]}</span><span class="grow"><b>${name}</b>${news.includes(d) ? '<span class="new-dot" role="img" aria-label="Changed"></span>' : ''}${sub ? `<span class="pick-sub">${sub}</span>` : ''}</span>${lift ? `<span class="lr-val num">${estimateMinutes(p.items)} min</span>` : ''}${icon('right', 'chev')}</button>`;
     }).join('');
     const b = blockInfo(A.db);
     const rv = weekReview(A.db);
@@ -105,11 +109,11 @@ export function createPlanScreens(A) {
       ${ahead ? '' : `<div class="week-tools">${adjusted ? '<button class="link-btn" data-a="wk-reset">Reset</button>' : ''}<button class="link-btn" data-a="wk-open">Adjust</button></div>`}
       ${!ahead && adjusted ? '<p class="muted small week-note">Adjusted for this week only.</p>' : ''}
       ${Object.keys(A.db.plan || {}).length ? '' : `<div class="notice-card"><b>No plan yet</b><p class="small">Answer a few questions and ${APP_NAME} builds your week, or tap a day below to set it up yourself.</p><div class="row"><button class="btn primary" data-a="build-choose">Build my plan</button></div></div>`}
-      ${ahead ? futureWeek(ahead) : `<div class="list-group">${rows}</div>`}
+      ${ahead ? futureWeek(ahead) : `<div class="week-route">${rows}</div>`}
       ${ahead ? '' : A.eventUi.card()}
       <h2 class="group-title">Program</h2>
       <div class="list-group">
-        <button class="list-row" data-a="plan-view" data-v="program"><span class="grow"><b>Block ${b.index} · week ${b.weekInBlock} of ${b.n}</b><span class="pick-sub">Focus lifts, deloads, progression</span></span>${icon('right', 'chev')}</button>
+        <button class="list-row" data-a="plan-view" data-v="program"><span class="grow"><b>Block ${b.index}, week ${b.weekInBlock} of ${b.n}</b><span class="pick-sub">Focus lifts, deloads, progression</span></span>${icon('right', 'chev')}</button>
         <button class="list-row" data-a="rv-open"><span class="grow"><b>Last week</b>${A.reviewCard() ? '<span class="new-dot" role="img" aria-label="New"></span>' : ''}<span class="pick-sub">${rv.sessions ? (nSug ? (nSug > 3 ? `Top 3 of ${nSug} suggestions` : `${nSug} suggestion${nSug === 1 ? '' : 's'}`) : 'Nothing to change') : 'No workouts logged'}</span></span>${icon('right', 'chev')}</button>
         <button class="list-row" data-a="plan-view" data-v="year"><span class="grow"><b>Goals and year</b><span class="pick-sub">Race or meet, training phases</span></span>${icon('right', 'chev')}</button>
         <button class="list-row" data-a="plan-change"><span class="grow"><b>Change plan</b><span class="pick-sub">Rebuild from goals or start a known program</span></span>${icon('right', 'chev')}</button>

@@ -19,7 +19,7 @@ import { markFamiliar } from './exercise-rank.js';
 import { CARDIO } from './cardio-bank.js';
 
 const KEY = 'lift.db';
-export const SCHEMA_VERSION = 7;
+export const SCHEMA_VERSION = 8;
 
 // ---------- Dates ----------
 
@@ -74,14 +74,17 @@ export const dateOfDay = (day, ref = todayStr()) => addDays(mondayOf(ref), weekP
 export function defaultGym(id = 'gym-1', name = 'My gym') {
   return {
     id, name,
-    equipment: ['barbell', 'dumbbell', 'machine', 'cable', 'bodyweight'],
+    preset: 'full', // the preset it started from (PRESETS in gym.js)
+    setup: false, // walked through its equipment (the gym page offers to until then)
     barWeight: 45,
     plates: [45, 35, 25, 10, 5, 2.5], // available per side
     dbStep: 5, // dumbbell jumps
     dbMax: 150,
     machineStep: 5, // stack / plate-loaded step
     unavailable: [], // exercise ids this gym doesn't have
-    missing: [], // specific equipment it doesn't have (keys from GEAR in gym.js)
+    missing: [], // equipment it doesn't have (keys from GEAR in gym.js)
+    unsure: [], // equipment the user hasn't confirmed; counts as there until they say
+    stacks: {}, // pin stacks the user has described, by GEAR key: { first, step, max, adds }
   };
 }
 
@@ -183,6 +186,27 @@ const MIGRATIONS = {
     db.savedWorkouts = db.savedWorkouts || [];
     for (const w of db.savedWorkouts) if (w?.name) w.name = w.name.replace(/^Workout, \p{L}+\.?, /u, 'Workout, ');
     db.schemaVersion = 7;
+    return db;
+  },
+  // v8: one equipment inventory. The five broad types (barbell, dumbbell, machine, cable,
+  // bodyweight) become missing gear; the glute-ham developer splits from back extensions.
+  7: (db) => {
+    const MACHINES = ['leg-press', 'hack-squat', 'smith', 'pendulum', 'belt-squat', 'v-squat', 'leg-ext', 'lying-curl', 'seated-curl', 'standing-curl', 'hip-thrust-machine', 'glute-kick', 'hip-machine', 'standing-calf', 'seated-calf', 'donkey-calf', 'back-ext-machine', 'reverse-hyper', 'chest-press', 'pec-deck', 'shoulder-press', 'lat-raise-machine', 'plate-row', 'machine-row', 'tbar', 'plate-pulldown', 'pullover-machine', 'assisted-pullup', 'curl-machine', 'tri-machine', 'ab-machine'];
+    const lacks = { barbell: ['barbell'], dumbbell: ['dumbbells'], machine: MACHINES, cable: ['cable-tower', 'lat-pulldown', 'cable-row', 'rope', 'ankle-strap'] };
+    for (const g of db.gyms || []) {
+      const have = g.equipment || Object.keys(lacks);
+      const miss = new Set(g.missing || []);
+      for (const [type, keys] of Object.entries(lacks)) if (!have.includes(type)) keys.forEach((k) => miss.add(k));
+      if (miss.has('back-ext')) miss.add('ghd');
+      g.missing = [...miss];
+      g.unsure ||= [];
+      g.stacks ||= {};
+      g.preset ||= miss.size ? null : 'full';
+      g.setup = miss.size > 0; // a gym with its gear already marked counts as set up
+      delete g.equipment;
+    }
+    if (db.profile) delete db.profile.equipment;
+    db.schemaVersion = 8;
     return db;
   },
 };

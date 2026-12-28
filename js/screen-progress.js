@@ -144,15 +144,15 @@ export function createProgressScreens(A) {
 
   function weekRingsCard() {
     const w = weekStats();
-    const big = (cls, pct, value, of, label) => `<div class="ring-stat"><div class="ring-wrap">${ring(pct, cls, 84, 9)}<b class="num">${value}</b></div><span class="ring-label">${label}</span><span class="muted small">${of}</span></div>`;
-    return `<section class="card week-rings" aria-label="This week">
+    // Three plain numbers, each with a thin bar toward its target.
+    const big = (cls, pct, value, of, label) => `<div class="wk-num ${cls}"><span class="wk-label">${label}</span><b class="num">${value}</b><span class="muted small">${of}</span><span class="wk-bar" aria-hidden="true"><i style="width:${Math.round(Math.min(1, pct || 0) * 100)}%"></i></span></div>`;
+    return `<section class="card week-nums" aria-label="This week">
       <h3>This week</h3>
-      <div class="ring-row">
+      <div class="wk-nums">
         ${big('r-lift', w.planned ? w.lifts / w.planned : 0, w.lifts, w.planned ? `of ${w.planned} planned` : 'this week', 'Workouts')}
         ${big('r-cardio', w.cardioTarget ? w.cardioMin / w.cardioTarget : 0, w.cardioMin, w.cardioTarget ? `of ${w.cardioTarget} min` : 'minutes', 'Cardio')}
-        ${A.foodOn() ? big('r-protein', w.protein != null ? w.protein / w.pTarget : 0, w.protein != null ? Math.round(w.protein) : '—', w.protein != null ? `of ${w.pTarget} g a day` : 'log food to see', 'Protein') : ''}
+        ${A.foodOn() ? big('r-protein', w.protein != null ? w.protein / w.pTarget : 0, w.protein != null ? Math.round(w.protein) : 0, w.protein != null ? `of ${w.pTarget} g a day` : 'Log food to see', 'Protein') : ''}
       </div>
-
     </section>`;
   }
 
@@ -366,17 +366,21 @@ export function createProgressScreens(A) {
     if (A.ui.progSub) return progressPage(A.ui.progSub);
     const lastWorkout = A.db.sessions[A.db.sessions.length - 1];
     const seenN = new Set(A.db.sessions.flatMap((s) => s.entries.map((e) => e.exerciseId))).size;
+    // Rows show a real value on the right when there is one.
+    const topLift = A.db.sessions.length ? keyLifts()[0] : null;
+    const bw = (A.db.bodyweight || []).length ? latestBodyweight() : null;
+    const val = (v) => (v != null && v !== '' ? `<span class="lr-val num">${v}</span>` : '');
     return `<header class="top"><h1 class="grow">Progress</h1></header>
       ${!A.db.sessions.length && !A.db.cardio.length ? '<div class="empty"><div class="big">No workouts yet</div><p class="muted">Finished workouts show up here.</p></div>' : ''}
       ${weekRingsCard()}
       ${A.db.sessions.length || A.db.cardio.length ? A.goals.card() : ''}
       ${calendarCard()}
       <div class="list-group">
-        <button class="list-row" data-a="prog-sub" data-v="strength"><span class="grow"><b>Strength</b><span class="pick-sub">Estimated max for your main lifts over time</span></span>${icon('right', 'chev')}</button>
+        <button class="list-row" data-a="prog-sub" data-v="strength"><span class="grow"><b>Strength</b><span class="pick-sub">${topLift ? `${A.esc(topLift.ex.name)}, estimated max` : 'Estimated max for your main lifts over time'}</span></span>${val(topLift ? wtEst(topLift.now) : null)}${icon('right', 'chev')}</button>
         <button class="list-row" data-a="prog-sub" data-v="muscles"><span class="grow"><b>Muscles</b><span class="pick-sub">Weekly sets, recovery, last week's review</span></span>${icon('right', 'chev')}</button>
-        <button class="list-row" data-a="progress-view" data-v="body"><span class="grow"><b>Body</b><span class="pick-sub">Weight, measurements, photos</span></span>${icon('right', 'chev')}</button>
-        <button class="list-row" data-a="prog-sub" data-v="workouts"><span class="grow"><b>Workouts</b><span class="pick-sub">${lastWorkout ? `Last: ${A.fmtDate(lastWorkout.date)}` : 'Every workout and cardio session'}</span></span>${icon('right', 'chev')}</button>
-        <button class="list-row" data-a="prog-sub" data-v="exercises"><span class="grow"><b>Exercises</b><span class="pick-sub">${seenN ? `History and records for ${seenN} lifts` : 'History and records for each lift'}</span></span>${icon('right', 'chev')}</button>
+        <button class="list-row" data-a="progress-view" data-v="body"><span class="grow"><b>Body</b><span class="pick-sub">${bw ? 'Latest weigh-in' : 'Weight, measurements, photos'}</span></span>${val(bw ? wt(bw) : null)}${icon('right', 'chev')}</button>
+        <button class="list-row" data-a="prog-sub" data-v="workouts"><span class="grow"><b>Workouts</b><span class="pick-sub">${lastWorkout ? `Last on ${A.fmtDate(lastWorkout.date)}` : 'Every workout and cardio session'}</span></span>${val(A.db.sessions.length || null)}${icon('right', 'chev')}</button>
+        <button class="list-row" data-a="prog-sub" data-v="exercises"><span class="grow"><b>Exercises</b><span class="pick-sub">History and records for each lift</span></span>${val(seenN || null)}${icon('right', 'chev')}</button>
       </div>`;
   }
 

@@ -1,12 +1,10 @@
 // What kind of equipment an exercise uses, its colored family plate, and a drawing of the load:
 // plates on a bar, a pair of dumbbells, a pinned stack, a cable, a machine horn, a belt or a bell.
 
-import { platesFor, weightStep, gymFor, isEz } from './gym.js';
+import { platesFor, weightStep, gymFor, isEz, LOADED } from './gym.js';
 import { PLATE_PER_SIDE } from './bank.js';
 import { toDisp, smithBar, wUnit } from './units.js';
 
-// Machines loaded with plates by hand; every other machine has a pin stack.
-const LOADED = /plate|leverage|iso-|hack|leg press|t-bar|landmine|belt squat|pendulum|v-squat/i;
 
 export function kindOf(ex) {
   if (!ex) return 'bw';
@@ -35,6 +33,12 @@ export function familyDisc(ex, size = 22) {
   return `<svg class="fam-disc" width="${size}" height="${size}" viewBox="0 0 24 24" role="img" aria-label="${f.name}"><circle cx="12" cy="12" r="11.2" fill="${f.c}" stroke="#141518" stroke-width="1.2"/><g transform="translate(4.2 4.2) scale(.65)" fill="none" stroke="${f.ink}" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="${f.g}"/></g></svg>`;
 }
 
+// A plain dot in the family's plate color: the stop on the workout route.
+export function familyNode(ex) {
+  const f = FAMILIES[familyOf(ex)];
+  return `<span class="node" style="--fc:${f.c}" role="img" aria-label="${f.name}"></span>`;
+}
+
 // ---------- Drawings ----------
 // Plate colors follow competition plates, in pounds or kilograms (stored in pounds).
 function plateLook(lb) {
@@ -45,6 +49,16 @@ function plateLook(lb) {
   if (lb >= 9) return { c: '#f4f4f1', ink: '#141518', h: 52, w: 11 };
   if (lb >= 4) return { c: '#2b2d31', ink: '#fff', h: 41, w: 9 };
   return { c: '#c3c7cc', ink: '#141518', h: 32, w: 6 };
+}
+// A gym's plates side by side on a bar, heaviest first, each in its colour with its size under it.
+export function plateRack(plates) {
+  const list = [...plates].sort((a, b) => b - a);
+  const slot = Math.min(56, 344 / Math.max(1, list.length)), W = list.length * slot + 12;
+  const out = list.map((p, i) => {
+    const { c, h, w } = plateLook(p); const cx = 6 + slot * (i + 0.5);
+    return `<rect x="${cx - w / 2}" y="${56 - h / 2}" width="${w}" height="${h}" rx="3" fill="${c}" stroke="${c === '#2b2d31' ? 'var(--line-strong)' : 'var(--edge)'}" stroke-width="1.3"/><text x="${cx}" y="128" text-anchor="middle" fill="var(--text)" font-size="14" font-weight="700">${toDisp(p)}</text>`;
+  }).join('');
+  return `<svg viewBox="0 0 ${W} 134" aria-hidden="true"><rect x="0" y="50" width="${W}" height="12" rx="2" fill="var(--steel)" stroke="var(--edge)"/>${out}</svg>`;
 }
 const svg = (inner, label) => `<svg class="load-art" viewBox="0 0 320 112" role="img" aria-label="${label}">${inner}</svg>`;
 const T = (x, y, s, o = {}) => `<text${o.c ? ` class="${o.c}"` : ''} x="${x}" y="${y}" text-anchor="${o.a || 'middle'}" fill="${o.f || 'var(--text)'}" font-size="${o.z || 12}" font-weight="${o.w || 700}"${o.tr ? ` transform="${o.tr}"` : ''}>${s}</text>`;

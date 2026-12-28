@@ -21,7 +21,7 @@ import { currentFatigue, freshness, MUSCLE_GROUPS, hoursToReady } from './fatigu
 import { bodySvg, muscleIcon, sideOf } from './body.js';
 import { EXPERIENCE, volumeTarget, weeklySets, estimateMinutes } from './builder.js';
 import { REFS, refNum } from './science.js';
-import { activeGym, roundToGym, plateText, warmupSets, isAvailable, GEAR_NAMES, weightStep } from './gym.js';
+import { activeGym, roundToGym, plateText, warmupSets, isAvailable, GEAR_NAMES, weightStep, stepLoad, unitLoads } from './gym.js';
 import { detectPRs, applyCheckins } from './records.js';
 import { cardioTargetFor } from './year.js';
 import { createFood } from './ui-food.js';
@@ -57,7 +57,7 @@ import { dayExtras, setDayExtra, shuffleWarmup, editExtraList, keepWarmups, WARM
 import { weekReview, applySuggestion, lastWeekStart } from './review.js';
 import { createTour } from './tour.js';
 import { initGestures } from './gestures.js';
-import { setUnit, wUnit, toDisp, fromDisp, wt, wtEst, KG_GYM, LB_GYM, weightStepper } from './units.js';
+import { setUnit, wUnit, toDisp, fromDisp, wt, wtEst, weightStepper } from './units.js';
 import { createPlanTools } from './ui-plantools.js';
 import { GOALS as MGOALS, applyGoals, refitRange } from './goals.js';
 import { createHealth } from './health.js';
@@ -2356,7 +2356,7 @@ function screenSettings() {
       </details>
     </div>
     </details>` },
-    gym: { title: 'Gym', html: `    ${extras.gymCard()}` },
+    gym: { title: esc(activeGym(db).name), html: extras.gymPage() },
     appearance: { title: 'Appearance and units', html: `
     <h2 class="group-title">Weight units</h2>
     <div class="card"><div class="segmented small-seg" role="radiogroup" aria-label="Weight units">${[['lb', 'Pounds (lb)'], ['kg', 'Kilograms (kg)']].map(([v, l]) => `<button class="${wUnit() === v ? 'on' : ''}" data-a="set-units" data-v="${v}" role="radio" aria-checked="${wUnit() === v}">${l}</button>`).join('')}</div>
@@ -2375,35 +2375,36 @@ function screenSettings() {
     <div class="list-group">
       <button class="list-row danger-row" data-a="reset-all"><span class="grow">Erase all data</span></button>
     </div>
-    <p class="muted small center pad">${APP_NAME} · ${db.sessions.length} workouts logged</p>` },
+    <p class="muted small center pad">${APP_NAME}<br>${db.sessions.length} workouts logged</p>` },
   };
   const pg = pages[ui.setPage];
   if (pg) return `<header class="top"><button class="back" data-a="settings-back" aria-label="Back">${icon('left')}</button><h1 class="grow">${pg.title}</h1></header>${pg.html}`;
-  const row = (a, v, title, sub) => `<button class="list-row" data-a="${a}" ${v ? `data-v="${v}"` : ''}><span class="grow"><b>${title}</b>${sub ? `<span class="pick-sub">${sub}</span>` : ''}</span>${icon('right', 'chev')}</button>`;
+  // A settings row: the setting on the left, its current value on the right.
+  const row = (a, v, title, val) => `<button class="list-row set-row-v" data-a="${a}" ${v ? `data-v="${v}"` : ''}><span class="grow"><b>${title}</b></span>${val ? `<span class="lr-val">${val}</span>` : ''}${icon('right', 'chev')}</button>`;
   const prog = PROGRESSIONS[s.progression] ? PROGRESSIONS[s.progression].name : PROGRESSIONS.double.name;
   const lastBk = s.lastBackupAt ? new Date(s.lastBackupAt).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' }) : null;
   return `<header class="top"><button class="back" data-a="settings-back" aria-label="Back">${icon('left')}</button><h1 class="grow">Settings</h1></header>
     <div class="list-group">
       ${row('settings-page', 'account', 'Account and sync', esc(acctUi.summary()))}
-      ${account()?.token ? row('ppl-my-profile', '', 'Your profile', 'Photo, username and bio') : ''}
+      ${account()?.token ? row('ppl-my-profile', '', 'Your profile', '') : ''}
     </div>
     <div class="list-group">
-      ${row('open-builder', '', 'Training goals', p ? 'Plan builder · ' + (EXPERIENCE[p.experience]?.label || '') : 'Set up your goals')}
-      ${row('settings-page', 'training', 'Training', `Week starts ${FULL_DAY[s.weekStart || 'mon']} · ${esc(prog)}`)}
+      ${row('open-builder', '', 'Training goals', p ? EXPERIENCE[p.experience]?.label || '' : 'Not set')}
+      ${row('settings-page', 'training', 'Training', esc(prog))}
       ${row('goal-open', '', 'Big goal', esc(goals.summary()))}
       ${row('settings-page', 'gym', 'Gym', esc(activeGym(db).name))}
     </div>
     <div class="list-group">
-      ${row('settings-page', 'backup', 'Backup and data', lastBk ? `Last backup ${lastBk}` : 'No backup yet')}
-      ${row('health-setup', '', 'Apple Health', 'Send workout calories to Health')}
+      ${row('settings-page', 'backup', 'Backup and data', lastBk || 'None yet')}
+      ${row('health-setup', '', 'Apple Health', '')}
       <label class="list-row toggle-row"><span class="grow"><b>Food tracking</b><span class="pick-sub">${foodOn() ? 'Food tab, calorie and protein targets' : 'Off. Turn on to show the Food tab'}</span></span><input type="checkbox" switch data-a="set-food" ${foodOn() ? 'checked' : ''} aria-label="Food tracking"></label>
-      ${row('settings-page', 'appearance', 'Appearance and units', `${{ dark: 'Rubber', light: 'Chalk', system: 'Match iPhone' }[s.theme] || ''} · ${wUnit()}`)}
+      ${row('settings-page', 'appearance', 'Appearance and units', `${{ dark: 'Rubber', light: 'Chalk', steel: 'Steel', system: 'Match iPhone' }[s.theme] || 'Rubber'}, ${wUnit()}`)}
       ${row('open-share', '', 'Share the app', '')}
       ${row('tour-replay', '', 'Show the tour again', '')}
       <label class="list-row toggle-row"><span class="grow"><b>Help improve the app's estimates</b><span class="pick-sub">${shareChecks() ? 'Tested maxes, starting weights, workout lengths and progress, without your name, when signed in' : 'Off. Nothing is shared'}</span></span><input type="checkbox" switch data-a="set-share-checks" ${shareChecks() ? 'checked' : ''} aria-label="Help improve the app's estimates"></label>
       <a class="list-row" href="privacy.html#research" target="_blank" rel="noopener"><span class="grow"><b>Privacy policy</b></span>${icon('right', 'chev')}</a>
     </div>
-    <p class="muted small center pad">${APP_NAME} · ${db.sessions.length} workouts logged</p>`;
+    <p class="muted small center pad">${APP_NAME}<br>${db.sessions.length} workouts logged</p>`;
 }
 
 // ---------- Feature modules ----------
@@ -2890,7 +2891,9 @@ const actions = {
   'ex-toggle': (d) => { (ui.exOpen ||= {})[d.uid] = d.open !== '1'; render(); },
   'start-workout': () => { ensureSession(ui.day); haptic(); render(); },
   'open-settings': (d) => { if (!$('#sheet').hidden) closeSheet(); ui.setPage = d?.page || null; ui.prevTab = ui.tab; ui.tab = 'settings'; window.scrollTo(0, 0); render(); },
-  'settings-back': () => { if (ui.setPage) { ui.setPage = null; window.scrollTo(0, 0); return render(); } ui.tab = ui.prevTab || 'today'; window.scrollTo(0, 0); render(); },
+  'settings-back': () => { if (ui.setPage && !ui.setDirect) { ui.setPage = null; window.scrollTo(0, 0); return render(); } ui.setPage = null; ui.setDirect = false; ui.tab = ui.prevTab || 'today'; window.scrollTo(0, 0); render(); },
+  // The gym page straight from elsewhere (the plan builder): Back returns there, not to Settings.
+  'gym-edit': () => { actions['open-settings']({ page: 'gym' }); ui.setDirect = true; },
   'set-share-checks': async (d, el) => {
     db.settings.shareChecks = !!el.checked;
     if (el.checked) { [...(db.calib || []), ...(db.tuneQueue || [])].forEach((k) => { delete k.sent; }); persist(); render(); sendChecks(); return; }
@@ -2902,7 +2905,7 @@ const actions = {
     if (!(await ask('Hide the Food tab? Your log is kept. Turn it back on in Settings.', 'Hide'))) return;
     db.settings.foodTracking = false; persist(); ui.tab = 'today'; window.scrollTo(0, 0); render(); toast('Food tracking is off. Turn it back on in Settings.');
   },
-  'settings-page': (d) => { ui.setPage = d.v; window.scrollTo(0, 0); render(); },
+  'settings-page': (d) => { ui.setDirect = false; ui.setPage = d.v; window.scrollTo(0, 0); render(); },
   'body-tab': (d) => { ui.bodyTab = d.v; render(); },
   'prog-sub': (d) => { ui.progSub = d.v; window.scrollTo(0, 0); render(); },
   'progress-back': () => { if (ui.tab === 'body') ui.tab = 'history'; ui.progSub = ui.progSub?.startsWith('strength-') ? 'strength' : null; window.scrollTo(0, 0); render(); },
@@ -2919,6 +2922,24 @@ const actions = {
   'ex-open-close': (d) => { closeSheet(); actions['ex-open'](d); },
   'ex-open': (d) => { ui.backUid = null; ui.exUid = d.uid; ui.tab = 'exercise'; window.scrollTo(0, 0); render(); },
   'ex-go': (d) => { ui.backUid = null; ui.exUid = d.uid; window.scrollTo(0, 0); render(); },
+  // On the workout route: make this the lift you're on (the one you left keeps its sets).
+  'ex-now': (d) => { ui.exUid = d.uid; ui.heroSets = {}; ui.rirAsk = null; render(); document.querySelector('.hero')?.scrollIntoView({ block: 'start', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); },
+  'hero-sets': (d) => { ui.heroSets = { ...(ui.heroSets || {}), [d.uid]: !ui.heroSets?.[d.uid] }; render(); },
+  // Log the set the card is on, with the weight and reps its steppers show.
+  'log-cur': (d) => {
+    const sx = ensureSession(ui.day);
+    const e = sx?.entries[d.uid];
+    const s = e?.sets[+d.i];
+    if (!s || s.done) return;
+    const lx = db.exercises[e.exerciseId];
+    const vals = { reps: Number(s.reps) || 0, weight: lx?.noLoad ? 0 : Number(s.weight) || 0 };
+    if (!(vals.reps > 0)) return toast('Set the reps first.');
+    if (!lx?.noLoad && lx?.type !== 'bodyweight' && s.weight == null) return toast('Set the weight first.');
+    logSet(d.uid, +d.i, vals);
+    // Keep the next Log button in sight above the rest bar.
+    requestAnimationFrame(() => document.querySelector('.hero .btn.big')?.scrollIntoView({ block: 'nearest' }));
+  },
+  'warm-skip': (d) => { const w = warmFor(d.uid); if (!w) return; for (const x of w) x.done = true; persist(); render(); },
   'set-autoadvance': (d, el) => { db.settings.autoAdvance = el.checked; persist(); },
   // Back to the whole workout, with the exercise you're on in view.
   'ex-close': () => { ui.tab = 'today'; render(); const el = document.querySelector('.ex-item.is-next'); if (el) el.scrollIntoView({ block: 'center' }); else window.scrollTo(0, 0); },
@@ -3051,9 +3072,9 @@ const actions = {
     db.settings.units = d.v; setUnit(d.v);
     // Offer the matching equipment: kilogram bar and plates, or pound ones.
     const g = activeGym(db);
-    const to = d.v === 'kg' ? KG_GYM : LB_GYM;
     if ((await ask(d.v === 'kg' ? `Switch ${g.name} to kilogram equipment (20 kg bar, 25 to 1.25 kg plates, 2.5 kg dumbbell and machine steps)?` : `Switch ${g.name} to pound equipment (45 lb bar, 45 to 2.5 lb plates, 5 lb steps)?`, 'Switch equipment'))) {
-      Object.assign(g, { barWeight: to.barWeight, plates: [...to.plates], dbStep: to.dbStep, machineStep: to.machineStep, dbMax: to.dbMax });
+      for (const k of ['platePairs', 'dbList', 'dbFine', 'dbFineTo', 'dbMin']) delete g[k];
+      Object.assign(g, unitLoads(d.v), { stacks: {} });
       // Weight jumps to the nearest common step in the new unit.
       const steps = d.v === 'kg' ? [1.25, 2.5, 5].map((k) => k / 0.45359237) : [2.5, 5, 10];
       for (const ex of Object.values(db.exercises)) ex.increment = steps.reduce((a, b) => (Math.abs(b - ex.increment) < Math.abs(a - ex.increment) ? b : a));
@@ -3491,10 +3512,10 @@ const actions = {
     if (!e) return;
     const ex = db.exercises[e.exerciseId];
     const i = e.sets.findIndex((x) => !x.done); const from = i < 0 ? e.sets.length - 1 : i;
-    const step = d.k === 'weight' ? weightStep(ex, activeGym(db)) : d.k === 'time' ? 5 : d.k === 'dist' ? 10 : 1;
     const base = Number(e.sets[from][d.k]) || 0;
-    const next = Math.max(d.k === 'weight' ? 0 : 1, base + Number(d.v) * step);
-    const value = d.k === 'weight' ? roundToGym(ex, next, activeGym(db)) : next;
+    let value;
+    if (d.k === 'weight') { value = base; for (let n = 0; n < Math.abs(Number(d.v)); n++) value = stepLoad(ex, activeGym(db), value, Math.sign(Number(d.v))); }
+    else value = Math.max(1, base + Number(d.v) * (d.k === 'time' ? 5 : d.k === 'dist' ? 10 : 1));
     for (let j = from; j < e.sets.length; j++) if (j === from || !e.sets[j].done) e.sets[j][d.k] = value;
     if (d.k === 'weight' && e.warm && !e.warm.some((w) => w.done)) delete e.warm;
     persist(); render();
@@ -3848,7 +3869,7 @@ const actions = {
 
 Object.assign(actions, eventUi.actions, food.actions, year.actions, extras.actions, cloud.actions, acctUi.actions, people.actions, goals.actions, streak.actions, pain.actions, train.actions, focusUi.actions, exEditor.actions, planTools.actions, health.actions);
 
-onReorder('session', (uid, to, opt = {}) => {
+function reorderSession(uid, to, opt = {}) {
   const shown = todayItems(ui.day);
   const moving = shown.find((x) => x.uid === uid);
   if (!moving) return;
@@ -3889,6 +3910,15 @@ onReorder('session', (uid, to, opt = {}) => {
   }
   persist(); render();
   if (!ui.selecting) toast(target ? `Linked with ${target.ex.name}.` : 'Moved.', { label: 'Undo', a: 'list-undo' });
+}
+onReorder('session', reorderSession);
+// The route under the lift you're on shows only part of the workout: place the move among all of it.
+onReorder('session-rest', (uid, to, opt = {}) => {
+  const shown = todayItems(ui.day).filter((x) => x.uid !== uid).map((x) => x.uid);
+  const visible = [...document.querySelectorAll('[data-drag-item][data-drag-list="session-rest"]')].map((el) => el.dataset.dragId).filter((u) => u !== uid);
+  const before = visible[to];
+  const at = before ? shown.indexOf(before) : visible.length ? shown.indexOf(visible[visible.length - 1]) + 1 : shown.length;
+  reorderSession(uid, at, opt);
 });
 onReorder('plan', (uid, to) => {
   const items = db.plan[ui.planDay].items;
