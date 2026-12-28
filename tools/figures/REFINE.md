@@ -92,6 +92,15 @@ never deploy. The user reviews the branch and merges it.
 
 Every pass also sweeps every exercise (key lifts, side figures and simple moves), not just the
 rotation lift. Run these and fix what they flag:
+   - `node tools/figures/pose-check.mjs all`: joint angles of each figure against a recorded-style motion
+     clip of the same exercise (TalkToFit 3D Exercises, MIT; reference in pose-ref.json, matches in
+     clip-map.json). It lists gaps of 20 degrees or more in the joints that move, and in trunk lean, at the
+     start and far end of the rep and over its range. Each pass, take the rotation lift plus the three
+     highest gap scores that earlier passes have not handled, and move their poses toward the clip.
+     The app's cues and steps win where they disagree (a squat to parallel, a full curl), and gear can
+     change a pose: log a gap you leave on purpose, with the reason, so later passes skip it. The middle
+     of the rep is rougher (the clip is timed differently), so weigh the start, far end and range most.
+     Do not rerun pose-ref.mjs: it downloads the clips, and pose-ref.json only changes with clip-map.json.
    - `node tools/figures/rom.mjs all`: range of motion per move. Compare each move's main joint with a
      full rep (curl elbow about 140, pushdown and lying extension about 110, leg extension about 90,
      leg press knee to about 110, squats to parallel or below, raises to shoulder height, shrugs

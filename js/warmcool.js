@@ -233,9 +233,6 @@ function freshWarmup(db, day, liftItems) {
   return rows.filter(([id]) => db.exercises[id]).slice(0, 8);
 }
 
-// Which focus muscles a warm-up covers (for the "why" line).
-export function warmupFocus(liftItems) { return focusMuscles(liftItems); }
-
 export function shuffleWarmup(db, day) {
   db.dayExtras ||= {};
   const date = dateOf(day);

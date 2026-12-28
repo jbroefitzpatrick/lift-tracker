@@ -14,7 +14,7 @@
 
 import { KG } from './units.js';
 import { dayKeyOf } from './engine.js';
-import { FITBOD_NAMES, isFitbod, readFitbod, customExercise } from './import-fitbod.js';
+import { FITBOD_NAMES, isFitbod, readFitbod, customExercise, localDay } from './import-fitbod.js';
 
 // RFC 4180-style CSV: quoted fields, doubled quotes, commas or semicolons.
 export function parseCsv(text) {
@@ -88,7 +88,6 @@ export function matchExercise(exercises, name) {
 
 const toLb = (v, unit) => { const n = parseFloat(String(v).replace(',', '.')); return Number.isFinite(n) ? (unit === 'kg' ? Math.round((n / KG) * 100) / 100 : n) : 0; };
 const isoDate = (d) => { const t = new Date(d.replace(' ', 'T')); return Number.isNaN(+t) ? null : t; };
-const localDay = (t) => `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, '0')}-${String(t.getDate()).padStart(2, '0')}`;
 
 // Rows → { workouts: [{ name, date, start, end, entries: [{ name, sets: [{ weight, reps, type, rpe }] }] }] }
 export function readWorkouts(rows, format, strongUnit = 'lb') {

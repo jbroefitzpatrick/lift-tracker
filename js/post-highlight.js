@@ -2,6 +2,7 @@
 // max, the volume, or a run's distance, time and pace. Only the chosen numbers are sent.
 
 import { setMax } from './estimate.js';
+import { goodSets as setsOk } from './store.js';
 import { e1rm } from './engine.js';
 import { CARDIO } from './cardio-bank.js';
 import { fmtTime, goalProgress, runLog, getGoal } from './big-goal.js';
@@ -9,7 +10,7 @@ import { streakInfo } from './streak.js';
 
 const num = (v) => { const n = Number(v); return Number.isFinite(n) && n > 0 ? n : 0; };
 const clock = (sec) => { const s = Math.round(sec); const h = Math.floor(s / 3600); const m = Math.floor((s % 3600) / 60); return h ? `${h}:${String(m).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}` : `${m}:${String(s % 60).padStart(2, '0')}`; };
-const goodSets = (e) => (e.sets || []).filter((x) => x.done !== false && !x.pain && x.type !== 'w' && (x.reps > 0 || x.time > 0 || x.dist > 0));
+const goodSets = (e) => setsOk(e.sets, true);
 const isRun = (db, e) => String(e.exerciseId).startsWith('run-') || db.exercises?.[e.exerciseId]?.pattern === 'run';
 
 // Recent workouts and runs, newest first.

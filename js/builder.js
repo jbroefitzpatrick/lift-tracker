@@ -2,7 +2,7 @@
 // Every number traces back to a reference in science.js (ids in `refs`).
 import { MUSCLES, BANK } from './bank.js';
 import { pairFit } from './engine.js';
-import { hasGear } from './gym.js';
+import { hasGear, equipOf } from './gym.js';
 import { autoPick, rankOf } from './exercise-rank.js';
 import { pickLiftDays, nearCompetition, ACT_KINDS } from './activities.js';
 import { sportOf, SEASONS, SPORTS } from './sport.js';
@@ -376,7 +376,6 @@ const JOINT_STRESS = {
 // Exercises that need a strength or skill base; ranked last for beginners and people 65+.
 const DEMANDING = ['nordic-curl', 'ghr', 'hspu', 'pullup', 'chinup', 'neutral-pullup', 'pendlay-row', 'good-morning', 'sumo-deadlift', 'ab-wheel', 'copenhagen-plank', 'dip', 'hanging-leg-raise', 'front-squat'];
 
-const equipOf = (type) => (type?.startsWith('barbell') ? 'barbell' : type);
 // Day templates come in pairs (upperA, upperA2): the 2 picks the second variation.
 const baseKey = (key) => key.replace(/2$/, '');
 const activeGymOf = (db) => db.gyms?.find((g) => g.id === db.settings?.activeGym);
@@ -933,6 +932,3 @@ export function generatePlan(db, p, rx, liftDays, cardioDays, splitId) {
   return { plan, dayModes, minutes, weekly };
 }
 
-export function muscleName(m) {
-  return MUSCLES[m] || m;
-}

@@ -105,7 +105,7 @@ export function warmupSets(ex, workWeight, gym) {
 }
 
 // Exercise availability: "never" preference or not at this gym (or its equipment type is missing).
-const equipOf = (type) => (type?.startsWith('barbell') ? 'barbell' : type);
+export const equipOf = (type) => (type?.startsWith('barbell') ? 'barbell' : type);
 export function isAvailable(db, ex, gym = activeGym(db)) {
   if (!ex) return false;
   if (db.exPrefs[ex.id] === 'never') return false;

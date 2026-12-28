@@ -1,11 +1,10 @@
 // Personal records and check-in based plan adjustments.
 import { setMax } from './estimate.js';
-import { todayStr } from './store.js';
+import { todayStr, goodSets } from './store.js';
 import { wt, wtEst, toDisp } from './units.js';
 import { e1rm } from './engine.js';
 import { weightOn } from './energy.js';
 
-const goodSets = (sets) => sets.filter((s) => !s.pain && s.type !== 'w' && s.reps > 0 && (s.done ?? true));
 
 // For bodyweight lifts the load is body weight plus added weight, so a weighted pullup's 1RM is real.
 const loaded = (db, exId, sets, date) => (db.exercises[exId]?.type === 'bodyweight' ? sets.map((x) => ({ ...x, added: x.weight || 0, weight: weightOn(db, date) + (x.weight || 0) })) : sets);

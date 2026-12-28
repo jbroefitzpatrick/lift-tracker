@@ -53,7 +53,7 @@ const CARDIO_NAMES = { running: 'run', swimming: 'swim' };
 // A clean number of pounds: FitBod stores pounds converted to kilograms.
 const lbFromKg = (kg) => { const lb = kg / KG; const half = Math.round(lb * 2) / 2; return Math.abs(lb - half) < 0.03 ? half : Math.round(lb * 100) / 100; };
 const parseStamp = (s) => { const m = /^(\d{4}-\d\d-\d\d) (\d\d:\d\d:\d\d) \+(\d\d)(\d\d)$/.exec(String(s).trim()); if (!m) return null; const t = new Date(`${m[1]}T${m[2]}+${m[3]}:${m[4]}`); return Number.isNaN(+t) ? null : t; };
-const localDay = (t) => `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, '0')}-${String(t.getDate()).padStart(2, '0')}`;
+export const localDay = (t) => `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, '0')}-${String(t.getDate()).padStart(2, '0')}`;
 
 export const isFitbod = (rows) => { const k = Object.keys(rows[0] || {}); return k.includes('weight(kg)') && k.includes('iswarmup'); };
 

@@ -17,6 +17,7 @@ import { emphasis, PARTS } from './groups.js';
 import { MUSCLES, similarExercises } from './bank.js';
 import { volumeTarget, TRACKED_MUSCLES } from './builder.js';
 import { isAvailable } from './gym.js';
+import { liftDays } from './core.js';
 import { DAY_KEYS } from './engine.js';
 import { rankOf } from './exercise-rank.js';
 import { weeklySets } from './builder.js';
@@ -126,7 +127,6 @@ export function addOptions(db, muscle, n = 4) {
 // ---------- Fixing a muscle the plan leaves short ----------
 const SET_CAP = 4; // sets of one exercise in a day
 const SESSION_CAP = 11; // hard sets for one muscle in one session, helpers counting half (remmert2025)
-const liftDays = (db) => DAY_KEYS.filter((d) => db.plan[d]?.items?.length && ['lift', 'both'].includes(db.settings.dayModes?.[d] || 'lift'));
 const planSets = (db, days = liftDays(db)) => weeklySets(db, Object.fromEntries(days.map((d) => [d, db.plan[d]])));
 const daySets = (db, d, m, items = db.plan[d].items) => weeklySets(db, { x: { items } })[m] || 0;
 const label = (d) => d[0].toUpperCase() + d.slice(1);

@@ -397,8 +397,6 @@ export function syncWeekItem(db, before, after, { force = false } = {}) {
   }
 }
 
-export function clearWeek(db) { db.week = null; }
-
 // ---------- A day that doesn't work, or a missed day ----------
 // All of these change this week only (db.week); the plan stays as it is and "Reset" undoes them.
 // db.week.off lists template days the person chose to skip or spread, so they aren't "missed".

@@ -7,13 +7,13 @@
 // and records without their weights.
 
 import { setMax } from './estimate.js';
-import { todayStr, addDays, mondayOf } from './store.js';
+import { todayStr, addDays, mondayOf, goodSets as setsOk } from './store.js';
 import { e1rm } from './engine.js';
 import { liftTemplates, doneTemplates } from './week.js';
 import { streakInfo } from './streak.js';
 import { cardTrophies } from './trophies.js';
 
-const goodSets = (e) => (e.sets || []).filter((x) => x.done !== false && !x.pain && x.type !== 'w' && x.reps > 0);
+const goodSets = (e) => setsOk(e.sets);
 
 export function buildCard(db, name) {
   const today = todayStr();
