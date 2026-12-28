@@ -56,9 +56,7 @@ export function missedTemplates(db, date = todayStr()) {
     && addDays(mondayOf(date), dayIndex(t.day)) >= since);
 }
 
-// How much longer this lifter's workouts take than the estimate, in minutes, from the last ten. The
-// gap is mostly setup (warm-up sets, the warm-up routine, changing stations), so it is about the same
-// for a short workout as for a long one. 0 until there are four to go by.
+// Timed workouts (the last ten) give the lifter's pace: see paceRatio. 1 until there are four to go by.
 const entryRest = (ex, e) => (ex?.category !== 'compound' ? 75 : e.repMax && e.repMax <= 6 ? 180 : 135);
 function timedSessions(db) {
   const out = [];
@@ -73,13 +71,16 @@ function timedSessions(db) {
   return out;
 }
 const median = (a) => { const s = [...a].sort((x, y) => x - y); return s.length % 2 ? s[(s.length - 1) / 2] : (s[s.length / 2 - 1] + s[s.length / 2]) / 2; };
-export function setupMinutes(db) {
+// How much longer this lifter's workouts run than the set-and-rest estimate, as a ratio of their
+// last timed workouts. Ramp-ups, setting up and moving between stations grow with the workout,
+// so a shorter day keeps its share of lifting instead of losing all the cut time from the sets.
+export function paceRatio(db) {
   const t = timedSessions(db);
-  return t.length < 4 ? 0 : Math.max(-10, Math.min(30, Math.round(median(t.map((x) => x.mins - x.est)))));
+  return t.length < 4 ? 1 : Math.max(0.8, Math.min(1.8, median(t.map((x) => x.mins / x.est))));
 }
-// Real minutes to the estimate's minutes and back. Setup never takes more than 40% of a short workout.
-const toEstimate = (minutes, setup) => Math.max(minutes - setup, minutes * 0.6);
-export const realMinutes = (est, setup) => Math.round(Math.min(est + setup, est / 0.6));
+// Real minutes to the estimate's minutes and back.
+const toEstimate = (minutes, ratio) => minutes / ratio;
+export const realMinutes = (est, ratio) => Math.round(est * ratio);
 // The time a normal workout takes them: their usual length once it's known, else what they set.
 export function usualMinutes(db) {
   const set = +db.profile?.sessionMin || 60;
@@ -87,7 +88,7 @@ export function usualMinutes(db) {
   return t.length < 4 ? set : Math.max(set, Math.round(median(t.map((x) => x.mins)) / 5) * 5);
 }
 // How long these exercises will take this lifter.
-export const paceMinutes = (db, items) => realMinutes(estimateMinutes(items), setupMinutes(db));
+export const paceMinutes = (db, items) => realMinutes(estimateMinutes(items), paceRatio(db));
 
 const clone = (items) => items.map((i) => ({ ...i }));
 
@@ -250,7 +251,7 @@ function shapeInput(db, avail, fromDay) {
 }
 
 // The time picked for each day, in the estimate's own minutes.
-const atPace = (db, avail) => { const setup = setupMinutes(db); return Object.fromEntries(Object.entries(avail).map(([d, a]) => [d, a?.minutes ? { ...a, minutes: toEstimate(a.minutes, setup) } : a])); };
+const atPace = (db, avail) => { const setup = paceRatio(db); return Object.fromEntries(Object.entries(avail).map(([d, a]) => [d, a?.minutes ? { ...a, minutes: toEstimate(a.minutes, setup) } : a])); };
 
 // The ways to arrange this week when there are fewer days than workouts, recommended first.
 export function weekShapes(db, avail, fromDay = todayKey()) {
@@ -310,7 +311,7 @@ export function composeWeek(db, avail, fromDay = todayKey(), { keepCardio = fals
     }
     days[d] = { name: a.merged ? `${a.name} + ${a.merged} focus lift${a.merged > 1 ? 's' : ''}` : a.name, mode: cond.length ? 'both' : 'lift', from: a.from, base: a.base.map(({ ex, ...rest }) => rest), cond, minutes: avail[d].minutes, gymId: avail[d].gymId || null };
   }
-  const setup = setupMinutes(db);
+  const setup = paceRatio(db);
   const extra = lagging(db, Object.fromEntries(Object.entries(days).map(([d, v]) => [d, { items: v.base || [] }])));
   for (const d of weekOrder()) {
     const v = days[d];
@@ -347,7 +348,7 @@ export function adjustDay(db, day, { minutes, gymId }) {
   const g = adaptToGym(db, clone(o.base), gym);
   const focus = focusFor(db, blockInfo(db).index) || [];
   // Re-fitting a day from before weeks were timed at the lifter's pace keeps its old measure.
-  const setup = !db.week.paced && before && before === minutes ? 0 : setupMinutes(db);
+  const setup = !db.week.paced && before && before === minutes ? 1 : paceRatio(db);
   const fit = fitItems(db, g.items, minutes && toEstimate(minutes, setup), { focus, extraFor: lagging(db, db.week.days) });
   o.items = fit.items;
   db.week.days[day] = o;
@@ -490,7 +491,7 @@ export function planSpread(db, day, date = todayStr()) {
   const items = liftItemsOf(db, src).map((it) => ({ ...it, ex: db.exercises[it.exerciseId] })).filter((it) => it.ex);
   const targets = openLiftDays(db, date, day);
   const focus = focusFor(db, blockInfo(db).index) || [];
-  const setup = setupMinutes(db);
+  const setup = paceRatio(db);
   const budget = (d) => (db.week.paced && (db.week.days[d]?.minutes || db.week.avail?.[d]?.minutes)) || usualMinutes(db);
   const result = { placed: [], dropped: [], targets };
   if (!targets.length) { db.week = JSON.parse(snapshot); return null; }

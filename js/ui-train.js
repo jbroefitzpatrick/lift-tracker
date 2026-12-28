@@ -5,7 +5,7 @@ import { icon } from './icons.js';
 import { fmtDur } from './event-plan.js';
 import { DAY_KEYS, RECOVERY_GROUPS, resolveDay, weekOverride, groupOf } from './engine.js';
 import { todayStr, mondayOf, addDays, weekOrder } from './store.js';
-import { weekShapes, composeWeek, adjustDay, splitDay, liftTemplates, doneTemplates, missedTemplates, todayKey, dayIndex, shiftWeek, moveDay, skipDay, planSpread, previewSpread, paceMinutes, realMinutes, setupMinutes, usualMinutes } from './week.js';
+import { weekShapes, composeWeek, adjustDay, splitDay, liftTemplates, doneTemplates, missedTemplates, todayKey, dayIndex, shiftWeek, moveDay, skipDay, planSpread, previewSpread, paceMinutes, realMinutes, paceRatio, usualMinutes } from './week.js';
 import { applyMakeUp, logOff, makeUpChoices, missedLastWeek } from './makeup.js';
 import { dueChecks, record, notReady, learnSlowRecovery, RATINGS, groupSets } from './recovery.js';
 import { TEMPLATES, buildFinisher, condHistory, condTarget, fmtTarget } from './conditioning.js';
@@ -56,10 +56,10 @@ export function createTrain(ctx) {
     const rows = Object.entries(st.avail).map(([d, a]) => `<div class="avail-row ${a.on ? 'on' : ''}">
       <label class="avail-day"><input type="checkbox" data-wk="${d}:on" ${a.on ? 'checked' : ''}><span>${SHORT[d]}${d === todayKey() ? ', today' : ''}</span></label>
       <select data-wk="${d}:minutes" aria-label="${FULL[d]} minutes" ${a.on ? '' : 'disabled'}>${MIN_CHOICES.map((m) => `<option value="${m}" ${+a.minutes === m ? 'selected' : ''}>${m} min</option>`).join('')}</select>
-      ${gyms ? `<select data-wk="${d}:gymId" aria-label="${FULL[d]} gym" ${a.on ? '' : 'disabled'}><option value="">Usual gym</option>${db.gyms.map((g) => `<option value="${g.id}" ${a.gymId === g.id ? 'selected' : ''}>${esc(g.name)}</option>`).join('')}</select>` : ''}
+      ${gyms ? `<select data-wk="${d}:gymId" aria-label="${FULL[d]} gym" ${a.on ? '' : 'disabled'}>${db.gyms.map((g) => `<option value="${g.id}" ${(a.gymId || activeGym(db).id) === g.id ? 'selected' : ''}>${esc(g.name)}</option>`).join('')}</select>` : ''}
     </div>`).join('');
     const shapes = weekShapes(db, st.avail);
-    const setup = setupMinutes(db);
+    const setup = paceRatio(db);
     if (!shapes.some((o) => o.key === st.shape)) st.shape = shapes[0]?.key || null;
     const { week, summary } = composeWeek(db, st.avail, undefined, { shape: st.shape });
     const shapeCards = shapes.length > 1 ? `<h3 class="sheet-h">How to split it</h3><div class="list-group wk-shapes" role="radiogroup" aria-label="How to split the week">${shapes.map((o) => `<button class="list-row ${o.key === st.shape ? 'picked' : ''}" data-a="wk-shape" data-v="${o.key}" role="radio" aria-checked="${o.key === st.shape}"><span class="grow"><b>${esc(o.name)}${o.recommended ? ' <small class="wk-rec">Recommended</small>' : ''}</b><span class="pick-sub">${esc(o.why)}</span><span class="pick-sub">${o.keptSets} of ${o.totalSets} sets, ${realMinutes(Math.min(...o.minutes), setup)}–${realMinutes(Math.max(...o.minutes), setup)} min${o.overlap ? ', same muscles on back-to-back days' : ''}</span></span>${o.key === st.shape ? icon('check', 'chev') : ''}</button>`).join('')}</div>` : '';
@@ -193,7 +193,7 @@ export function createTrain(ctx) {
     ctx.openSheet(`<h2>Adjust ${day === todayKey() ? 'today' : FULL[day]}</h2>
       <p class="muted small">Planned: about ${est} min. Pick the time you have. Supersets and accessories adjust to fit, and focus lifts stay.</p>
       <div class="field"><span>Time available</span><div class="chips"><button class="chip ${!st.adjust.minutes ? 'on' : ''}" data-a="adj-min" data-v="0">Full workout</button>${MIN_CHOICES.map((m) => `<button class="chip ${st.adjust.minutes === m ? 'on' : ''}" data-a="adj-min" data-v="${m}">${m} min</button>`).join('')}</div></div>
-      ${db.gyms.length > 1 ? `<div class="field"><span>Where you're training</span><select id="adj-gym"><option value="">Usual gym (${esc(activeGym(db).name)})</option>${db.gyms.map((g) => `<option value="${g.id}" ${st.adjust.gymId === g.id ? 'selected' : ''}>${esc(g.name)}</option>`).join('')}</select></div>` : '<button class="btn plain block" data-a="gym-add">Training at another gym? Add it</button>'}
+      ${db.gyms.length > 1 ? `<div class="field"><span>Where you're training</span><select id="adj-gym">${db.gyms.map((g) => `<option value="${g.id}" ${(st.adjust.gymId || activeGym(db).id) === g.id ? 'selected' : ''}>${esc(g.name)}</option>`).join('')}</select></div>` : '<button class="btn plain block" data-a="gym-add">Training at another gym? Add it</button>'}
       <button class="btn primary block big" data-a="adj-apply">Apply</button>
       <div class="list-group">
         <button class="list-row" data-a="adj-split"><span class="grow">Split into two workouts</span>${icon('right', 'chev')}</button>
@@ -407,10 +407,11 @@ export function createTrain(ctx) {
     'adj-open': (d) => openAdjust(d.day || ctx.ui.day),
     'adj-min': (d) => { st.adjust.minutes = +d.v; document.querySelectorAll('[data-a="adj-min"]').forEach((b) => b.classList.toggle('on', b.dataset.v === d.v)); },
     'adj-apply': () => {
-      // "Usual gym" is an empty value: it must clear the gym picked before, not fall back to it.
       const sel = $('#adj-gym');
       // No toast: the day's list and its time line show what changed.
-      adjustDay(ctx.db, st.adjust.day, { minutes: st.adjust.minutes, gymId: sel ? sel.value : st.adjust.gymId });
+      // The usual gym is stored as no gym, so the day simply follows it.
+      const gymId = sel ? sel.value : st.adjust.gymId;
+      adjustDay(ctx.db, st.adjust.day, { minutes: st.adjust.minutes, gymId: gymId === activeGym(ctx.db).id ? null : gymId });
       ctx.refitSession(st.adjust.day);
       ctx.persist(); ctx.closeSheet(); ctx.render();
     },
@@ -490,7 +491,8 @@ export function createTrain(ctx) {
     if (!k) return false;
     const [d, field] = k.split(':');
     if (field === 'on') st.shape = null;
-    st.avail[d][field] = field === 'on' ? e.target.checked : field === 'minutes' ? +e.target.value : e.target.value;
+    // The usual gym is stored as no gym, so the day follows it.
+    st.avail[d][field] = field === 'on' ? e.target.checked : field === 'minutes' ? +e.target.value : field === 'gymId' && e.target.value === activeGym(ctx.db).id ? '' : e.target.value;
     document.querySelectorAll('[data-a="wk-n"]').forEach((b) => b.classList.remove('on'));
     refreshPlanner();
     return true;
