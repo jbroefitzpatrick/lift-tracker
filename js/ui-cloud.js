@@ -168,7 +168,7 @@ export function createCloud(ctx) {
         const versions = await listBackups(cfg);
         found = { cfg, versions };
         $('#cl-versions').innerHTML = versions.length
-          ? `<div class="list-group">${versions.map((v) => `<div class="list-row"><span class="grow"><b>${v.version === 'latest' ? 'Latest' : esc(v.version)}</b><span class="pick-sub">${when(v.savedAt)} · ${Math.round((v.size || 0) / 1024)} KB</span></span><button class="mini" data-a="cloud-pick" data-v="${esc(v.version)}">Restore</button></div>`).join('')}</div>`
+          ? `<div class="list-group">${versions.map((v) => `<div class="list-row"><span class="grow"><b>${v.version === 'latest' ? 'Latest' : esc(v.version)}</b><span class="pick-sub">${when(v.savedAt)}, ${Math.round((v.size || 0) / 1024)} KB</span></span><button class="mini" data-a="cloud-pick" data-v="${esc(v.version)}">Restore</button></div>`).join('')}</div>`
           : '<p class="muted small">No backups found for that recovery code.</p>';
       } catch (e) { ctx.toast(e.message); }
     },

@@ -184,7 +184,7 @@ export function createPeople(ctx) {
     const out = [];
     for (const r of data.requests?.in || []) {
       const p = profOf(r.user.id);
-      out.push(`<div class="notice-card req-card"><div class="row">${avatar(r.user.id, 'md')}<div class="grow"><b>${esc(r.user.name)}</b><span class="pick-sub">${p?.handle ? `@${esc(p.handle)} · ` : ''}wants to be friends</span></div></div>
+      out.push(`<div class="notice-card req-card"><div class="row">${avatar(r.user.id, 'md')}<div class="grow"><b>${esc(r.user.name)}</b><span class="pick-sub">${p?.handle ? `@${esc(p.handle)}, ` : ''}wants to be friends</span></div></div>
         <div class="row"><button class="btn primary" data-a="ppl-req-answer" data-id="${r.user.id}" data-v="1">Accept</button><button class="btn" data-a="ppl-req-answer" data-id="${r.user.id}" data-v="0">Decline</button><button class="btn plain" data-a="ppl-person-menu" data-id="${r.user.id}">More</button></div></div>`);
     }
     for (const c of (data.contests || []).filter((x) => x.status === 'pending' && x.b === me())) {
@@ -197,7 +197,7 @@ export function createPeople(ctx) {
         <div class="row"><button class="btn primary" data-a="ppl-contest-answer" data-id="${c.id}" data-v="1">Join</button><button class="btn" data-a="ppl-contest-answer" data-id="${c.id}" data-v="0">Not this time</button></div></div>`);
     }
     for (const t of (data.together || []).filter((x) => x.status === 'pending' && x.b === me())) {
-      out.push(`<div class="notice-card"><div class="row">${avatar(t.a, 'md')}<div class="grow"><b>${esc(nameOf(t.a))} wants to train together</b><span class="pick-sub">${esc(t.title || 'Training')} · ${esc(ctx.fmtDate(t.date))}${t.time ? ` · ${fmtTime(t.time)}` : ''}${t.place ? ` · ${esc(t.place)}` : ''}</span></div></div>
+      out.push(`<div class="notice-card"><div class="row">${avatar(t.a, 'md')}<div class="grow"><b>${esc(nameOf(t.a))} wants to train together</b><span class="pick-sub">${esc(t.title || 'Training')}, ${esc(ctx.fmtDate(t.date))}${t.time ? `, ${fmtTime(t.time)}` : ''}${t.place ? `, ${esc(t.place)}` : ''}</span></div></div>
         <div class="row"><button class="btn primary" data-a="ppl-tg-answer" data-id="${t.id}" data-v="1">I'm in</button><button class="btn" data-a="ppl-tg-answer" data-id="${t.id}" data-v="0">Can't make it</button></div></div>`);
     }
     for (const p of (data.proposals || []).filter((x) => x.status === 'pending' && x.client === me())) {
@@ -233,10 +233,10 @@ export function createPeople(ctx) {
     let rows;
     if (mode === 'progress') {
       rows = ids.map((id) => ({ id, p: progressOf(cardOf(id)) })).sort((a, b) => (b.p.pct ?? -1e9) - (a.p.pct ?? -1e9))
-        .map((r, i) => row(r.id, i, fmtPct(r.p.pct), r.p.pct == null ? 'Not enough lifts logged yet' : `Median of ${r.p.lifts.length} ${r.p.lifts.length === 1 ? 'lift' : 'lifts'}${r.p.lifts.length > 1 ? ` · best ${esc(r.p.lifts[0].name)} ${fmtPct(r.p.lifts[0].pct)}` : r.p.lifts[0] ? ` · ${esc(r.p.lifts[0].name)}` : ''}`));
+        .map((r, i) => row(r.id, i, fmtPct(r.p.pct), r.p.pct == null ? 'Not enough lifts logged yet' : `Median of ${r.p.lifts.length} ${r.p.lifts.length === 1 ? 'lift' : 'lifts'}${r.p.lifts.length > 1 ? `, best ${esc(r.p.lifts[0].name)} ${fmtPct(r.p.lifts[0].pct)}` : r.p.lifts[0] ? `, ${esc(r.p.lifts[0].name)}` : ''}`));
     } else {
       rows = ids.map((id) => { const w = weekOf(cardOf(id)); return { id, w, pts: weekPoints(w), c: cardOf(id) }; }).sort((a, b) => b.pts.total - a.pts.total || b.w.sets - a.w.sets)
-        .map((r, i) => row(r.id, i, `${r.pts.total}<small> pts</small>`, `${r.w.workouts ?? r.w.done} ${(r.w.workouts ?? r.w.done) === 1 ? 'workout' : 'workouts'} · ${r.w.sets} sets${r.w.cardioMin ? ` · ${r.w.cardioMin} min cardio` : ''}${r.w.planned && r.w.done >= r.w.planned ? ' · plan done' : ''}`));
+        .map((r, i) => row(r.id, i, `${r.pts.total}<small> pts</small>`, `${r.w.workouts ?? r.w.done} ${(r.w.workouts ?? r.w.done) === 1 ? 'workout' : 'workouts'}, ${r.w.sets} sets${r.w.cardioMin ? `, ${r.w.cardioMin} min cardio` : ''}${r.w.planned && r.w.done >= r.w.planned ? ', plan done' : ''}`));
     }
     return `${fold}<section class="ppl-board">
       <div class="segmented small-seg" role="tablist" aria-label="Leaderboard">
@@ -292,12 +292,12 @@ export function createPeople(ctx) {
         const end = contestEnd(c); const done = today > end; const left = Math.round((Date.parse(end) - Date.parse(today)) / 86400000) + 1;
         const ranked = c.members.filter((m) => m.status === 'in').map((m) => ({ ...m, v: scoreOf(c, m.id, today) ?? 0 })).sort((a, b) => b.v - a.v);
         const top = Math.max(1, ...ranked.map((m) => m.v));
-        return `<div class="contest group"><div class="row between"><b>${esc(contestLabel(c))} · group</b><span class="muted small">${done ? (ranked[0]?.v > 0 ? `${ranked[0].id === me() ? 'You' : esc(ranked[0].name.split(' ')[0])} won` : 'No result') : `${left} ${left === 1 ? 'day' : 'days'} left`}</span></div>
+        return `<div class="contest group"><div class="row between"><b>${esc(contestLabel(c))}, group</b><span class="muted small">${done ? (ranked[0]?.v > 0 ? `${ranked[0].id === me() ? 'You' : esc(ranked[0].name.split(' ')[0])} won` : 'No result') : `${left} ${left === 1 ? 'day' : 'days'} left`}</span></div>
           <ol class="grp-rank">${ranked.map((m, i) => `<li class="${m.id === me() ? 'me' : ''}"><span class="gr-n">${i + 1}</span><span class="gr-name">${m.id === me() ? 'You' : esc(m.name.split(' ')[0])}</span><span class="gr-bar"><i style="width:${Math.round((m.v / top) * 100)}%"></i></span><b class="num">${esc(fmtScore(c, m.v))}</b></li>`).join('')}</ol>
           ${c.members.some((m) => m.status === 'pending') ? `<p class="muted small">Waiting on ${c.members.filter((m) => m.status === 'pending').map((m) => esc(m.name.split(' ')[0])).join(', ')}</p>` : ''}</div>`;
       }
       const other = c.a === me() ? c.b : c.a;
-      if (c.status === 'pending') return `<div class="contest"><div class="row between"><b>${esc(contestLabel(c))} · ${esc(nameOf(other))}</b><button class="mini" data-a="ppl-contest-cancel" data-id="${c.id}">Cancel</button></div><p class="muted small">Waiting for ${esc(nameOf(other))} to accept.</p></div>`;
+      if (c.status === 'pending') return `<div class="contest"><div class="row between"><b>${esc(contestLabel(c))}, ${esc(nameOf(other))}</b><button class="mini" data-a="ppl-contest-cancel" data-id="${c.id}">Cancel</button></div><p class="muted small">Waiting for ${esc(nameOf(other))} to accept.</p></div>`;
       const end = contestEnd(c);
       const done = today > end;
       const av = scoreOf(c, me(), today); const bv = scoreOf(c, other, today);
@@ -354,10 +354,10 @@ export function createPeople(ctx) {
     const d = p.data || {};
     let metric = '';
     const art = p.kind === 'record' && d.weight && ctx.db.exercises?.[d.exId] ? loadArt(ctx.db.exercises[d.exId], d.weight, activeGym(ctx.db)) : '';
-    if (p.kind === 'record') metric = `<div class="post-metric ${art ? 'has-art' : ''}">${art}<span class="pm-label">New best · ${esc(d.name || '')}</span><b class="num">${d.weight ? `${wt(d.weight)} × ${d.reps}` : d.pct ? `+${d.pct}%` : ''}</b>${d.weight && d.e1rm ? `<span class="pm-sub">Est. max ${wtEst(d.e1rm)}${d.pct ? ` · up ${d.pct}%` : ''}</span>` : ''}</div>`;
-    else if (p.kind === 'progress') metric = `<div class="post-metric"><span class="pm-label">${esc(d.name || '')} · ${d.weeks || 8} weeks</span><b class="num">${d.pct > 0 ? '+' : ''}${d.pct}%</b>${d.now ? `<span class="pm-sub">Est. max now ${wtEst(d.now)}</span>` : ''}</div>`;
+    if (p.kind === 'record') metric = `<div class="post-metric ${art ? 'has-art' : ''}">${art}<span class="pm-label">New best, ${esc(d.name || '')}</span><b class="num">${d.weight ? `${wt(d.weight)} × ${d.reps}` : d.pct ? `+${d.pct}%` : ''}</b>${d.weight && d.e1rm ? `<span class="pm-sub">Est. max ${wtEst(d.e1rm)}${d.pct ? `, up ${d.pct}%` : ''}</span>` : ''}</div>`;
+    else if (p.kind === 'progress') metric = `<div class="post-metric"><span class="pm-label">${esc(d.name || '')}, ${d.weeks || 8} weeks</span><b class="num">${d.pct > 0 ? '+' : ''}${d.pct}%</b>${d.now ? `<span class="pm-sub">Est. max now ${wtEst(d.now)}</span>` : ''}</div>`;
     else if (p.kind === 'workout' && d.hl) metric = hlHtml(d.hl);
-    else if (p.kind === 'workout') metric = `<div class="post-metric"><span class="pm-label">Workout · ${esc(d.date ? ctx.fmtDate(d.date) : '')}</span><b>${esc(d.name || 'Workout')}</b><span class="pm-sub">${d.sets || 0} sets${d.minutes ? ` · ${d.minutes} min` : ''}${d.prs ? ` · ${d.prs} ${d.prs === 1 ? 'record' : 'records'}` : ''}</span></div>`;
+    else if (p.kind === 'workout') metric = `<div class="post-metric"><span class="pm-label">Workout, ${esc(d.date ? ctx.fmtDate(d.date) : '')}</span><b>${esc(d.name || 'Workout')}</b><span class="pm-sub">${d.sets || 0} sets${d.minutes ? `, ${d.minutes} min` : ''}${d.prs ? `, ${d.prs} ${d.prs === 1 ? 'record' : 'records'}` : ''}</span></div>`;
     const media = (p.media || []).map((m) => (m.kind === 'video'
       ? `<video class="post-media" src="${mediaUrl(p.user.id, m)}" controls playsinline preload="metadata"></video>`
       : `<img class="post-media" src="${mediaUrl(p.user.id, m)}" alt="Photo from ${esc(p.user.name)}" loading="lazy">`)).join('');
@@ -383,7 +383,7 @@ export function createPeople(ctx) {
       return `<button class="post-metric fa-work tap" data-a="ppl-workout" data-o="${owner}" data-i="${esc(key)}"><b>${esc(w.name || 'Workout')}</b>
         ${stats.length ? `<div class="hl-stats">${stats.map(([v, l]) => `<div><b class="num">${esc(v)}</b><span>${l}</span></div>`).join('')}</div>` : ''}
         <ul class="work-lines">${lines.map((e) => exLine(e)).join('')}</ul>
-        <span class="work-more">${w.ex.length > 3 ? `${w.ex.length} exercises · see all` : 'See the workout'}${icon('right', 'chev')}</span></button>`;
+        <span class="work-more">${w.ex.length > 3 ? `${w.ex.length} exercises, see all` : 'See the workout'}${icon('right', 'chev')}</span></button>`;
     }
     return `<div class="post-metric fa-work"><b>${esc(w.name || 'Workout')}</b>
       ${stats.length ? `<div class="hl-stats">${stats.map(([v, l]) => `<div><b class="num">${esc(v)}</b><span>${l}</span></div>`).join('')}</div>` : ''}
@@ -401,21 +401,21 @@ export function createPeople(ctx) {
     const notes = (data.comments || []).filter((c) => c.owner === it.owner && c.item === it.key);
     const last = notes[notes.length - 1];
     const p = it.post;
-    const to = p?.audience === 'one' ? (p.user.id === me() ? ` · to ${esc(nameOf(p.to))}` : ' · to you') : '';
+    const to = p?.audience === 'one' ? (p.user.id === me() ? `, to ${esc(nameOf(p.to))}` : ', to you') : '';
     const body = p ? postBody(p) : it.workout ? workoutBody(it.workout, it.key, it.owner)
-      : it.together ? `<div class="post-metric fa-together"><span class="pm-label">Trained together</span><b>${esc([it.together.a, it.together.b].map((id) => (id === me() ? 'You' : nameOf(id).split(' ')[0])).join(' and '))}</b><span class="pm-sub">${esc(it.together.title || 'Training')}${it.together.place ? ` · ${esc(it.together.place)}` : ''}</span></div>`
+      : it.together ? `<div class="post-metric fa-together"><span class="pm-label">Trained together</span><b>${esc([it.together.a, it.together.b].map((id) => (id === me() ? 'You' : nameOf(id).split(' ')[0])).join(' and '))}</b><span class="pm-sub">${esc(it.together.title || 'Training')}${it.together.place ? `, ${esc(it.together.place)}` : ''}</span></div>`
       : it.milestone ? `<div class="post-metric fa-mile"><span class="pm-label">Streak</span><b class="num">${it.milestone} weeks</b><span class="pm-sub">Hit the weekly goal ${it.milestone} weeks in a row</span></div>` : '';
     const attrs = `data-o="${it.owner}" data-i="${esc(it.key)}"`;
     return `<article class="feed-post${compact ? ' compact' : ''}" ${attrs}>
-      ${compact ? `<p class="fp-date">${p ? when(p.created) : when(todayStr(new Date(it.sort)))}</p>` : ''}<div class="fp-head"${compact ? ' hidden' : ''}>${avatar(it.owner)}<div class="grow fp-line"><b>${esc(it.owner === me() ? 'You' : nameOf(it.owner))}</b><button class="fp-time" data-a="ppl-when" data-t="${p ? p.created : it.sort}">${p ? when(p.created) : when(todayStr(new Date(it.sort)))}</button>${to ? `<span class="fp-time">${to.replace(/^ · /, '')}</span>` : ''}</div>
+      ${compact ? `<p class="fp-date">${p ? when(p.created) : when(todayStr(new Date(it.sort)))}</p>` : ''}<div class="fp-head"${compact ? ' hidden' : ''}>${avatar(it.owner)}<div class="grow fp-line"><b>${esc(it.owner === me() ? 'You' : nameOf(it.owner))}</b><button class="fp-time" data-a="ppl-when" data-t="${p ? p.created : it.sort}">${p ? when(p.created) : when(todayStr(new Date(it.sort)))}</button>${to ? `<span class="fp-time">${to.replace(/^, /, '')}</span>` : ''}</div>
         ${it.owner !== me() ? `<button class="fp-more" data-a="ppl-person-menu" data-id="${it.owner}" ${p ? `data-post="${p.id}"` : ''} aria-label="More options">${icon('more')}</button>` : p ? `<button class="fp-more" data-a="ppl-post-del" data-id="${p.id}" aria-label="Delete post">${icon('trash')}</button>` : ''}</div>
       ${body}
       ${who.length ? `<button class="fp-who" data-a="ppl-who" ${attrs}><span class="fp-faces" aria-hidden="true">${who.slice(0, 3).map((x) => avatar(x.id)).join('')}</span><span>${esc(whoText(who))} gave big ups</span></button>` : ''}
       ${last ? `<button class="fp-last" data-a="ppl-comments" ${attrs}><b>${esc(last.user.id === me() ? 'You' : last.user.name.split(' ')[0])}</b> ${esc(last.text.slice(0, 90))}${notes.length > 1 ? `<span>View all ${notes.length}</span>` : ''}</button>` : ''}
       ${!compact && it.owner !== me() && !notes.some((n) => n.user.id === me()) ? `<div class="fp-quick" role="group" aria-label="Quick reply">${(it.workout?.bests?.length || p?.kind === 'record' ? ['Huge PR', 'Strong', 'Let\'s go'] : ['Strong', 'Let\'s go', 'Nice work']).map((q) => `<button data-a="ppl-quick-feed" ${attrs} data-v="${q}">${q}</button>`).join('')}</div>` : ''}
       <div class="fp-actions">
-        ${it.owner === me() ? '' : `<button class="fp-btn ${liked ? 'on' : ''}${pv().burst === `${it.owner}:${it.key}` ? ' burst' : ''}" data-a="ppl-cheer" ${attrs} aria-pressed="${liked}">${icon('up')}${liked ? 'Big ups given' : 'Big ups'}${who.length ? ` · ${who.length}` : ''}</button>`}
-        <button class="fp-btn" data-a="ppl-comments" ${attrs}>${icon('note')}Comment${notes.length ? ` · ${notes.length}` : ''}</button>
+        ${it.owner === me() ? '' : `<button class="fp-btn ${liked ? 'on' : ''}${pv().burst === `${it.owner}:${it.key}` ? ' burst' : ''}" data-a="ppl-cheer" ${attrs} aria-pressed="${liked}">${icon('up')}${liked ? 'Big ups given' : 'Big ups'}${who.length ? `, ${who.length}` : ''}</button>`}
+        <button class="fp-btn" data-a="ppl-comments" ${attrs}>${icon('note')}Comment${notes.length ? `, ${notes.length}` : ''}</button>
       </div>
     </article>`;
   }
@@ -476,7 +476,7 @@ export function createPeople(ctx) {
     const nth = (n) => `${n}${['th', 'st', 'nd', 'rd'][n % 10 > 3 || [11, 12, 13].includes(n % 100) ? 0 : n % 10]}`;
     const range = `${ctx.fmtDate(p.start).replace(/^\w+,\s*/, '')} to ${ctx.fmtDate(addDays(p.start, 6)).replace(/^\w+,\s*/, '')}`;
     return `<section class="recap-card"><button class="rc-x" data-a="ppl-recap-hide" data-v="${p.start}" aria-label="Hide">${icon('x')}</button>
-      <span class="rc-label">Your week · ${esc(range)}</span><b class="rc-big">${p.workouts} ${p.workouts === 1 ? 'workout' : 'workouts'}</b>
+      <span class="rc-label">Your week, ${esc(range)}</span><b class="rc-big">${p.workouts} ${p.workouts === 1 ? 'workout' : 'workouts'}</b>
       <div class="rc-row"><div><b>${p.sets}</b><span>hard sets</span></div><div><b>${Math.floor(p.minutes / 60)}h ${p.minutes % 60}m</b><span>training</span></div>${r.of > 1 ? `<div><b>${nth(r.place)}</b><span>of ${r.of} friends</span></div>` : ''}</div>
       ${p.best ? `<p class="rc-best">Best: <b>${esc(p.best.ex)}</b>${p.best.pct ? `, new best +${esc(p.best.pct)}%` : ''}</p>` : ''}
       <button class="btn block rc-share" data-a="ppl-recap-share">Share as an image</button></section>`;
@@ -491,7 +491,7 @@ export function createPeople(ctx) {
     g.fillStyle = grad; g.fillRect(0, 0, 1080, 1350);
     try { await document.fonts?.load('900 120px Archivo'); } catch {}
     const font = (w, s) => `${w} ${s}px Archivo, Arial, sans-serif`;
-    g.fillStyle = '#c9d6ee'; g.font = font(800, 40); g.fillText(`MY WEEK · ${p.start}`, 90, 170);
+    g.fillStyle = '#c9d6ee'; g.font = font(800, 40); g.fillText(`MY WEEK, ${p.start}`, 90, 170);
     g.fillStyle = '#ffffff'; g.font = font(900, 170); g.fillText(`${p.workouts}`, 90, 380); g.font = font(800, 70); g.fillText(p.workouts === 1 ? 'workout' : 'workouts', 90, 470);
     const stat = (x, v, l) => { g.fillStyle = '#ffffff'; g.font = font(900, 84); g.fillText(v, x, 700); g.fillStyle = '#c9d6ee'; g.font = font(700, 36); g.fillText(l, x, 750); };
     stat(90, String(p.sets), 'hard sets'); stat(430, `${Math.floor(p.minutes / 60)}h ${p.minutes % 60}m`, 'training'); if (r.of > 1) stat(790, `#${r.place}`, `of ${r.of} friends`);
@@ -505,7 +505,7 @@ export function createPeople(ctx) {
     const today = todayStr();
     const list = (data.together || []).filter((t) => t.date >= today && (t.status === 'accepted' || t.a === me()));
     if (!list.length) return '';
-    return `<div class="list-group together">${list.map((t) => { const other = t.a === me() ? t.b : t.a; return `<div class="list-row">${avatar(other)}<span class="grow"><b>${esc(t.title || 'Training')} with ${esc(nameOf(other).split(' ')[0])}</b><span class="pick-sub">${esc(ctx.fmtDate(t.date))}${t.time ? ` · ${fmtTime(t.time)}` : ''}${t.place ? ` · ${esc(t.place)}` : ''} · ${t.status === 'accepted' ? 'Confirmed' : 'Waiting'}</span></span><button class="mini" data-a="ppl-tg-cancel" data-id="${t.id}">${t.a === me() && t.status === 'pending' ? 'Cancel' : "Can't make it"}</button></div>`; }).join('')}</div>`;
+    return `<div class="list-group together">${list.map((t) => { const other = t.a === me() ? t.b : t.a; return `<div class="list-row">${avatar(other)}<span class="grow"><b>${esc(t.title || 'Training')} with ${esc(nameOf(other).split(' ')[0])}</b><span class="pick-sub">${esc(ctx.fmtDate(t.date))}${t.time ? `, ${fmtTime(t.time)}` : ''}${t.place ? `, ${esc(t.place)}` : ''}, ${t.status === 'accepted' ? 'Confirmed' : 'Waiting'}</span></span><button class="mini" data-a="ppl-tg-cancel" data-id="${t.id}">${t.a === me() && t.status === 'pending' ? 'Cancel' : "Can't make it"}</button></div>`; }).join('')}</div>`;
   }
   const fmtTime = (hm) => { const [h, m] = hm.split(':').map(Number); return new Date(2000, 0, 1, h, m).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' }); };
   function togetherSheet(id) {
@@ -525,7 +525,7 @@ export function createPeople(ctx) {
     const t = (data?.together || []).find((x) => x.date === date && x.status === 'accepted');
     if (!t) return '';
     const other = t.a === me() ? t.b : t.a;
-    return `<div class="slim-banner together-banner">${avatar(other)}<span class="grow">Training with <b>${esc(nameOf(other).split(' ')[0])}</b>${t.time ? ` at ${fmtTime(t.time)}` : ''}${t.place ? ` · ${esc(t.place)}` : ''}</span></div>`;
+    return `<div class="slim-banner together-banner">${avatar(other)}<span class="grow">Training with <b>${esc(nameOf(other).split(' ')[0])}</b>${t.time ? ` at ${fmtTime(t.time)}` : ''}${t.place ? `, ${esc(t.place)}` : ''}</span></div>`;
   }
 
   function nudges() {
@@ -549,7 +549,7 @@ export function createPeople(ctx) {
     if (!w) return;
     const rows = (w.ex || []).map((e) => `<div class="past-ex open"><b>${esc(e.name)}${e.best ? ' <span class="wl-best">new best</span>' : ''}</b><ol class="past-sets">${e.reps.map((r, i) => `<li><span class="ps-no">${i + 1}</span><span class="ps-val tnum">${e.w ? `${wt(e.w[i])} × ${r}` : `${r} reps`}</span><span class="ps-note"></span></li>`).join('')}</ol></div>`).join('');
     const known = (w.ex || []).filter((e) => ctx.db.exercises[e.id]);
-    ctx.openSheet(`<h2>${esc(w.name || 'Workout')}</h2><p class="muted small">${owner === me() ? 'You' : esc(nameOf(owner))} · ${ctx.fmtDate(w.date)}${w.minutes ? ` · ${w.minutes} min` : ''}${w.sets ? ` · ${w.sets} sets` : ''}</p>
+    ctx.openSheet(`<h2>${esc(w.name || 'Workout')}</h2><p class="muted small">${owner === me() ? 'You' : esc(nameOf(owner))}, ${ctx.fmtDate(w.date)}${w.minutes ? `, ${w.minutes} min` : ''}${w.sets ? `, ${w.sets} sets` : ''}</p>
       ${rows}
       ${owner !== me() && known.length ? `<h3 class="sheet-h">Try this workout</h3>
         <button class="btn primary block" data-a="ppl-try" data-o="${owner}" data-i="${esc(key)}" data-v="now">Start it now</button>
@@ -628,7 +628,7 @@ export function createPeople(ctx) {
     const item = (g) => `<button class="tro" data-a="ppl-trophies" data-id="${id}">${artOf(g, 54, mine)}<span>${esc(TROPHY[g.id].name)}</span>${TROPHY[g.id].line === 'club' ? `<span class="tro-lifted${liftedOf(g) ? '' : ' to'}">${liftedOf(g) ? 'Lifted' : mine ? 'To lift' : ''}</span>` : ''}</button>`;
     const next = mine ? Object.values(trophyCase(ctx.db).next).sort((p, q) => q.pct - p.pct)[0] : null;
     return `<section class="card trophy-shelf"><div class="row between"><h3>Trophies</h3><button class="link-btn" data-a="ppl-trophies" data-id="${id}">${got.length ? `All ${got.length}` : 'See them'}</button></div>
-      ${laurel ? `<button class="tro-streak" data-a="ppl-trophies" data-id="${id}">${artOf(laurel, 64)}<span class="grow"><b>${esc(TROPHY[laurel.id].name)}</b><span class="pick-sub">${now >= TROPHY[laurel.id].at ? `Holding it · ${now} weeks now` : `Earned ${esc(ctx.fmtDate(laurel.date))}`}</span></span></button>` : ''}
+      ${laurel ? `<button class="tro-streak" data-a="ppl-trophies" data-id="${id}">${artOf(laurel, 64)}<span class="grow"><b>${esc(TROPHY[laurel.id].name)}</b><span class="pick-sub">${now >= TROPHY[laurel.id].at ? `Holding it, ${now} weeks now` : `Earned ${esc(ctx.fmtDate(laurel.date))}`}</span></span></button>` : ''}
       ${plates.length ? `<div class="tro-group"><span class="tro-label">Strength and workouts</span><div class="tro-rack">${plates.map(item).join('')}</div></div>` : ''}
       ${medals.length ? `<div class="tro-group"><span class="tro-label">Runs and races</span><div class="tro-row">${medals.map(item).join('')}</div></div>` : ''}
       ${!got.length ? '<p class="muted small">Your first workout earns the first one.</p>' : ''}
@@ -639,10 +639,10 @@ export function createPeople(ctx) {
     const got = new Map(trophiesOf(id).map((g) => [g.id, g.date]));
     const liftedAt = new Map(trophiesOf(id).map((g) => [g.id, liftedOf(g)]));
     const tc = mine ? trophyCase(ctx.db) : null;
-    ctx.openSheet(`<h2>Trophies${mine ? '' : ` · ${esc(nameOf(id).split(' ')[0])}`}</h2>${Object.entries(LINES).map(([line, L]) => {
+    ctx.openSheet(`<h2>${mine ? 'Trophies' : `${esc(nameOf(id).split(' ')[0])}'s trophies`}</h2>${Object.entries(LINES).map(([line, L]) => {
       const steps = L.steps.filter(([sid]) => mine || got.has(sid));
       if (!steps.length) return '';
-      return `<h3 class="sheet-h">${esc(L.name)}</h3><div class="tro-grid">${steps.map(([sid]) => { const t = TROPHY[sid]; const d = got.get(sid); return `<div class="tro-cell${d ? '' : ' locked'}">${artOf({ id: sid, date: d, lifted: liftedAt.get(sid) }, 52, mine)}<b>${esc(t.name)}</b><span>${d ? `${ctx.fmtDate(d)}${liftedAt.get(sid) ? ` · <b class="tro-lifted">Lifted ${ctx.fmtDate(liftedAt.get(sid)).replace(/^\w+,\s*/, '')}</b>` : ''}` : `${(Math.round((tc?.progress[line] || 0) * 10) / 10).toLocaleString()} of ${t.at.toLocaleString()}`}</span></div>`; }).join('')}</div>`;
+      return `<h3 class="sheet-h">${esc(L.name)}</h3><div class="tro-grid">${steps.map(([sid]) => { const t = TROPHY[sid]; const d = got.get(sid); return `<div class="tro-cell${d ? '' : ' locked'}">${artOf({ id: sid, date: d, lifted: liftedAt.get(sid) }, 52, mine)}<b>${esc(t.name)}</b><span>${d ? `${ctx.fmtDate(d)}${liftedAt.get(sid) ? `, <b class="tro-lifted">Lifted ${ctx.fmtDate(liftedAt.get(sid)).replace(/^\w+,\s*/, '')}</b>` : ''}` : `${(Math.round((tc?.progress[line] || 0) * 10) / 10).toLocaleString()} of ${t.at.toLocaleString()}`}</span></div>`; }).join('')}</div>`;
     }).join('')}
     <h3 class="sheet-h">How the colors work</h3>
     <div class="tro-key">${[1, 2, 3, 4, 5].map((n) => `<div>${trophySvg({ shape: 'plate', tier: n, label: '', unit: '' }, 30)}${trophySvg({ shape: 'medal', tier: n, label: '', unit: '' }, 30)}<span>${TIER_WORDS[n]}</span></div>`).join('')}</div>
@@ -655,7 +655,7 @@ export function createPeople(ctx) {
     if (!lifts.length && !recs.length) return '';
     return `<section class="card strength-glance"><h3>Strength</h3>
       ${lifts.map((l) => `<div class="kv"><span>${esc(l.name)}</span><b class="${l.pct >= 0 ? 'up' : 'down'}">${l.pct > 0 ? '+' : ''}${l.pct}%<small> in 8 weeks</small></b></div>`).join('')}
-      ${recs.length ? `<p class="small sg-recs"><b>Recent bests:</b> ${recs.map((r) => `${esc(r.ex)}${r.pct ? ` +${esc(r.pct)}%` : ''}`).join(' · ')}</p>` : ''}</section>`;
+      ${recs.length ? `<p class="small sg-recs"><b>Recent bests:</b> ${recs.map((r) => `${esc(r.ex)}${r.pct ? ` +${esc(r.pct)}%` : ''}`).join(', ')}</p>` : ''}</section>`;
   }
   // Activity on a profile, grouped by week, without repeating the person on every card.
   function byWeek(items) {
@@ -676,7 +676,7 @@ export function createPeople(ctx) {
     const head = `<header class="top"><button class="back" data-a="ppl-profile-back" aria-label="Back">${icon('left')}</button><div class="grow"><h1>Profile</h1></div></header>`;
     if (!mine && !l) return `${head}<p class="muted small pad">Not connected any more.</p>`;
     const pr = profOf(id);
-    const meta = [pr?.gym, GOAL_LABELS[pr?.goal] && `Training for ${GOAL_LABELS[pr.goal].toLowerCase()}`].filter(Boolean).map(esc).join(' · ');
+    const meta = [pr?.gym, GOAL_LABELS[pr?.goal] && `Training for ${GOAL_LABELS[pr.goal].toLowerCase()}`].filter(Boolean).map(esc).join(', ');
     const intro = `<section class="profile-intro">${avatar(id, 'xl')}<div class="grow">
         <h2>${esc(mine ? myName() : nameOf(id))}</h2>
         ${pr?.handle ? `<p class="muted small">@${esc(pr.handle)}</p>` : ''}
@@ -696,7 +696,7 @@ export function createPeople(ctx) {
       ${strengthBlock(c)}
       ${trophyShelf(id)}
       <details class="profile-more" hidden><summary>Strength and records</summary>
-        <div class="kv-list"><div class="kv"><span>Strength change, 4 weeks</span><b class="${(p.pct ?? 0) >= 0 ? 'up' : 'down'}">${fmtPct(p.pct)}</b></div>${w.cardioMin ? `<div class="kv"><span>Cardio this week</span><b>${w.cardioMin} min</b></div>` : ''}<div class="kv"><span>Hard sets this week</span><b>${w.sets}</b></div>${p.lifts.slice(0, 6).map((x) => `<div class="kv"><span>${esc(x.name)}</span><b>${fmtPct(x.pct)}</b></div>`).join('')}${records.map((r) => `<div class="kv"><span>${esc(r.ex)} · ${ctx.fmtDate(r.date)}</span><b>${r.pct ? `+${r.pct}%` : 'New'}</b></div>`).join('')}</div>
+        <div class="kv-list"><div class="kv"><span>Strength change, 4 weeks</span><b class="${(p.pct ?? 0) >= 0 ? 'up' : 'down'}">${fmtPct(p.pct)}</b></div>${w.cardioMin ? `<div class="kv"><span>Cardio this week</span><b>${w.cardioMin} min</b></div>` : ''}<div class="kv"><span>Hard sets this week</span><b>${w.sets}</b></div>${p.lifts.slice(0, 6).map((x) => `<div class="kv"><span>${esc(x.name)}</span><b>${fmtPct(x.pct)}</b></div>`).join('')}${records.map((r) => `<div class="kv"><span>${esc(r.ex)}, ${ctx.fmtDate(r.date)}</span><b>${r.pct ? `+${r.pct}%` : 'New'}</b></div>`).join('')}</div>
       </details>
       <h2 class="group-title">Activity</h2><section class="feed-card flat">${items.length ? byWeek(items.slice(0, 20)) : '<p class="muted small">Nothing in the last two weeks.</p>'}</section>
       ${mine ? '' : `<button class="btn plain block" data-a="ppl-person-menu" data-id="${id}">More</button>`}
@@ -740,7 +740,7 @@ export function createPeople(ctx) {
   function commentsSheet(owner, item) {
     const list = (data.comments || []).filter((c) => c.owner === owner && c.item === item);
     ctx.openSheet(`<h2>Comments</h2>
-      ${list.length ? `<div class="thread">${list.map((c) => `<div class="msg ${c.user.id === me() ? 'mine' : ''}"><span class="pick-sub">${esc(c.user.id === me() ? 'You' : c.user.name)} · ${when(c.created)}</span><p>${esc(c.text)}</p>${c.user.id === me() || owner === me() ? `<button class="text-link small-link" data-a="ppl-comment-del" data-id="${c.id}" data-o="${owner}" data-i="${esc(item)}">Delete</button>` : ''}${c.user.id !== me() ? ` <button class="text-link small-link" data-a="ppl-report" data-k="comment" data-id="${c.id}" data-u="${c.user.id}" data-n="${esc(c.user.name)}">Report</button>` : ''}</div>`).join('')}</div>` : '<p class="muted small">No comments yet.</p>'}
+      ${list.length ? `<div class="thread">${list.map((c) => `<div class="msg ${c.user.id === me() ? 'mine' : ''}"><span class="pick-sub">${esc(c.user.id === me() ? 'You' : c.user.name)}, ${when(c.created)}</span><p>${esc(c.text)}</p>${c.user.id === me() || owner === me() ? `<button class="text-link small-link" data-a="ppl-comment-del" data-id="${c.id}" data-o="${owner}" data-i="${esc(item)}">Delete</button>` : ''}${c.user.id !== me() ? ` <button class="text-link small-link" data-a="ppl-report" data-k="comment" data-id="${c.id}" data-u="${c.user.id}" data-n="${esc(c.user.name)}">Report</button>` : ''}</div>`).join('')}</div>` : '<p class="muted small">No comments yet.</p>'}
       ${owner !== me() ? `<div class="chips wrap quick-replies">${['Strong', 'Nice work', "Let's go", 'Huge'].map((t) => `<button class="chip" data-a="ppl-quick" data-v="${esc(t)}" data-o="${owner}" data-i="${esc(item)}">${t}</button>`).join('')}</div>` : ''}
       <div class="field"><textarea id="ppl-comment" rows="2" maxlength="500" placeholder="Add a comment"></textarea></div>
       <button class="btn primary block" data-a="ppl-comment-send" data-o="${owner}" data-i="${esc(item)}">Send</button>`);
@@ -780,7 +780,7 @@ export function createPeople(ctx) {
       how = f.length ? group('What to show', f.map(([k, l]) => chip('ppl-hl-show', k, l, (c.hlShow || {})[k] !== false)).join('')) : '<p class="muted small">Add a distance or time to this run to post it.</p>';
     }
     const built = hlBuilt(c);
-    return `${group('Workout or run', list.map((a) => chip('ppl-hl-src', a.id, `${esc(ctx.fmtDate(a.date))} · ${esc(a.name)}`, a.id === c.hlSrc)).join('') + (full.length > 4 ? `<button class="chip" data-a="ppl-hl-more">${c.hlAll ? 'Fewer' : 'More'}</button>` : ''))}
+    return `${group('Workout or run', list.map((a) => chip('ppl-hl-src', a.id, `${esc(ctx.fmtDate(a.date))}, ${esc(a.name)}`, a.id === c.hlSrc)).join('') + (full.length > 4 ? `<button class="chip" data-a="ppl-hl-more">${c.hlAll ? 'Fewer' : 'More'}</button>` : ''))}
       ${items.length > 1 ? group('Lift or run', items.map((x, i) => chip('ppl-hl-item', i, esc(x.name), i === (c.hlItem || 0))).join('')) : ''}
       ${how}
       ${built ? `<div class="hl-preview"><span class="pick-sub">Preview</span>${hlHtml(built)}</div>` : ''}`;
@@ -791,17 +791,17 @@ export function createPeople(ctx) {
     const chip = (k, l, n) => `<button class="chip ${c.kind === k ? 'on' : ''}" data-a="ppl-c-kind" data-v="${k}" ${n === 0 ? 'disabled' : ''}>${l}</button>`;
     const pick = (list, label) => `<div class="list-group pick-list">${list.map((x, i) => `<button class="list-row ${c.ref === i ? 'picked' : ''}" data-a="ppl-c-ref" data-v="${i}" aria-pressed="${c.ref === i}"><span class="grow">${label(x)}</span>${c.ref === i ? icon('check', 'chev') : ''}</button>`).join('')}</div>`;
     let body = '';
-    if (c.kind === 'record') body = ch.records.length ? pick(ch.records, (r) => `<b>${esc(r.name)}</b><span class="pick-sub">${wt(r.weight)} × ${r.reps} · ${ctx.fmtDate(r.date)}${r.pct ? ` · up ${r.pct}%` : ''}</span>`) : '<p class="muted small">No new bests in the last few weeks yet.</p>';
-    if (c.kind === 'workout') body = pick(ch.workouts, (w) => `<b>${esc(w.name)}</b><span class="pick-sub">${ctx.fmtDate(w.date)} · ${w.sets} sets${w.prs ? ` · ${w.prs} records` : ''}</span>`);
+    if (c.kind === 'record') body = ch.records.length ? pick(ch.records, (r) => `<b>${esc(r.name)}</b><span class="pick-sub">${wt(r.weight)} × ${r.reps}, ${ctx.fmtDate(r.date)}${r.pct ? `, up ${r.pct}%` : ''}</span>`) : '<p class="muted small">No new bests in the last few weeks yet.</p>';
+    if (c.kind === 'workout') body = pick(ch.workouts, (w) => `<b>${esc(w.name)}</b><span class="pick-sub">${ctx.fmtDate(w.date)}, ${w.sets} sets${w.prs ? `, ${w.prs} records` : ''}</span>`);
     if (c.kind === 'progress') body = ch.prog.length ? pick(ch.prog, (l) => `<b>${esc(l.name)}</b><span class="pick-sub">${l.pct > 0 ? '+' : ''}${l.pct.toFixed(1)}% over about 8 weeks</span>`) : '<p class="muted small">Log a few weeks of a lift to share its progress.</p>';
     if (c.kind === 'highlight') body = highlightPicker(c);
     if (c.kind === 'win') {
       const wins = accomplishments(ctx.db, todayStr());
-      body = wins.length ? pick(wins, (w) => `<b>${esc(w.title)}</b><span class="pick-sub">${esc(w.label)}${w.w ? ` · ${wt(w.w)}${w.r > 1 ? ` × ${w.r}` : ''}` : w.big && w.big !== w.title ? ` · ${esc(w.big)}` : ''}</span>`) + (wins[c.ref] ? `<div class="hl-preview"><span class="pick-sub">Preview</span>${hlHtml({ ...wins[c.ref], name: wins[c.ref].title })}</div>` : '') : '<p class="muted small">Keep training. Maxes, streaks, clubs and running bests show up here.</p>';
+      body = wins.length ? pick(wins, (w) => `<b>${esc(w.title)}</b><span class="pick-sub">${esc(w.label)}${w.w ? `, ${wt(w.w)}${w.r > 1 ? ` × ${w.r}` : ''}` : w.big && w.big !== w.title ? `, ${esc(w.big)}` : ''}</span>`) + (wins[c.ref] ? `<div class="hl-preview"><span class="pick-sub">Preview</span>${hlHtml({ ...wins[c.ref], name: wins[c.ref].title })}</div>` : '') : '<p class="muted small">Keep training. Maxes, streaks, clubs and running bests show up here.</p>';
     }
     const picked = c.kind === 'record' ? ch.records[c.ref] : null;
     const pickedArt = picked && c.showWeight && ctx.db.exercises?.[picked.exId] ? loadArt(ctx.db.exercises[picked.exId], picked.weight, activeGym(ctx.db)) : '';
-    if (pickedArt) body += `<div class="post-metric has-art">${pickedArt}<span class="pm-label">New best · ${esc(picked.name)}</span><b class="num">${wt(picked.weight)} × ${picked.reps}</b>${picked.pct ? `<span class="pm-sub">Up ${picked.pct}%</span>` : ''}</div>`;
+    if (pickedArt) body += `<div class="post-metric has-art">${pickedArt}<span class="pm-label">New best, ${esc(picked.name)}</span><b class="num">${wt(picked.weight)} × ${picked.reps}</b>${picked.pct ? `<span class="pm-sub">Up ${picked.pct}%</span>` : ''}</div>`;
     const weightToggle = c.kind === 'record' || c.kind === 'progress' ? `<label class="list-row toggle"><span class="grow">Show the weight<span class="pick-sub">Off shows only the percentage</span></span><input type="checkbox" data-a="ppl-c-weight" ${c.showWeight ? 'checked' : ''}></label>` : '';
     const files = (c.files || []).map((f, i) => `<div class="cf-thumb">${f.kind === 'video' ? `<video src="${f.url}" muted playsinline></video>` : `<img src="${f.url}" alt="">`}<button class="cf-x" data-a="ppl-c-file-del" data-v="${i}" aria-label="Remove">${icon('x')}</button></div>`).join('');
     ctx.openSheet(`<h2>Share</h2>
@@ -846,21 +846,21 @@ export function createPeople(ctx) {
     return `<h2 class="group-title">Clients</h2><div class="list-group">${myClients().map((l) => {
       const w = weekOf(cardOf(l.user.id)); const p = progressOf(cardOf(l.user.id)); const n = unread(l);
       const pending = (data.proposals || []).some((x) => x.status === 'pending' && x.client === l.user.id);
-      return `<button class="list-row" data-a="ppl-client" data-id="${l.user.id}"><span class="grow"><b>${esc(l.user.name)}</b><span class="pick-sub">${w.done}${w.planned ? `/${w.planned}` : ''} workouts this week · ${fmtPct(p.pct)} strength${pending ? ' · suggestion pending' : ''}</span></span>${n ? `<span class="badge">${n}</span>` : ''}${icon('right', 'chev')}</button>`;
+      return `<button class="list-row" data-a="ppl-client" data-id="${l.user.id}"><span class="grow"><b>${esc(l.user.name)}</b><span class="pick-sub">${w.done}${w.planned ? `/${w.planned}` : ''} workouts this week, ${fmtPct(p.pct)} strength${pending ? ', suggestion pending' : ''}</span></span>${n ? `<span class="badge">${n}</span>` : ''}${icon('right', 'chev')}</button>`;
     }).join('')}</div>`;
   }
 
   function sentRequests() {
     const out = data?.requests?.out || [];
     if (!out.length) return '';
-    return `<h2 class="group-title">Requests sent</h2><div class="list-group">${out.map((r) => `<div class="list-row">${avatar(r.user.id)}<span class="grow"><b>${esc(r.user.name)}</b><span class="pick-sub">Waiting · ${ago(todayStr(new Date(r.created)))}</span></span><button class="mini" data-a="ppl-req-cancel" data-id="${r.user.id}">Cancel</button></div>`).join('')}</div>`;
+    return `<h2 class="group-title">Requests sent</h2><div class="list-group">${out.map((r) => `<div class="list-row">${avatar(r.user.id)}<span class="grow"><b>${esc(r.user.name)}</b><span class="pick-sub">Waiting, ${ago(todayStr(new Date(r.created)))}</span></span><button class="mini" data-a="ppl-req-cancel" data-id="${r.user.id}">Cancel</button></div>`).join('')}</div>`;
   }
 
   function openInvites() {
     const inv = data?.invites || [];
     if (!inv.length) return '';
     const kinds = { friend: 'Friend invite', coach: 'Coach invite (they coach you)', client: 'Client invite (you coach them)' };
-    return `<h2 class="group-title">Open invites</h2><div class="list-group">${inv.map((i) => `<div class="list-row"><span class="grow"><b class="mono">${esc(i.code)}</b><span class="pick-sub">${kinds[i.kind]} · expires ${ctx.fmtDate(addDays(todayStr(new Date(i.created)), 7))}</span></span><button class="mini" data-a="ppl-share" data-v="${esc(i.code)}">Share</button><button class="mini" data-a="ppl-invite-cancel" data-v="${esc(i.code)}">Cancel</button></div>`).join('')}</div>`;
+    return `<h2 class="group-title">Open invites</h2><div class="list-group">${inv.map((i) => `<div class="list-row"><span class="grow"><b class="mono">${esc(i.code)}</b><span class="pick-sub">${kinds[i.kind]}, expires ${ctx.fmtDate(addDays(todayStr(new Date(i.created)), 7))}</span></span><button class="mini" data-a="ppl-share" data-v="${esc(i.code)}">Share</button><button class="mini" data-a="ppl-invite-cancel" data-v="${esc(i.code)}">Cancel</button></div>`).join('')}</div>`;
   }
 
   // ---------- Sheets ----------
@@ -876,7 +876,7 @@ export function createPeople(ctx) {
     ctx.openSheet(`<h2>Add friends</h2>
       <div class="field"><span>Find by username</span><div class="row"><div class="handle-in grow"><span>@</span><input id="ppl-find-q" type="text" autocapitalize="none" autocomplete="off" spellcheck="false" enterkeyhint="search" value="${esc(f.q)}" placeholder="username"></div><button class="btn primary" data-a="ppl-find-go">Find</button></div></div>
       ${f.err ? `<p class="muted small">${esc(f.err)}</p>` : ''}
-      ${r ? `<div class="find-card">${avatarOf(r.user.id, r.user.name, r.profile.photo, 'md')}<div class="grow"><b>${esc(r.user.name)}</b><span class="pick-sub">@${esc(r.profile.handle)}${r.profile.gym ? ` · ${esc(r.profile.gym)}` : ''}</span>${r.profile.bio ? `<span class="pick-sub">${esc(r.profile.bio)}</span>` : ''}</div>
+      ${r ? `<div class="find-card">${avatarOf(r.user.id, r.user.name, r.profile.photo, 'md')}<div class="grow"><b>${esc(r.user.name)}</b><span class="pick-sub">@${esc(r.profile.handle)}${r.profile.gym ? `, ${esc(r.profile.gym)}` : ''}</span>${r.profile.bio ? `<span class="pick-sub">${esc(r.profile.bio)}</span>` : ''}</div>
         ${st === 'friend' ? '<span class="muted small">Friends</span>' : st === 'sent' ? '<span class="muted small">Requested</span>' : `<button class="btn sm primary" data-a="ppl-request" data-id="${r.user.id}">${st === 'received' ? 'Accept' : 'Add'}</button>`}</div>` : ''}
       <p class="muted small">${myHandle() ? `You're <b>@${esc(myHandle())}</b>. <button class="text-link small-link" data-a="ppl-share-profile">Share it</button>` : 'Choose a username so friends can find you. <button class="text-link small-link" data-a="ppl-edit-profile">Set up your profile</button>'}</p>
       <h3 class="sheet-h">Or send an invite</h3>
@@ -1045,7 +1045,7 @@ export function createPeople(ctx) {
         else same += 1;
       }
       for (const [eid, b] of before) if (!after.has(eid)) lines.push(`<li class="del">${fmtItem(b)}</li>`);
-      return `<div class="diff-day"><b>${FULL_DAY[day]}${next.name ? ` · ${esc(next.name)}` : ''}</b><ul class="diff">${lines.join('')}</ul>${same ? `<p class="muted small">${same} other ${same === 1 ? 'exercise stays' : 'exercises stay'} the same.</p>` : ''}</div>`;
+      return `<div class="diff-day"><b>${FULL_DAY[day]}${next.name ? `, ${esc(next.name)}` : ''}</b><ul class="diff">${lines.join('')}</ul>${same ? `<p class="muted small">${same} other ${same === 1 ? 'exercise stays' : 'exercises stay'} the same.</p>` : ''}</div>`;
     }).join('');
     ctx.openSheet(`<h2>Plan changes from ${esc(nameOf(p.coach))}</h2>
       ${p.note ? `<p class="small">“${esc(p.note)}”</p>` : ''}
@@ -1104,11 +1104,11 @@ export function createPeople(ctx) {
     const recent = (data.proposals || []).find((x) => x.status !== 'pending' && x.client === id);
     const msgs = (data.messages || []).filter((m) => m.link === l.id).sort((a, b) => a.created - b.created).slice(-12);
     markSeen(l.id);
-    const sessionNames = Object.fromEntries(cl.sessions.map((s) => [s.id, `${ctx.fmtDate(s.date)} · ${cl.plan[s.day]?.name || 'workout'}`]));
+    const sessionNames = Object.fromEntries(cl.sessions.map((s) => [s.id, `${ctx.fmtDate(s.date)}, ${cl.plan[s.day]?.name || 'workout'}`]));
     const order = weekOrder().filter((d) => cl.plan[d]);
     let out = `${head}
       <section class="card"><h3>This week</h3><div class="kv-list">
-        <div class="kv"><span>Workouts</span><b>${w.done}${w.planned ? ` of ${w.planned}` : ''} · ${w.sets} sets</b></div>
+        <div class="kv"><span>Workouts</span><b>${w.done}${w.planned ? ` of ${w.planned}` : ''}, ${w.sets} sets</b></div>
         <div class="kv"><span>Streak</span><b>${c?.streak || 0} ${c?.streak === 1 ? "week" : "weeks"}</b></div>
         <div class="kv"><span>Strength, 4 weeks</span><b>${fmtPct(p.pct)}</b></div>
       </div><p class="muted small">Shares: ${shared.length ? shared.join(', ') : 'weekly summary only'}.</p></section>
@@ -1119,11 +1119,11 @@ export function createPeople(ctx) {
       out += `<h2 class="group-title">Plan</h2>
         ${pending ? `<div class="notice-card"><b>Suggestion sent</b><p class="small">${Object.keys(pending.data.days).length} ${Object.keys(pending.data.days).length === 1 ? 'day' : 'days'}, waiting for ${esc(l.user.name)}.</p><div class="row"><button class="btn" data-a="ppl-withdraw" data-id="${pending.id}">Withdraw</button></div></div>` : ''}
         ${!pending && recent ? `<p class="muted small pad">Last suggestion ${recent.status} ${recent.decided ? ctx.fmtDate(todayStr(new Date(recent.decided))) : ''}.</p>` : ''}
-        <div class="list-group">${order.map((d) => `<div class="list-row"><span class="grow"><b>${FULL_DAY[d]} · ${esc(cl.plan[d].name || '')}</b><span class="pick-sub">${cl.plan[d].items.map((it) => esc(exNameFor(cl, it.exerciseId))).join(', ')}</span></span></div>`).join('') || '<div class="list-row"><span class="grow muted">No plan yet</span></div>'}</div>
+        <div class="list-group">${order.map((d) => `<div class="list-row"><span class="grow"><b>${FULL_DAY[d]}, ${esc(cl.plan[d].name || '')}</b><span class="pick-sub">${cl.plan[d].items.map((it) => esc(exNameFor(cl, it.exerciseId))).join(', ')}</span></span></div>`).join('') || '<div class="list-row"><span class="grow muted">No plan yet</span></div>'}</div>
         <button class="btn primary block" data-a="ppl-edit">Suggest changes</button>`;
     }
     if (perms.workouts) {
-      out += `<h2 class="group-title">Recent workouts</h2><div class="list-group">${cl.sessions.slice(0, 8).map((s) => `<details class="list-row sess"><summary><span class="grow"><b>${ctx.fmtDate(s.date)} · ${esc(cl.plan[s.day]?.name || (s.freestyle ? 'Custom workout' : 'Workout'))}</b><span class="pick-sub">${s.entries.length} exercises${s.prs?.length ? ` · ${s.prs.length} records` : ''}</span></span></summary>
+      out += `<h2 class="group-title">Recent workouts</h2><div class="list-group">${cl.sessions.slice(0, 8).map((s) => `<details class="list-row sess"><summary><span class="grow"><b>${ctx.fmtDate(s.date)}, ${esc(cl.plan[s.day]?.name || (s.freestyle ? 'Custom workout' : 'Workout'))}</b><span class="pick-sub">${s.entries.length} exercises${s.prs?.length ? `, ${s.prs.length} records` : ''}</span></span></summary>
         <ul class="sess-sets">${s.entries.map((e) => `<li><b>${esc(e.name || exNameFor(cl, e.exerciseId))}</b> <span class="muted small">${e.sets.filter((x) => x.type !== 'w').map((x) => (x.weight ? `${wt(x.weight)}×${x.reps}` : `${x.reps ?? x.value ?? ''}`)).join(', ')}</span>${e.feedback ? ` <span class="pill">${esc(e.feedback)}</span>` : ''}${e.pain ? ' <span class="pill bad">pain</span>' : ''}</li>`).join('')}</ul>
         <button class="mini" data-a="ppl-note-session" data-id="${l.id}" data-s="${esc(s.id)}">Note on this workout</button></details>`).join('') || '<div class="list-row"><span class="grow muted">No workouts yet</span></div>'}</div>`;
     }
@@ -1137,7 +1137,7 @@ export function createPeople(ctx) {
       for (const f of cl.foodLog) if (f.date >= from && f.date < todayStr()) { const d = (days[f.date] ||= { k: 0, p: 0 }); d.k += f.kcal || 0; d.p += f.p || 0; }
       const n = Object.keys(days).length;
       const avg = (k) => Math.round(Object.values(days).reduce((a, d) => a + d[k], 0) / Math.max(1, n));
-      out += `<h2 class="group-title">Food</h2><div class="card kv-list"><div class="kv"><span>Days logged, last 7</span><b>${n}</b></div>${n ? `<div class="kv"><span>Average</span><b>${avg('k').toLocaleString()} kcal · ${avg('p')} g protein</b></div>` : ''}</div>`;
+      out += `<h2 class="group-title">Food</h2><div class="card kv-list"><div class="kv"><span>Days logged, last 7</span><b>${n}</b></div>${n ? `<div class="kv"><span>Average</span><b>${avg('k').toLocaleString()} kcal, ${avg('p')} g protein</b></div>` : ''}</div>`;
     }
     out += `<button class="btn plain block danger-text" data-a="ppl-unlink" data-id="${l.id}">Stop coaching ${esc(l.user.name)}</button><button class="btn plain block" data-a="ppl-person-menu" data-id="${l.user.id}">Report or block</button>`;
     return out;
@@ -1151,7 +1151,7 @@ export function createPeople(ctx) {
     return `<header class="top"><button class="back" data-a="ppl-edit-cancel" aria-label="Cancel">${icon('left')}</button><h1 class="grow">Suggest changes</h1></header>
       <p class="muted small pad">${esc(l?.user.name || '')} reviews these before anything changes. Sets and the rep range per exercise.</p>
       ${templates().length ? '<button class="btn block" data-a="ppl-tpl-load">Start from a template</button>' : ''}
-      ${days.map((d) => `<section class="card"><div class="row between"><h3>${FULL_DAY[d]}${e.days[d].name ? ` · ${esc(e.days[d].name)}` : ''}</h3><button class="mini" data-a="ppl-ed-rest" data-d="${d}">Make rest day</button></div>
+      ${days.map((d) => `<section class="card"><div class="row between"><h3>${FULL_DAY[d]}${e.days[d].name ? `, ${esc(e.days[d].name)}` : ''}</h3><button class="mini" data-a="ppl-ed-rest" data-d="${d}">Make rest day</button></div>
         ${e.days[d].items.map((it, i) => `<div class="ed-item"><div class="row between"><b>${esc(exNameFor(cl, it.exerciseId))}</b><button class="icon-btn" data-a="ppl-ed-del" data-d="${d}" data-i="${i}" aria-label="Remove">${icon('trash')}</button></div>
           <div class="ed-nums">
             <label><span>Sets</span><input type="text" inputmode="numeric" data-ed="sets" data-d="${d}" data-i="${i}" value="${it.sets}"></label>

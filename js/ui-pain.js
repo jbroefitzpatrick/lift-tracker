@@ -131,7 +131,7 @@ export function createPain(ctx) {
     const swaps = painSwaps(ctx.db, ex.id, map, 3).filter(({ ex: e }) => isAvailable(e));
     const tip = crossEducationTip(ex, p);
     return `<div class="pain-advice lv-${p.level}" role="note">
-      <p><b>${esc(p.labels.join(', '))}</b> · ${p.name.toLowerCase()} pain. ${p.level === 3 ? 'Skip this one today.' : `Go about ${Math.round(p.cut * 100)}% lighter${lighter != null ? ` (${wt(lighter)})` : ''} and keep pain at ${p.level === 1 ? '3' : '5'}/10 or less.`}</p>
+      <p><b>${esc(p.labels.join(', '))}</b>, ${p.name.toLowerCase()} pain. ${p.level === 3 ? 'Skip this one today.' : `Go about ${Math.round(p.cut * 100)}% lighter${lighter != null ? ` (${wt(lighter)})` : ''} and keep pain at ${p.level === 1 ? '3' : '5'}/10 or less.`}</p>
       ${tip ? `<p class="small">${esc(tip)} ${ctx.refChips(['manca2017'])}</p>` : ''}
       <div class="row wrap">
         ${lighter != null && lighter !== cur ? `<button class="btn sm" data-a="pain-lighter" data-uid="${item.uid}" data-w="${lighter}">Use ${wt(lighter)}</button>` : ''}

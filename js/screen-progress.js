@@ -226,7 +226,7 @@ export function createProgressScreens(A) {
       <span class="key-label">${A.esc(s.label)}</span>
       <b class="key-name">${A.esc(s.ex.name)}</b>
       <span class="key-val num">${Math.round(toDisp(s.now))}<small> ${wUnit()}</small></span>
-      <span class="key-sub">${s.pct != null ? `${pctText(s.pct)} in 8 wk` : 'New'}${ratio ? ` · ${ratio.toFixed(2)}× body weight` : ''}</span>
+      <span class="key-sub">${s.pct != null ? `${pctText(s.pct)} in 8 wk` : 'New'}${ratio ? `, ${ratio.toFixed(2)}× body weight` : ''}</span>
       ${chartSpark(s, 'spark key-spark')}
     </button>`;
   }
@@ -270,7 +270,7 @@ export function createProgressScreens(A) {
       return `<div class="lv-row ${on ? 'on' : ''}">${head}${more}</div>`;
     };
     return `<section class="std-panel">
-      <div class="row between"><h3>How you compare</h3>${tier ? `<span class="small"><b>${tier.name}</b> · stronger than ${tier.avg}%</span>` : ''}</div>
+      <div class="row between"><h3>How you compare</h3>${tier ? `<span class="small"><b>${tier.name}</b>, stronger than ${tier.avg}%</span>` : ''}</div>
       <div class="lv-rows">${list.map(rowFor).join('')}</div>
       <p class="str-note">How many lifters of your sex, size and age you out-lift.</p>
       ${missing.length ? `<p class="muted small">Add your ${missing.join(', ').replace(/, ([^,]*)$/, ' and $1')} in <button class="text-link small-link" data-a="open-builder">Training goals</button> for a closer comparison.</p>` : ''}
@@ -282,16 +282,16 @@ export function createProgressScreens(A) {
     const bw = person().bw;
     const lvl = (n) => (n >= 0 ? LEVELS[n] : 'Starting out');
     const parts = a.parts.map((p) => p.basis
-      ? `<div class="post-metric"><span class="pm-label">${A.esc(p.name)}${p.basis.f !== 1 ? ` (from ${A.esc(p.basis.s.ex.name)})` : ''}</span><b class="num">${wtEst(p.equiv)} · ${p.ratio.toFixed(2)}× body weight</b><span class="pm-sub">${lvl(p.level)} · stronger than ${p.pct}%</span></div>`
+      ? `<div class="post-metric"><span class="pm-label">${A.esc(p.name)}${p.basis.f !== 1 ? ` (from ${A.esc(p.basis.s.ex.name)})` : ''}</span><b class="num">${wtEst(p.equiv)}, ${p.ratio.toFixed(2)}× body weight</b><span class="pm-sub">${lvl(p.level)}, stronger than ${p.pct}%</span></div>`
       : `<p class="small muted">${A.esc(p.name)}: not logged yet</p>`).join('');
     const multi = a.parts.length > 1;
     const val = (p, i) => (bw ? wtEst(p.levels[i] * bw) : `${p.levels[i].toFixed(2)}×`);
-    const rows = LEVELS.map((l, i) => `<div class="kv ${a.level === i ? 'std-here' : ''}"><span>${l}<span class="pick-sub">stronger than ${[5, 20, 50, 80, 95][i]}%${i === 2 ? " (average)" : ""}</span></span><b>${a.parts.map((p) => val(p, i)).join(' · ')}</b></div>`).join('');
-    const related = a.parts.flatMap((p) => p.related.map((x) => ({ x, p }))).map(({ x, p }) => `<button class="list-row" data-a="ex-info-close" data-id="${x.id}"><span class="grow"><b>${A.esc(x.s.ex.name)}</b><span class="pick-sub">Est. max ${wtEst(x.s.now)}${x.f !== 1 ? ` · ≈ ${wtEst(x.s.now * x.f)} ${p.name.toLowerCase()}` : ''}${x === p.basis ? ' · used' : ''}</span></span>${icon('right', 'chev')}</button>`).join('');
+    const rows = LEVELS.map((l, i) => `<div class="kv ${a.level === i ? 'std-here' : ''}"><span>${l}<span class="pick-sub">stronger than ${[5, 20, 50, 80, 95][i]}%${i === 2 ? " (average)" : ""}</span></span><b>${a.parts.map((p) => val(p, i)).join(', ')}</b></div>`).join('');
+    const related = a.parts.flatMap((p) => p.related.map((x) => ({ x, p }))).map(({ x, p }) => `<button class="list-row" data-a="ex-info-close" data-id="${x.id}"><span class="grow"><b>${A.esc(x.s.ex.name)}</b><span class="pick-sub">Est. max ${wtEst(x.s.now)}${x.f !== 1 ? `, ≈ ${wtEst(x.s.now * x.f)} ${p.name.toLowerCase()}` : ''}${x === p.basis ? ', used' : ''}</span></span>${icon('right', 'chev')}</button>`).join('');
     A.openSheet(`<h2>${a.name}</h2>
-      ${a.pct != null ? `<p class="small"><b>${lvl(a.level)}</b> · stronger than ${a.pct}% of lifters like you${multi && a.parts.every((p) => p.basis) ? ' (bench 60%, overhead press 40%)' : ''}</p>` : ''}
+      ${a.pct != null ? `<p class="small"><b>${lvl(a.level)}</b>, stronger than ${a.pct}% of lifters like you${multi && a.parts.every((p) => p.basis) ? ' (bench 60%, overhead press 40%)' : ''}</p>` : ''}
       ${parts}
-      <h3 class="sheet-h">Standards for you${multi ? ` <span class="muted small">${a.parts.map((p) => p.name.toLowerCase()).join(' · ')}</span>` : ''}</h3>
+      <h3 class="sheet-h">Standards for you${multi ? ` <span class="muted small">${a.parts.map((p) => p.name.toLowerCase()).join(', ')}</span>` : ''}</h3>
       <div class="kv-list">${rows}</div>
       ${related ? `<h3 class="sheet-h">Your lifts</h3><div class="list-group">${related}</div>` : ''}
       <p class="muted small">Compared with people who lift, adjusted for your sex, age and body weight. Variations are converted with typical ratios. ${A.refChips(['strengthlevel', 'jaric2002', 'keller2013'])}</p>
@@ -330,7 +330,7 @@ export function createProgressScreens(A) {
     return `${A.subHeader(g.name, 'progress-back', 'Strength in the lifts that train it most')}
       ${big.length ? `<section class="card strength-hero"><h3>Biggest lifts</h3><div class="key-grid">${big.map((s) => keyTile({ ...s, label: s.ex.category === 'compound' ? 'Compound' : 'Accessory' }, bw)).join('')}</div></section>` : ''}
       ${rest.length ? `<details class="sub-details all-lifts" ${big.length ? '' : 'open'}><summary>All ${g.name.toLowerCase()} exercises (${rest.length})</summary>
-        <div class="list-group compact">${rest.map((s) => `<button class="list-row strength-row" data-a="ex-info" data-id="${s.id}"><span class="grow"><span>${A.esc(s.ex.name)}</span><span class="pick-sub">${wtEst(s.now)}${s.pct != null ? ` · ${pctText(s.pct)}` : ''}${s.recent ? '' : ' · not lately'}</span></span>${sparkSvg(s.h)}</button>`).join('')}</div></details>` : ''}`;
+        <div class="list-group compact">${rest.map((s) => `<button class="list-row strength-row" data-a="ex-info" data-id="${s.id}"><span class="grow"><span>${A.esc(s.ex.name)}</span><span class="pick-sub">${wtEst(s.now)}${s.pct != null ? `, ${pctText(s.pct)}` : ''}${s.recent ? '' : ', not lately'}</span></span>${sparkSvg(s.h)}</button>`).join('')}</div></details>` : ''}`;
   }
 
   function latestBodyweight() {
@@ -398,7 +398,7 @@ export function createProgressScreens(A) {
       const all = [...A.db.sessions].reverse();
       const row = (s) => `
         <button class="list-row" data-a="summary" data-id="${s.id}">
-          <span class="grow"><b>${s.freestyle ? 'Custom workout' : A.esc(A.db.plan[s.day]?.name || DAY_NAMES[s.day])}${s.isDeload ? ' · deload' : ''}</b><span class="pick-sub">${A.fmtDate(s.date)} · ${Math.round(workoutBurn(A.db, s).minutes)} min · ~${Math.round(workoutBurn(A.db, s).active)} kcal</span></span>
+          <span class="grow"><b>${s.freestyle ? 'Custom workout' : A.esc(A.db.plan[s.day]?.name || DAY_NAMES[s.day])}${s.isDeload ? ', deload' : ''}</b><span class="pick-sub">${A.fmtDate(s.date)}, ${Math.round(workoutBurn(A.db, s).minutes)} min, ~${Math.round(workoutBurn(A.db, s).active)} kcal</span></span>
           ${s.prs?.length ? `<span class="pill good">${s.prs.length} PR${s.prs.length > 1 ? 's' : ''}</span>` : (() => { const up = s.results.filter((r) => r.status === 'progressed').length; return up ? `<span class="muted small">${up} up</span>` : ''; })()}${icon('right', 'chev')}
         </button>`;
       const months = [];
@@ -441,7 +441,7 @@ export function createProgressScreens(A) {
     const list = maxesFor(A.db, ex.id);
     return `<div class="card"><div class="row between"><h3>Maxes</h3><button class="btn sm" data-a="logmax-open" data-id="${ex.id}">Log a max</button></div>
       ${list.length ? `<div class="kv-list">${list.slice(0, 8).map((m) => `<div class="kv"><span>${A.fmtDate(m.date)}<span class="pick-sub">${m.tested ? 'Tested in a workout' : 'Logged'}</span></span><b>${wt(m.weight)}${m.reps > 1 ? ` × ${m.reps}` : ''}${m.logged ? ` <button class="mini" data-a="logmax-del" data-id="${m.id}" aria-label="Delete">${icon('x')}</button>` : ''}</b></div>`).join('')}</div>`
-        : '<p class="muted small">Test one from a workout (exercise menu → Test your max) or log one you did elsewhere.</p>'}
+        : '<p class="muted small">Test one in a workout from a lift\'s More menu, or log one you did elsewhere.</p>'}
     </div>`;
   }
 
@@ -464,7 +464,7 @@ export function createProgressScreens(A) {
       const key = defaultMetric(series);
       trendChart(el, { compact: true, height: 170, name: CHART_METRICS[key].name, fmt: chartAxis(key), points: series.map((r) => ({ x: r.date, v: chartValue(key, r[key]) })) });
     });
-    return `<header class="top"><button class="back" data-a="history-back" aria-label="Back">${icon('left')}</button><div><h1>${A.esc(ex.name)}</h1><p class="muted small">${CATEGORIES[ex.category]} · ${A.esc(A.muscleLine(ex))}</p></div></header>
+    return `<header class="top"><button class="back" data-a="history-back" aria-label="Back">${icon('left')}</button><div><h1>${A.esc(ex.name)}</h1><p class="muted small">${CATEGORIES[ex.category]}, ${A.esc(A.muscleLine(ex))}</p></div></header>
       ${A.extras.exerciseInfo(ex)}
       ${series.length ? `<button class="card chart-card" data-a="chart-open" data-id="${exId}" aria-label="Open the ${A.esc(ex.name)} chart"><span class="row between"><span class="chart-card-t">${CHART_METRICS[defaultMetric(series)].name}</span><span class="muted small chart-more">Details ${icon('right', 'chev')}</span></span><div id="hist-chart"></div></button>` : ''}
       ${bw ? '' : repMaxCard(ex, hist)}
@@ -504,7 +504,7 @@ export function createProgressScreens(A) {
         onPick: (p) => {
           const out = A.$('#cd-read'); if (!out) return;
           const t = p.row.top;
-          out.innerHTML = `<b>${A.fmtDate(p.row.date)}</b><span>${chartText(key, p.row[key])}${t && key !== 'heavy' ? ` · top set ${wt(t.w)} × ${t.r}` : ''}${p.row.logged ? ' · logged max' : ''}</span>`;
+          out.innerHTML = `<b>${A.fmtDate(p.row.date)}</b><span>${chartText(key, p.row[key])}${t && key !== 'heavy' ? `, top set ${wt(t.w)} × ${t.r}` : ''}${p.row.logged ? ', logged max' : ''}</span>`;
         },
       });
     });
@@ -545,7 +545,7 @@ export function createProgressScreens(A) {
     if (avg7 && prev7) {
       const pct = ((avg7 - prev7) / prev7) * 100;
       const verdict = pct < tr[0] ? 'below target' : pct > tr[1] ? 'above target' : 'on target';
-      rate = `<div class="bw-rate"><b>${fmtLb(avg7 - prev7)} ${wUnit()}</b><span>a week · ${verdict}</span></div><p class="muted small bw-target">${goalLabel} target: ${fmtLb((avg7 * tr[0]) / 100)} to ${fmtLb((avg7 * tr[1]) / 100)} ${wUnit()} a week</p>`;
+      rate = `<div class="bw-rate"><b>${fmtLb(avg7 - prev7)} ${wUnit()}</b><span>a week, ${verdict}</span></div><p class="muted small bw-target">${goalLabel} target: ${fmtLb((avg7 * tr[0]) / 100)} to ${fmtLb((avg7 * tr[1]) / 100)} ${wUnit()} a week</p>`;
     }
     const range = A.ui.bwRange || 84;
     const since = addDays(todayStr(), -range);

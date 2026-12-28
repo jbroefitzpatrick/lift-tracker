@@ -564,7 +564,7 @@ export function createWorkoutScreens(A) {
       const done = e ? e.sets.filter((s) => s.done).length : 0;
       const linked = groups.find((g) => g.items.includes(i))?.linked;
       return `<button class="coming-row" data-a="ex-go" data-uid="${i.uid}"><span class="thumb sm">${thumb(i.ex)}</span>
-        <span class="grow"><b>${A.esc(i.ex.name)}</b><span class="pick-sub">${done ? `${done} of ${total} ${i.ex.category === 'conditioning' ? 'rounds' : 'sets'}` : `${total} ${i.ex.category === 'conditioning' ? (total === 1 ? 'round' : 'rounds') : (total === 1 ? 'set' : 'sets')}`}${linked ? ' · linked' : ''}</span></span>${icon('right', 'chev')}</button>`;
+        <span class="grow"><b>${A.esc(i.ex.name)}</b><span class="pick-sub">${done ? `${done} of ${total} ${i.ex.category === 'conditioning' ? 'rounds' : 'sets'}` : `${total} ${i.ex.category === 'conditioning' ? (total === 1 ? 'round' : 'rounds') : (total === 1 ? 'set' : 'sets')}`}${linked ? ', linked' : ''}</span></span>${icon('right', 'chev')}</button>`;
     };
     return `<section class="coming-up" aria-label="Coming up">
       <div class="row between"><h3>${upcoming.length ? 'Coming up' : skipped.length ? 'Still to do' : 'Last exercise'}</h3><button class="link-btn" data-a="ex-close">Whole workout</button></div>
@@ -667,7 +667,7 @@ export function createWorkoutScreens(A) {
       </div>
       ${A.db.exCues?.[ex.id]?.length && A.db.settings.showCues !== false ? `<button class="my-cues" data-a="cues-open" data-id="${ex.id}" aria-label="Your cues. Tap to edit"><ul>${A.db.exCues[ex.id].map((c) => `<li>${A.esc(c)}</li>`).join('')}</ul></button>` : ''}
       ${A.db.exNotes?.[ex.id] ? `<button class="ex-note" data-a="ex-note" data-id="${ex.id}">${icon('note')}<span>${A.esc(A.db.exNotes[ex.id])}</span></button>` : ''}
-      ${grp.linked ? `<div class="group-note"><b>${linkLabel(grp.items.length)}</b>${entry ? (() => { const n = Math.max(...grp.items.map((i) => session.entries[i.uid]?.sets.length || i.sets)); const r = entry.sets.findIndex((x) => !x.done); return ` · round ${r < 0 ? entry.sets.length : r + 1} of ${n}`; })() : ''} · ${grp.items.map((i) => (i === item ? `<span class="cur">${A.esc(i.ex.name)}</span>` : A.esc(i.ex.name))).join(' → ')}</div>` : ''}
+      ${grp.linked ? `<div class="group-note"><b>${linkLabel(grp.items.length)}</b>${entry ? (() => { const n = Math.max(...grp.items.map((i) => session.entries[i.uid]?.sets.length || i.sets)); const r = entry.sets.findIndex((x) => !x.done); return `, round ${r < 0 ? entry.sets.length : r + 1} of ${n}`; })() : ''}, ${grp.items.map((i) => (i === item ? `<span class="cur">${A.esc(i.ex.name)}</span>` : A.esc(i.ex.name))).join(' → ')}</div>` : ''}
       ${dialBlock(item, session, ex, sets, conditioning, fields, gym, info, ended)}
       <p class="aim-line"><span>${aim}</span>${conditioning || t.aim ? '' : t.rir || rir ? `<span class="muted">${A.effort(t.rir || rir, 'aim').replace(/^./, (c) => c.toUpperCase())}</span>` : ''}<button class="aim-rest" data-a="ex-rest" data-uid="${item.uid}" aria-label="Rest time. Change">Rest ${A.fmtRest(item.restSec || grp.items.reduce((a, i) => Math.max(a, i.restSec || 0), 0)) || 'off'}</button></p>
       ${(() => {
@@ -867,9 +867,9 @@ export function createWorkoutScreens(A) {
     const opts = addOptions(A.db, lead);
     const session = A.db.activeSession && A.sessionFor(A.ui.day);
     A.openSheet(`<h2>${A.esc(name)}</h2>
-      <p class="muted"><b class="num">${v}</b> sets this week · target ${lo}–${hi}${v < lo ? ' · below' : v > hi ? ' · above' : ''}</p>
+      <p class="muted"><b class="num">${v}</b> sets this week, target ${lo}–${hi}${v < lo ? ', below' : v > hi ? ', above' : ''}</p>
       <h3 class="sheet-h">Worked by</h3>
-      ${work.length ? `<div class="list-group">${work.map((w) => `<button class="list-row" data-a="ex-info" data-id="${w.exerciseId}"><span class="grow"><b>${A.esc(A.db.exercises[w.exerciseId].name)}</b><span class="pick-sub">${r2(w.sets)} sets · last ${A.fmtDate(w.date)}</span></span>${icon('right', 'chev')}</button>`).join('')}</div>` : '<p class="muted small">Nothing logged for it in the last 7 days.</p>'}
+      ${work.length ? `<div class="list-group">${work.map((w) => `<button class="list-row" data-a="ex-info" data-id="${w.exerciseId}"><span class="grow"><b>${A.esc(A.db.exercises[w.exerciseId].name)}</b><span class="pick-sub">${r2(w.sets)} sets, last ${A.fmtDate(w.date)}</span></span>${icon('right', 'chev')}</button>`).join('')}</div>` : '<p class="muted small">Nothing logged for it in the last 7 days.</p>'}
       <h3 class="sheet-h">Add more${g ? ` for ${A.esc(MUSCLES[lead].toLowerCase())}` : ''}</h3>
       <div class="list-group">${opts.map(({ ex, day }) => `<div class="list-row add-opt"><span class="grow"><b>${A.esc(ex.name)}</b><span class="pick-sub">3 sets</span></span>
         ${session ? `<button class="btn sm" data-a="vol-add-today" data-id="${ex.id}">Add today</button>` : ''}
@@ -1062,7 +1062,7 @@ export function createWorkoutScreens(A) {
     const same = dayKeyOf(date);
     A.openSheet(`<h2>Log a workout</h2><p class="muted small">${A.fmtDate(date)}</p>
       <div class="list-group menu">
-        ${[...days.filter((k) => k === same), ...days.filter((k) => k !== same)].map((k) => `<button class="list-row" data-a="backfill-go" data-date="${date}" data-tpl="${k}">${icon('copy')}<span class="grow">${A.esc(A.db.plan[k].name)}<span class="pick-sub">${DAY_NAMES[k]}'s plan · ${A.db.plan[k].items.length} exercises</span></span></button>`).join('')}
+        ${[...days.filter((k) => k === same), ...days.filter((k) => k !== same)].map((k) => `<button class="list-row" data-a="backfill-go" data-date="${date}" data-tpl="${k}">${icon('copy')}<span class="grow">${A.esc(A.db.plan[k].name)}<span class="pick-sub">${DAY_NAMES[k]}'s plan, ${A.db.plan[k].items.length} exercises</span></span></button>`).join('')}
         <button class="list-row" data-a="backfill-go" data-date="${date}" data-tpl="">${icon('plus')}<span class="grow">Empty workout</span></button>
       </div>
       <button class="btn plain block" data-a="close-sheet">Cancel</button>`);

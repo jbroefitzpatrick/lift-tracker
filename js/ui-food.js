@@ -232,9 +232,9 @@ export function createFood(ctx) {
     const words = q.split(/\s+/).filter(Boolean);
     const list = all.filter((f) => (st.cat === 'all' || f.cat === st.cat) && words.every((w) => f.name.toLowerCase().includes(w))).slice(0, 80);
     const recent = !q && st.cat === 'all' ? recentFoods() : [];
-    const recentHtml = recent.length ? `<h3 class="sect">Recent</h3>${recent.map((x) => `<div class="pick-row recent-food"><button class="grow plain-pick" data-a="food-pick" data-id="${esc(x.ref || '')}" ${x.ref ? '' : 'disabled'}><b>${esc(x.name)}</b><span class="pick-sub">${esc(fmtQty(x))} · ${r0(x.kcal)} kcal</span></button><button class="btn sm" data-a="food-again" data-id="${x.id}" aria-label="Add ${esc(x.name)} again">Add</button></div>`).join('')}<h3 class="sect">All foods</h3>` : '';
+    const recentHtml = recent.length ? `<h3 class="sect">Recent</h3>${recent.map((x) => `<div class="pick-row recent-food"><button class="grow plain-pick" data-a="food-pick" data-id="${esc(x.ref || '')}" ${x.ref ? '' : 'disabled'}><b>${esc(x.name)}</b><span class="pick-sub">${esc(fmtQty(x))}, ${r0(x.kcal)} kcal</span></button><button class="btn sm" data-a="food-again" data-id="${x.id}" aria-label="Add ${esc(x.name)} again">Add</button></div>`).join('')}<h3 class="sect">All foods</h3>` : '';
     return recentHtml + list.map((f) => `<button class="pick-row" data-a="food-pick" data-id="${f.id}">
-      <span class="grow"><b>${esc(f.name)}</b><span class="pick-sub">${f.per100 ? `per 100 g: ${f.per100.kcal} kcal · P ${f.per100.p} · C ${f.per100.c} · F ${f.per100.f}` : `per ${esc(f.serving || 'serving')}: ${f.kcal} kcal · P ${f.p} · C ${f.c} · F ${f.f}`}</span></span>
+      <span class="grow"><b>${esc(f.name)}</b><span class="pick-sub">${f.per100 ? `per 100 g: ${f.per100.kcal} kcal, P ${f.per100.p}, C ${f.per100.c}, F ${f.per100.f}` : `per ${esc(f.serving || 'serving')}: ${f.kcal} kcal, P ${f.p}, C ${f.c}, F ${f.f}`}</span></span>
       ${f.cat === 'mine' ? '<span class="cat">Mine</span>' : ''}</button>`).join('') || '<p class="muted small pad">No matches. Create it as your own food.</p>';
   }
 
@@ -285,7 +285,7 @@ export function createFood(ctx) {
     const el = $('#amt-preview');
     if (!el || !st.pickFood) return;
     const a = currentAmount();
-    el.innerHTML = `<b>${r0(a.kcal)} kcal</b> · P ${r1(a.p)} g · C ${r1(a.c)} g · F ${r1(a.f)} g${a.grams ? ` · ${r0(a.grams)} g` : ''}`;
+    el.innerHTML = `<b>${r0(a.kcal)} kcal</b>, P ${r1(a.p)} g, C ${r1(a.c)} g, F ${r1(a.f)} g${a.grams ? `, ${r0(a.grams)} g` : ''}`;
   }
 
   function addEntry(meal, item) {
@@ -329,9 +329,9 @@ export function createFood(ctx) {
     const db = ctx.db;
     ctx.openSheet(`<h2>My foods and meals</h2>
       <h3 class="sect">Saved meals</h3>
-      ${db.meals.map((m) => `<div class="list-row"><span class="grow"><b>${esc(m.name)}</b><span class="pick-sub">${m.items.length} items · ${r0(m.items.reduce((a, x) => a + x.kcal, 0))} kcal</span></span><button class="mini danger" data-a="meal-del" data-id="${m.id}">${icon('x')}</button></div>`).join('') || '<p class="muted small">None yet. Use "Save meal" on a meal.</p>'}
+      ${db.meals.map((m) => `<div class="list-row"><span class="grow"><b>${esc(m.name)}</b><span class="pick-sub">${m.items.length} items, ${r0(m.items.reduce((a, x) => a + x.kcal, 0))} kcal</span></span><button class="mini danger" data-a="meal-del" data-id="${m.id}">${icon('x')}</button></div>`).join('') || '<p class="muted small">None yet. Use "Save meal" on a meal.</p>'}
       <h3 class="sect">My foods</h3>
-      ${db.customFoods.map((f) => `<div class="list-row"><span class="grow"><b>${esc(f.name)}</b><span class="pick-sub">${esc(f.serving)} · ${f.kcal} kcal</span></span><button class="mini" data-a="cf-edit" data-id="${f.id}">Edit</button><button class="mini danger" data-a="cf-del" data-id="${f.id}">${icon('x')}</button></div>`).join('') || '<p class="muted small">None yet.</p>'}
+      ${db.customFoods.map((f) => `<div class="list-row"><span class="grow"><b>${esc(f.name)}</b><span class="pick-sub">${esc(f.serving)}, ${f.kcal} kcal</span></span><button class="mini" data-a="cf-edit" data-id="${f.id}">Edit</button><button class="mini danger" data-a="cf-del" data-id="${f.id}">${icon('x')}</button></div>`).join('') || '<p class="muted small">None yet.</p>'}
       <button class="btn block" data-a="food-custom">Create your own food</button>
       <button class="btn block" data-a="close-sheet">Close</button>`);
   }
@@ -353,8 +353,8 @@ export function createFood(ctx) {
       <p class="muted small">Portions scaled to about ${kcal} kcal and ${prot} g protein, one meal's share of your targets. ${ctx.refChips(['schoenfeld2018meal'])}</p>
       ${MEAL_TEMPLATES.map((tpl) => {
         const m = solveMeal(tpl, kcal, prot);
-        return `<div class="idea"><div class="row between"><b>${esc(tpl.name)}</b><span class="muted small">${r0(m.totals.kcal)} kcal · ${r0(m.totals.p)} g P</span></div>
-          <p class="small muted">${m.items.map((x) => `${esc(x.food.name)} ${x.grams} g`).join(' · ')}</p>
+        return `<div class="idea"><div class="row between"><b>${esc(tpl.name)}</b><span class="muted small">${r0(m.totals.kcal)} kcal, ${r0(m.totals.p)} g P</span></div>
+          <p class="small muted">${m.items.map((x) => `${esc(x.food.name)} ${x.grams} g`).join(', ')}</p>
           <button class="mini" data-a="idea-log" data-id="${tpl.id}">Log to ${esc(mealName(+meal))}</button></div>`;
       }).join('')}
       <button class="btn block" data-a="close-sheet">Close</button>`);

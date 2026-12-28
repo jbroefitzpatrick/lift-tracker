@@ -156,17 +156,17 @@ export function createPlanScreens(A) {
       <div class="card plan-day">
         <div class="row between"><input id="plan-name" class="title-input" type="text" value="${A.esc(plan.name)}" data-a="plan-name" aria-label="Day name"><button class="icon-btn plain" data-a="plan-day-menu" data-day="${day}" aria-label="${A.FULL_DAY[day]} options: move, edit all, remove">${icon('more')}</button></div>
         <div class="row between plan-day-meta">
-          <span class="muted small nowrap">${items.length} exercises · ${totalSets} sets · ~${est} min</span></div>
+          <span class="muted small nowrap">${items.length} exercises, ${totalSets} sets, ~${est} min</span></div>
         ${timeBar}
         <div class="plan-list">
         ${items.map((it, i) => {
           const ex = A.db.exercises[it.exerciseId];
-          const rot = it.role === 'rowCompound' ? ' · rotates each block' : it.role === 'rowAccessory' ? ' · follows rotation' : it.variants?.length > 1 ? ` · rotates ${it.variants.length} variations each ${['workout', 'week'].includes(it.rotate) ? it.rotate : 'block'}` : '';
+          const rot = it.role === 'rowCompound' ? ', rotates each block' : it.role === 'rowAccessory' ? ', follows rotation' : it.variants?.length > 1 ? `, rotates ${it.variants.length} variations each ${['workout', 'week'].includes(it.rotate) ? it.rotate : 'block'}` : '';
           return `<div class="plan-row region-${ex ? A.regionOf(ex) : 'core'}" data-drag-item data-drag-list="plan" data-drag-id="${it.uid}">
             <button class="drag-handle" data-drag-handle aria-label="Reorder ${A.esc(ex?.name || '')} (arrow keys move it)">${A.GRIP}</button>
             <button class="plan-row-main" data-a="plan-edit" data-i="${i}" aria-label="Edit ${A.esc(ex?.name || it.exerciseId)}">
               <span class="tag" title="Group ${A.esc(it.group)}">${A.esc(groupLabel(it.group))}</span>
-              <span class="grow"><b>${A.esc(ex?.name || it.exerciseId)}</b><span class="pick-sub">${it.metric || ex?.category === 'conditioning' ? `${it.sets} × ${fmtTarget(it.metric || ex?.metric || 'reps', it.target ?? it.repMax)}` : `${it.sets} × ${it.repMin}–${it.repMax}`}${it.restSec ? ` · rest ${A.fmtRest(it.restSec)}` : ''}${rot}</span></span>
+              <span class="grow"><b>${A.esc(ex?.name || it.exerciseId)}</b><span class="pick-sub">${it.metric || ex?.category === 'conditioning' ? `${it.sets} × ${fmtTarget(it.metric || ex?.metric || 'reps', it.target ?? it.repMax)}` : `${it.sets} × ${it.repMin}–${it.repMax}`}${it.restSec ? `, rest ${A.fmtRest(it.restSec)}` : ''}${rot}</span></span>
               ${icon('right', 'chev')}
             </button>
           </div>`;
@@ -394,14 +394,14 @@ export function weekPeek(A, day, off) {
     const metric = it.metric || it.ex.metric || 'reps';
     // A meet lift shows that week's sets and weights.
     const mo = it.meet ? meetOverride(A.db, it, date) : null;
-    if (mo?.setWeights?.length) return `<div class="kv"><span>${A.esc(it.ex.name)}</span><b>${mo.sets} × ${mo.setReps[0]}${mo.setReps.some((r) => r !== mo.setReps[0]) ? '+' : ''} · ${A.fmtW(mo.setWeights[0], it.ex)}</b></div>`;
+    if (mo?.setWeights?.length) return `<div class="kv"><span>${A.esc(it.ex.name)}</span><b>${mo.sets} × ${mo.setReps[0]}${mo.setReps.some((r) => r !== mo.setReps[0]) ? '+' : ''}, ${A.fmtW(mo.setWeights[0], it.ex)}</b></div>`;
     const n = deload ? deloadDose(A.db, it).sets : it.sets;
     const dose = metric === 'reps' ? `${n} × ${it.repMin === it.repMax ? it.repMin : `${it.repMin}–${it.repMax}`}` : `${n} × ${fmtTarget(metric, it.target)}`;
     return `<div class="kv"><span>${A.esc(it.ex.name)}</span><b>${dose}</b></div>${it.eventKind && it.note ? `<p class="small muted peek-note">${A.esc(it.note)}</p>` : ''}`;
   }).join('');
   return `<h2>${A.esc(p?.name || (items.find((i) => i.eventKind) ? A.db.exercises[items.find((i) => i.eventKind).exerciseId]?.name : '') || 'Workout')}</h2>
     ${evNote ? `<p class="small">${A.esc(evNote)}</p>` : ''}
-    <p class="muted small">${new Date(`${date}T12:00:00`).toLocaleDateString(undefined, { weekday: 'long', month: 'short', day: 'numeric' })}${deload ? ` · Deload week: ${A.esc(deloadText(A.db).toLowerCase())}` : ''}</p>
+    <p class="muted small">${new Date(`${date}T12:00:00`).toLocaleDateString(undefined, { weekday: 'long', month: 'short', day: 'numeric' })}${deload ? `. Deload week: ${A.esc(deloadText(A.db).toLowerCase())}` : ''}</p>
     <div class="kv-list">${rows}</div>
     <p class="muted small">Weights are set from your latest workouts when the day arrives. Changes to your plan show here too.</p>
     <button class="btn block" data-a="close-sheet">Close</button>`;

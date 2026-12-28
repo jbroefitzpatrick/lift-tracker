@@ -31,7 +31,7 @@ export function createYear(ctx) {
     const total = phaseWeeksTotal(plan);
     const now = activePhase(db);
     const nowIdx = weeks.findIndex((w) => w.start <= todayStr() && addDays(w.start, 7) > todayStr());
-    const segs = plan.phases.map((p) => `<span class="seg ${PHASE_TYPES[p.type].cls}" style="flex:${p.weeks}" title="${PHASE_TYPES[p.type].label} · ${p.weeks} wk"></span>`).join('');
+    const segs = plan.phases.map((p) => `<span class="seg ${PHASE_TYPES[p.type].cls}" style="flex:${p.weeks}" title="${PHASE_TYPES[p.type].label}, ${p.weeks} wk"></span>`).join('');
     const marker = nowIdx >= 0 ? `<span class="now-mark" style="left:${((nowIdx + 0.5) / total) * 100}%"></span>` : '';
     let acc = 0;
     const phaseCards = plan.phases.map((p, i) => {
@@ -42,7 +42,7 @@ export function createYear(ctx) {
       return `<div class="card phase ${isNow ? 'is-now' : ''}">
         <div class="row between"><div class="row"><span class="dot ${PHASE_TYPES[p.type].cls}"></span>
           <select data-yr="type" data-id="${p.id}" aria-label="Phase type">${Object.entries(PHASE_TYPES).map(([k, v]) => `<option value="${k}" ${k === p.type ? 'selected' : ''}>${v.label}</option>`).join('')}</select></div>
-          <span class="muted small">${fmt(start)} – ${fmt(end)}${isNow ? ` · <b>now (wk ${now.weekInPhase})</b>` : ''}</span></div>
+          <span class="muted small">${fmt(start)} – ${fmt(end)}${isNow ? `, <b>now (wk ${now.weekInPhase})</b>` : ''}</span></div>
         <div class="row between controls">
           <div class="row"><button class="mini" data-a="yr-weeks" data-id="${p.id}" data-v="-1" aria-label="Fewer weeks">−</button><b class="tnum">${p.weeks} wk</b><button class="mini" data-a="yr-weeks" data-id="${p.id}" data-v="1" aria-label="More weeks">+</button></div>
           <div class="row"><button class="mini" data-a="yr-move" data-id="${p.id}" data-v="-1" ${i === 0 ? 'disabled' : ''} aria-label="Move earlier">${icon('up')}</button><button class="mini" data-a="yr-move" data-id="${p.id}" data-v="1" ${i === plan.phases.length - 1 ? 'disabled' : ''} aria-label="Move later">${icon('arrowDown')}</button><button class="mini danger" data-a="yr-del" data-id="${p.id}" aria-label="Remove">${icon('x')}</button></div>

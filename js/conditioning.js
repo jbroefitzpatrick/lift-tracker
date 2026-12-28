@@ -11,7 +11,7 @@ export const TEMPLATE_KINDS = { interval: 'Intervals', circuit: 'Circuits', plyo
 export const TEMPLATES = [
   {
     id: 'tabata', kind: 'interval', name: 'Tabata', minutes: 14,
-    desc: '8 rounds of 20 sec all-out, 10 sec rest — 4 minutes of work after a 10-minute warm-up.',
+    desc: '8 rounds of 20 sec all-out, 10 sec rest. 4 minutes of work after a 10-minute warm-up.',
     refs: ['tabata1996'],
     items: [['bike-sprint', 8, 'time', 20, 10]],
   },

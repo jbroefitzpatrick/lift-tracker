@@ -36,7 +36,7 @@ export function createStreak(ctx) {
     const n = plannedDays(ctx.db);
     ctx.openSheet(`<h2>Streak goal</h2>
       <p class="muted small">How many days make a week count. ${n ? `Your plan has ${n} training ${n === 1 ? 'day' : 'days'}.` : 'With no plan, every goal is 1 day.'}</p>
-      <div class="list-group" role="radiogroup" aria-label="Streak goal">${Object.entries(STREAK_GOALS).map(([k, g]) => { const t = targetFromPlan(n, k); return `<button class="list-row pick-row ${cur === k ? 'on' : ''}" data-a="streak-goal-set" data-v="${k}" role="radio" aria-checked="${cur === k}"><span class="grow"><b>${g.name}${k === 'steady' ? ' · suggested' : ''}</b><span class="pick-sub">${g.sub}${n && k !== 'easy' ? ` · ${t} ${t === 1 ? 'day' : 'days'} a week` : ''}</span></span></button>`; }).join('')}</div>
+      <div class="list-group" role="radiogroup" aria-label="Streak goal">${Object.entries(STREAK_GOALS).map(([k, g]) => { const t = targetFromPlan(n, k); return `<button class="list-row pick-row ${cur === k ? 'on' : ''}" data-a="streak-goal-set" data-v="${k}" role="radio" aria-checked="${cur === k}"><span class="grow"><b>${g.name}${k === 'steady' ? ', suggested' : ''}</b><span class="pick-sub">${g.sub}${n && k !== 'easy' ? `, ${t} ${t === 1 ? 'day' : 'days'} a week` : ''}</span></span></button>`; }).join('')}</div>
       <p class="muted small">Missing one session doesn't undo a habit, so Steady counts most weeks with most of your days. A change applies from this week. Freezes still cover a missed week.</p>`);
   }
   const actions = {

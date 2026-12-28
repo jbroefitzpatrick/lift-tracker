@@ -122,15 +122,15 @@ export const highlightPayload = (hl) => ({ name: hl.name, date: hl.date, sets: h
 // How a highlight looks in the feed. Post data comes from other people, so every value is checked.
 export function highlightHtml(hl, { esc, wt, wtEst, toDisp, fmtDate, art = () => '' }) {
   const name = esc(String(hl?.name || '').slice(0, 80));
-  const when = hl?.date && /^\d{4}-\d\d-\d\d$/.test(hl.date) ? ` · ${esc(fmtDate(hl.date))}` : '';
+  const when = hl?.date && /^\d{4}-\d\d-\d\d$/.test(hl.date) ? `, ${esc(fmtDate(hl.date))}` : '';
   if (hl?.t === 'win') {
     const w = num(hl.w);
     const pic = w ? art(hl.exId, w) : '';
     const big = w ? (num(hl.r) > 1 ? `${wt(w)} × ${num(hl.r)}` : wt(w)) : num(hl.wBig) ? wtEst(num(hl.wBig)) : String(hl.big || '').slice(0, 40);
     const line = w ? String(hl.title || '').slice(0, 60) : String(hl.sub || '').slice(0, 60);
     const label = String(hl.label || 'Accomplishment').slice(0, 30);
-    const head = w || num(hl.wBig) ? `${esc(label)} · ${name}` : esc(label);
-    return `<div class="post-metric fa-win ${pic ? 'has-art' : ''}">${pic}<span class="pm-label">${head}</span><b class="num">${esc(big)}</b>${w ? (when ? `<span class="pm-sub">${esc(when.replace(' · ', ''))}</span>` : '') : line ? `<span class="pm-sub">${esc(line)}</span>` : ''}</div>`;
+    const head = w || num(hl.wBig) ? `${esc(label)}, ${name}` : esc(label);
+    return `<div class="post-metric fa-win ${pic ? 'has-art' : ''}">${pic}<span class="pm-label">${head}</span><b class="num">${esc(big)}</b>${w ? (when ? `<span class="pm-sub">${esc(when.replace(', ', ''))}</span>` : '') : line ? `<span class="pm-sub">${esc(line)}</span>` : ''}</div>`;
   }
   if (hl?.t === 'run') {
     const stats = [num(hl.mi) ? [`${num(hl.mi).toFixed(2)}`, 'miles'] : null, num(hl.sec) ? [clock(num(hl.sec)), 'time'] : null, num(hl.pace) ? [clock(num(hl.pace)), 'per mile'] : null].filter(Boolean);
@@ -146,9 +146,9 @@ export function highlightHtml(hl, { esc, wt, wtEst, toDisp, fmtDate, art = () =>
   if (hl?.m === 'max') {
     const pic = num(hl.w) ? art(hl.exId, num(hl.w)) : '';
     const single = num(hl.r) === 1;
-    return `<div class="post-metric ${pic ? 'has-art' : ''}">${pic}<span class="pm-label">${hl.isNew ? 'New max' : single ? 'Max' : 'Est. max'} · ${name}</span><b class="num">${esc(wtEst(num(hl.est)))}</b><span class="pm-sub">${single ? esc(when.replace(' · ', '')) : `From ${esc(wt(num(hl.w)))} × ${num(hl.r)}${when}`}</span></div>`;
+    return `<div class="post-metric ${pic ? 'has-art' : ''}">${pic}<span class="pm-label">${hl.isNew ? 'New max' : single ? 'Max' : 'Est. max'}, ${name}</span><b class="num">${esc(wtEst(num(hl.est)))}</b><span class="pm-sub">${single ? esc(when.replace(', ', '')) : `From ${esc(wt(num(hl.w)))} × ${num(hl.r)}${when}`}</span></div>`;
   }
-  if (hl?.m === 'volume') return `<div class="post-metric"><span class="pm-label">${name}${when}</span><b class="num">${esc(wt(num(hl.vol)))}</b><span class="pm-sub">Total volume · ${num(hl.n)} ${num(hl.n) === 1 ? 'set' : 'sets'}</span></div>`;
+  if (hl?.m === 'volume') return `<div class="post-metric"><span class="pm-label">${name}${when}</span><b class="num">${esc(wt(num(hl.vol)))}</b><span class="pm-sub">Total volume, ${num(hl.n)} ${num(hl.n) === 1 ? 'set' : 'sets'}</span></div>`;
   const list = (Array.isArray(hl?.sets) ? hl.sets : []).slice(0, 15);
   return `<div class="post-metric hl-post"><span class="pm-label">${name}${when}</span><b class="num">${num(hl?.n) || list.length} ${(num(hl?.n) || list.length) === 1 ? 'set' : 'sets'}</b><div class="hl-sets">${list.map((s) => `<span>${esc(setText(s))}</span>`).join('')}</div>${num(hl?.vol) ? `<span class="pm-sub">${esc(wt(num(hl.vol)))} total</span>` : ''}</div>`;
 }

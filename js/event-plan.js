@@ -477,10 +477,10 @@ export function eventWeekNote(db, date) {
   if (i == null) return '';
   if (ev.type === 'meet') {
     const w = meetWeeks(ev)[i];
-    return `Meet plan · ${{ volume: 'Volume block', strength: 'Strength block', peak: 'Peak', taper: 'Taper week', meet: 'Meet week' }[w.block]} · week ${i + 1} of ${planWeeks(ev)}${w.deload ? ' · lighter week' : ''}`;
+    return `Meet plan, ${{ volume: 'Volume block', strength: 'Strength block', peak: 'Peak', taper: 'Taper week', meet: 'Meet week' }[w.block]}, week ${i + 1} of ${planWeeks(ev)}${w.deload ? ', lighter week' : ''}`;
   }
   const w = raceWeeks(ev)[i];
-  return `${eventLabel(ev)} · ${{ base: 'Base', build: 'Build', peak: 'Peak', taper: 'Taper' }[w.phase]} · week ${i + 1} of ${planWeeks(ev)}${w.raceWeek ? ' · race week' : w.cutback ? ' · easier week' : ''}`;
+  return `${eventLabel(ev)}, ${{ base: 'Base', build: 'Build', peak: 'Peak', taper: 'Taper' }[w.phase]}, week ${i + 1} of ${planWeeks(ev)}${w.raceWeek ? ', race week' : w.cutback ? ', easier week' : ''}`;
 }
 
 // ---------- Strength for endurance athletes ----------
@@ -706,7 +706,7 @@ export function meetOverride(db, item, date = todayStr()) {
   const setReps = sets.map(([, r]) => r);
   const label = { volume: 'Volume block', strength: 'Strength block', peak: 'Peak', taper: 'Taper week', meet: 'Meet week' }[w.block];
   return { scheme: 'meet', weight: setWeights[0], reps: setReps[0], sets: sets.length, setWeights, setReps, rir: null, fixedLadder: true,
-    aim: `${label}${w.deload ? ' · lighter week' : ''} · ${sets.length} × ${setReps[0]}${setReps.some((r) => r !== setReps[0]) ? ` then ${setReps.at(-1)}s` : ''} at ${Math.round(sets[0][0] * scale * 100)}% of your max` };
+    aim: `${label}${w.deload ? ', lighter week' : ''}, ${sets.length} × ${setReps[0]}${setReps.some((r) => r !== setReps[0]) ? ` then ${setReps.at(-1)}s` : ''} at ${Math.round(sets[0][0] * scale * 100)}% of your max` };
 }
 
 // A realistic goal: what a lifter at this level usually adds over this many weeks.

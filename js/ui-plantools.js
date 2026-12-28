@@ -122,7 +122,7 @@ export function createPlanTools(ctx) {
     const sources = DAY_KEYS.filter((d) => db.plan[d]?.items?.length);
     ctx.openSheet(`<h2>Add lifting on ${FULL[day]}s</h2>
       <div class="list-group menu">
-        ${sources.map((d) => `<button class="list-row" data-a="pt-add-go" data-day="${day}" data-src="${d}">${icon('copy')}<span class="grow">Copy ${esc(db.plan[d].name)}<span class="pick-sub">${SHORT[d]} · ${db.plan[d].items.length} exercises</span></span></button>`).join('')}
+        ${sources.map((d) => `<button class="list-row" data-a="pt-add-go" data-day="${day}" data-src="${d}">${icon('copy')}<span class="grow">Copy ${esc(db.plan[d].name)}<span class="pick-sub">${SHORT[d]}, ${db.plan[d].items.length} exercises</span></span></button>`).join('')}
         <button class="list-row" data-a="pt-add-go" data-day="${day}" data-src="">${icon('plus')}<span class="grow">Start empty</span></button>
       </div>
       <button class="btn plain block" data-a="close-sheet">Cancel</button>`);

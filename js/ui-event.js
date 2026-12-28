@@ -112,7 +112,7 @@ export function createEvent(ctx) {
     const pred = ev.vdotNow && ev.sport === 'run' ? `<p class="small">From your recent race: about <b>${fmtDur(predictSec(ev.vdotNow, eventDistance(ev)))}</b> today${chk ? `, about <b>${fmtDur(chk.likely)}</b> by race day if training goes well` : ''}.</p>` : '';
     const wp = raceWeekPlan(ev, 0, metric(), ev.lifting === 'hybrid' ? { ...ctx.db, plan: basePlan(), settings: { ...ctx.db.settings, dayModes: baseModes() }, sessions: [] } : null);
     const first = DAY_KEYS.filter((d) => wp.byDay[d].length || wp.liftDays.includes(d)).map((d) => `<div class="ev-day"><b>${SHORT[d]}</b><span>${[...wp.byDay[d].map((s) => sessionName(s)), ...(wp.liftDays.includes(d) ? ['Strength'] : [])].join(' + ')}</span></div>`).join('');
-    return `<h3 class="sheet-h">Your plan · ${n} weeks</h3>${bar(weeks, 'phase')}
+    return `<h3 class="sheet-h">Your plan, ${n} weeks</h3>${bar(weeks, 'phase')}
       <p class="muted small">Weekly training time, building to the peak, with an easier week every fourth week, then the taper.</p>${vol}
       ${n < rec ? `<p class="flag warn">${rec} weeks is typical for this race. The plan shortens the base phase to fit.</p>` : ''}
       ${pred}${chk ? `<p class="flag ${chk.level === 'high' ? 'warn' : chk.level === 'stretch' ? 'warn' : ''}">Goal ${fmtDur(ev.goalSec)}: ${esc(chk.text)}</p>` : ''}
@@ -131,10 +131,10 @@ export function createEvent(ctx) {
       const at = attemptsFor(goal, cur);
       const chk = goalCheck(cur, goal, n, ctx.db.profile?.experience);
       return `<div class="ev-lift"><b>${LIFT_NAME[l]}</b><span>${Math.round(toDisp(cur))} → ${Math.round(toDisp(goal))} ${wUnit()}</span>
-        <span class="small">Attempts: ${at.map((a) => `${a.kg} kg`).join(' · ')} <span class="muted">(${at.map((a) => a.lb).join(' · ')} lb)</span></span>
+        <span class="small">Attempts: ${at.map((a) => `${a.kg} kg`).join(', ')} <span class="muted">(${at.map((a) => a.lb).join(', ')} lb)</span></span>
         <span class="small ${chk.level === 'high' ? 'warn-t' : 'muted'}">${esc(chk.text)}</span></div>`;
     }).join('');
-    return `<h3 class="sheet-h">Your plan · ${n} weeks</h3>${bar(weeks, 'block')}
+    return `<h3 class="sheet-h">Your plan, ${n} weeks</h3>${bar(weeks, 'block')}
       <p class="muted small">Volume (sets of 6–8) builds work capacity, strength (sets of 3–5) turns it into force, the peak practices heavy singles, then a taper week and the meet. Squat and bench twice a week, deadlift once plus a variation.</p>
       ${n < 10 ? '<p class="flag warn">10–16 weeks is typical. The plan shortens the volume block to fit.</p>' : ''}
       <div class="ev-lifts">${rows}</div>
@@ -291,7 +291,7 @@ export function createEvent(ctx) {
     if (eventUnconfirmed(ev)) return racedQuestion(ev);
     const recN = recoveryDay(ev, todayStr());
     if (recN) {
-      return `<section class="card ev-card"><h3>${esc(label)} · recovery</h3><p class="small">Day ${recN} of ${recoveryDays(ev)}: ${ev.type === 'meet' ? 'lifting at half the sets, moderate weights' : recN <= 3 ? 'easy sessions, and upper body only at half the sets' : 'easy sessions, and lifting at half the sets'}. Then your regular plan picks back up.</p>
+      return `<section class="card ev-card"><h3>${esc(label)}, recovery</h3><p class="small">Day ${recN} of ${recoveryDays(ev)}: ${ev.type === 'meet' ? 'lifting at half the sets, moderate weights' : recN <= 3 ? 'easy sessions, and upper body only at half the sets' : 'easy sessions, and lifting at half the sets'}. Then your regular plan picks back up.</p>
         <div class="row"><button class="btn grow" data-a="ev-finish">${ev.prev ? 'Restore my plan now' : 'Finish now'}</button><button class="btn grow" data-a="ev-choose">Plan the next one</button></div></section>`;
     }
     if (left < 0 && ev.raced === false) {
@@ -299,7 +299,7 @@ export function createEvent(ctx) {
         <div class="row"><button class="btn primary grow" data-a="ev-edit">Set a new date</button><button class="btn grow" data-a="ev-finish">${ev.prev ? 'Restore my lifting plan' : 'Finish'}</button></div></section>`;
     }
     if (left < 0) {
-      return `<section class="card ev-card"><h3>${esc(label)} · done</h3><p class="small muted">${ctx.fmtDate(ev.date)}. How did it go? Log the result as a workout, then go back to your regular plan.</p>
+      return `<section class="card ev-card"><h3>${esc(label)}, done</h3><p class="small muted">${ctx.fmtDate(ev.date)}. How did it go? Log the result as a workout, then go back to your regular plan.</p>
         <div class="row"><button class="btn primary grow" data-a="ev-finish">${ev.prev ? 'Restore my lifting plan' : 'Finish'}</button><button class="btn grow" data-a="ev-choose">Plan the next one</button></div></section>`;
     }
     const i = weekIndex(ev, todayStr());
@@ -316,9 +316,9 @@ export function createEvent(ctx) {
     const chk = ev.type === 'race' ? raceCheck(ev) : null;
     return `<section class="card ev-card">
       <div class="row between"><h3>${esc(label)}</h3><button class="link-btn" data-a="ev-edit">Edit</button></div>
-      <p class="small muted">${ctx.fmtDate(ev.date)} · ${left === 0 ? 'today' : left === 1 ? 'tomorrow' : `${left} days to go`}${ev.goalSec ? ` · goal ${fmtDur(ev.goalSec)}` : ''}</p>
+      <p class="small muted">${ctx.fmtDate(ev.date)}, ${left === 0 ? 'today' : left === 1 ? 'tomorrow' : `${left} days to go`}${ev.goalSec ? `, goal ${fmtDur(ev.goalSec)}` : ''}</p>
       ${bar(weeks, ev.type === 'meet' ? 'block' : 'phase', i ?? -1)}
-      <p class="small"><b>Week ${i != null ? i + 1 : '–'} of ${weeks.length} · ${phase}</b>${w?.cutback || w?.deload ? ' · easier week' : ''}${chk && ev.vdotNow ? ` · predicted ${fmtDur(chk.likely)}` : ''}</p>
+      <p class="small"><b>Week ${i != null ? i + 1 : '–'} of ${weeks.length}, ${phase}</b>${w?.cutback || w?.deload ? ', easier week' : ''}${chk && ev.vdotNow ? `, predicted ${fmtDur(chk.likely)}` : ''}</p>
       ${body}
     </section>`;
   }

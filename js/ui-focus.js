@@ -163,7 +163,7 @@ export function createFocus(ctx) {
     const { map, extra } = spreadFocus(st.general);
     const name = (id) => esc(ctx.db.exercises[id]?.name || id);
     return `<h3 class="sheet-h">Your week</h3>
-      <div class="list-group fx-week">${liftDays().map((d) => `<div class="list-row"><span class="grow"><b>${FULL[d]} · ${esc(ctx.db.plan[d].name)}</b><span class="pick-sub">${(map[d] || []).map((id) => { const e = extra.find((x) => x.id === id && x.day === d); return e ? `<span class="accent-text">${name(id)} (${e.place.replaceUid ? `in place of ${esc(e.place.replaces)}` : 'added first'})</span>` : name(id); }).join(', ') || 'No focus lift'}</span></span></div>`).join('')}</div>
+      <div class="list-group fx-week">${liftDays().map((d) => `<div class="list-row"><span class="grow"><b>${FULL[d]}, ${esc(ctx.db.plan[d].name)}</b><span class="pick-sub">${(map[d] || []).map((id) => { const e = extra.find((x) => x.id === id && x.day === d); return e ? `<span class="accent-text">${name(id)} (${e.place.replaceUid ? `in place of ${esc(e.place.replaces)}` : 'added first'})</span>` : name(id); }).join(', ') || 'No focus lift'}</span></span></div>`).join('')}</div>
       ${extra.length ? `<p class="muted small">So every day starts with a focus lift, ${extra.length === 1 ? 'one lift is' : 'some lifts are'} practiced twice a week. ${ctx.refChips(['grgic2018freq'])}</p>` : ''}`;
   }
 
@@ -178,7 +178,7 @@ export function createFocus(ctx) {
         <h3 class="sheet-h">Suggested</h3>${chips(null)}`;
     } else {
       html = `<p class="muted small">Pick the lift each training day is built around. Upper, lower and full-body days can have two.</p>
-        ${liftDays().map((d) => `<section class="fx-day"><div class="row between"><h3 class="sheet-h">${FULL[d]} · ${esc(ctx.db.plan[d].name)}</h3><span class="muted small">${(st.byDay[d] || []).length} of ${dayLimit(d)}</span></div>
+        ${liftDays().map((d) => `<section class="fx-day"><div class="row between"><h3 class="sheet-h">${FULL[d]}, ${esc(ctx.db.plan[d].name)}</h3><span class="muted small">${(st.byDay[d] || []).length} of ${dayLimit(d)}</span></div>
           ${(st.byDay[d] || []).map((x) => selectedRow(x, d)).join('')}
           ${chips(d)}</section>`).join('')}`;
     }
@@ -211,7 +211,7 @@ export function createFocus(ctx) {
     st = { index, mode: stored ? 'day' : 'general', general: [], byDay: {}, search: null };
     for (const id of ctx.focusFor(index)) if (db.exercises[id]) st.general.push({ id, place: null });
     if (stored) for (const [d, ids] of Object.entries(stored)) st.byDay[d] = ids.filter((id) => db.exercises[id]).map((id) => ({ id, place: null }));
-    ctx.openSheet(`<h2>Focus lifts · block ${index}</h2><div id="fx-body">${body()}</div>`);
+    ctx.openSheet(`<h2>Focus lifts, block ${index}</h2><div id="fx-body">${body()}</div>`);
     $('#fx-body').addEventListener('input', (e) => {
       if (e.target.id !== 'fx-q' || !st.search) return;
       st.search.q = e.target.value;

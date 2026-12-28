@@ -161,7 +161,7 @@ export function createAccountUi(ctx) {
       </div>
       ${notifRow()}
       <div class="list-group"><button class="list-row danger-row" data-a="acct-delete"><span class="grow">Delete account<span class="pick-sub">Removes your account and synced data from the server</span></span></button></div>
-      <p class="muted small pad"><a href="privacy.html" target="_blank" rel="noopener">Privacy policy</a> · Syncs by itself shortly after changes, when the app opens and when you leave it. Progress photos stay on this phone.</p>`;
+      <p class="muted small pad"><a href="privacy.html" target="_blank" rel="noopener">Privacy policy</a>. Syncs by itself shortly after changes, when the app opens and when you leave it. Progress photos stay on this phone.</p>`;
   }
 
   // Notifications: rest timer when the phone is locked, coach notes, challenges, invites.
@@ -236,6 +236,6 @@ export function createAccountUi(ctx) {
     },
   };
 
-  const summary = () => { const a = account(); if (!a) return 'Not signed in'; const t = syncState().lastSync; return `${a.user.name} · ${t ? `synced ${ago(t)}` : 'not synced yet'}`; };
+  const summary = () => { const a = account(); if (!a) return 'Not signed in'; const t = syncState().lastSync; return `${a.user.name}, ${t ? `synced ${ago(t)}` : 'not synced yet'}`; };
   return { page, actions, schedule, start, summary };
 }

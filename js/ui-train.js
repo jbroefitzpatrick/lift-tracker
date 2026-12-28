@@ -53,7 +53,7 @@ export function createTrain(ctx) {
     const db = ctx.db;
     const gyms = db.gyms.length > 1;
     const rows = Object.entries(st.avail).map(([d, a]) => `<div class="avail-row ${a.on ? 'on' : ''}">
-      <label class="avail-day"><input type="checkbox" data-wk="${d}:on" ${a.on ? 'checked' : ''}><span>${SHORT[d]}${d === todayKey() ? ' · today' : ''}</span></label>
+      <label class="avail-day"><input type="checkbox" data-wk="${d}:on" ${a.on ? 'checked' : ''}><span>${SHORT[d]}${d === todayKey() ? ', today' : ''}</span></label>
       <select data-wk="${d}:minutes" aria-label="${FULL[d]} minutes" ${a.on ? '' : 'disabled'}>${MIN_CHOICES.map((m) => `<option value="${m}" ${+a.minutes === m ? 'selected' : ''}>${m} min</option>`).join('')}</select>
       ${gyms ? `<select data-wk="${d}:gymId" aria-label="${FULL[d]} gym" ${a.on ? '' : 'disabled'}><option value="">Usual gym</option>${db.gyms.map((g) => `<option value="${g.id}" ${a.gymId === g.id ? 'selected' : ''}>${esc(g.name)}</option>`).join('')}</select>` : ''}
     </div>`).join('');
@@ -61,12 +61,12 @@ export function createTrain(ctx) {
     const setup = setupMinutes(db);
     if (!shapes.some((o) => o.key === st.shape)) st.shape = shapes[0]?.key || null;
     const { week, summary } = composeWeek(db, st.avail, undefined, { shape: st.shape });
-    const shapeCards = shapes.length > 1 ? `<h3 class="sheet-h">How to split it</h3><div class="list-group wk-shapes" role="radiogroup" aria-label="How to split the week">${shapes.map((o) => `<button class="list-row ${o.key === st.shape ? 'picked' : ''}" data-a="wk-shape" data-v="${o.key}" role="radio" aria-checked="${o.key === st.shape}"><span class="grow"><b>${esc(o.name)}${o.recommended ? ' <small class="wk-rec">Recommended</small>' : ''}</b><span class="pick-sub">${esc(o.why)}</span><span class="pick-sub">${o.keptSets} of ${o.totalSets} sets · ${realMinutes(Math.min(...o.minutes), setup)}–${realMinutes(Math.max(...o.minutes), setup)} min${o.overlap ? ' · same muscles on back-to-back days' : ''}</span></span>${o.key === st.shape ? icon('check', 'chev') : ''}</button>`).join('')}</div>` : '';
+    const shapeCards = shapes.length > 1 ? `<h3 class="sheet-h">How to split it</h3><div class="list-group wk-shapes" role="radiogroup" aria-label="How to split the week">${shapes.map((o) => `<button class="list-row ${o.key === st.shape ? 'picked' : ''}" data-a="wk-shape" data-v="${o.key}" role="radio" aria-checked="${o.key === st.shape}"><span class="grow"><b>${esc(o.name)}${o.recommended ? ' <small class="wk-rec">Recommended</small>' : ''}</b><span class="pick-sub">${esc(o.why)}</span><span class="pick-sub">${o.keptSets} of ${o.totalSets} sets, ${realMinutes(Math.min(...o.minutes), setup)}–${realMinutes(Math.max(...o.minutes), setup)} min${o.overlap ? ', same muscles on back-to-back days' : ''}</span></span>${o.key === st.shape ? icon('check', 'chev') : ''}</button>`).join('')}</div>` : '';
     const preview = weekOrder().filter((d) => st.avail[d]).map((d) => {
       const v = week.days[d];
       if (!v?.items?.length) return `<div class="wk-day muted"><b>${SHORT[d]}</b><span>${st.avail[d].on ? 'Free: cardio or recovery' : 'Rest'}</span></div>`;
       const lifts = v.items.filter((i) => db.exercises[i.exerciseId]?.category !== 'conditioning');
-      return `<details class="wk-day-more"><summary class="wk-day"><b>${SHORT[d]}</b><span class="grow"><b>${esc(v.name)}</b> · ${lifts.length} exercises · ~${paceMinutes(db, lifts)} min</span>${icon('right', 'chev')}</summary><div class="wk-lifts">${lifts.map((i) => `<div><span>${esc(db.exercises[i.exerciseId].name)}</span><b>${i.sets} × ${i.repMin === i.repMax ? i.repMin : `${i.repMin}–${i.repMax}`}</b></div>`).join('')}</div></details>`;
+      return `<details class="wk-day-more"><summary class="wk-day"><b>${SHORT[d]}</b><span class="grow"><b>${esc(v.name)}</b>, ${lifts.length} exercises, ~${paceMinutes(db, lifts)} min</span>${icon('right', 'chev')}</summary><div class="wk-lifts">${lifts.map((i) => `<div><span>${esc(db.exercises[i.exerciseId].name)}</span><b>${i.sets} × ${i.repMin === i.repMax ? i.repMin : `${i.repMin}–${i.repMax}`}</b></div>`).join('')}</div></details>`;
     }).join('');
     return `<div class="avail-list">${rows}</div>
       ${shapeCards}
@@ -104,7 +104,7 @@ export function createTrain(ctx) {
     const later = shift?.moves.slice(1).map((m) => `${esc(m.name)} ${SHORT[m.to]}`) || [];
     ctx.openSheet(`<h2>Missed ${what}</h2>
       <div class="list-group menu">
-        ${shift ? `<button class="list-row" data-a="wk-shift"><span class="grow"><b>Do it today</b><span class="pick-sub">${later.length ? `Then ${later.join(' · ')}` : 'The rest of the week stays as planned'}${shift.overflow.length ? `. ${esc(list(shift.overflow))}: main lifts join other days` : ''}</span></span>${icon('right', 'chev')}</button>` : ''}
+        ${shift ? `<button class="list-row" data-a="wk-shift"><span class="grow"><b>Do it today</b><span class="pick-sub">${later.length ? `Then ${later.join(', ')}` : 'The rest of the week stays as planned'}${shift.overflow.length ? `. ${esc(list(shift.overflow))}: main lifts join other days` : ''}</span></span>${icon('right', 'chev')}</button>` : ''}
         <button class="list-row" data-a="wk-open"><span class="grow"><b>Fit it into my week</b><span class="pick-sub">Pick the days and time you have</span></span>${icon('right', 'chev')}</button>
         <button class="list-row" data-a="wk-skip-missed"><span class="grow"><b>Skip it</b><span class="pick-sub">Carry on with the plan</span></span></button>
       </div>
@@ -141,7 +141,7 @@ export function createTrain(ctx) {
     const byDay = {};
     for (const p of sp?.placed || []) (byDay[p.to] ||= []).push(p.extra ? `${p.name} (+${p.extra} sets)` : p.name);
     const short = (n) => esc(n.length > 2 ? `${n.slice(0, 2).join(', ')} +${n.length - 2} more` : list(n));
-    const spreadText = sp ? Object.entries(byDay).sort(([a], [b]) => dayIndex(a) - dayIndex(b)).map(([d, n]) => `${SHORT[d]}: ${short(n)}`).join(' · ') + (sp.dropped.length ? `. ${sp.dropped.length} ${sp.dropped.length === 1 ? 'accessory' : 'accessories'} left out to keep the time` : '') : '';
+    const spreadText = sp ? Object.entries(byDay).sort(([a], [b]) => dayIndex(a) - dayIndex(b)).map(([d, n]) => `${SHORT[d]}: ${short(n)}`).join(', ') + (sp.dropped.length ? `. ${sp.dropped.length} ${sp.dropped.length === 1 ? 'accessory' : 'accessories'} left out to keep the time` : '') : '';
     const name = esc(resolveDay(db, day).length ? (weekOverride(db, day)?.name || db.plan[day]?.name || 'Workout') : 'Workout');
     ctx.openSheet(`<h2>Can't make it ${day === todayKey() ? 'today' : FULL[day]}?</h2>
       <p class="muted small">${name}. Changes this week only.</p>
@@ -169,7 +169,7 @@ export function createTrain(ctx) {
     if (missed.length && !composed) {
       // One line: what was missed, and a way to fit it in.
       const what = missed.length === 1 ? `${FULL[missed[0].day]}'s ${esc(missed[0].name)}` : `${missed.length} workouts`;
-      return `<div class="slim-banner review-card"><button class="grow banner-main" data-a="missed-open"><span class="dot" aria-hidden="true"></span><span><b>Missed ${what}</b> · catch up</span></button><button class="icon-btn subtle" data-a="wk-dismiss" aria-label="Dismiss">${icon('x')}</button></div>`;
+      return `<div class="slim-banner review-card"><button class="grow banner-main" data-a="missed-open"><span class="dot" aria-hidden="true"></span><span><b>Missed ${what}</b>, catch up</span></button><button class="icon-btn subtle" data-a="wk-dismiss" aria-label="Dismiss">${icon('x')}</button></div>`;
     }
     const lastMissed = db.activeSession ? null : missedLastWeek(db);
     if (lastMissed) return `<div class="slim-banner review-card"><button class="grow banner-main" data-a="makeup-open"><span class="dot" aria-hidden="true"></span><span><b>Missed ${FULL[lastMissed.day]}'s ${esc(lastMissed.name)}</b> last week</span></button><button class="icon-btn subtle" data-a="wk-dismiss" aria-label="Dismiss">${icon('x')}</button></div>`;
@@ -210,7 +210,7 @@ export function createTrain(ctx) {
     const db = ctx.db;
     const due = dueChecks(db);
     if (!due.length || db.settings.feelDismissed === todayStr()) return '';
-    return `<div class="slim-banner"><button class="grow banner-main" data-a="rec-open"><span class="dot" aria-hidden="true"></span><span><b>How do you feel?</b> · ${due.map((c) => esc(c.name.toLowerCase())).join(', ')}</span></button><button class="icon-btn subtle" data-a="rec-feel-dismiss" aria-label="Not now">${icon('x')}</button></div>`;
+    return `<div class="slim-banner"><button class="grow banner-main" data-a="rec-open"><span class="dot" aria-hidden="true"></span><span><b>How do you feel?</b>, ${due.map((c) => esc(c.name.toLowerCase())).join(', ')}</span></button><button class="icon-btn subtle" data-a="rec-feel-dismiss" aria-label="Not now">${icon('x')}</button></div>`;
   }
   function openRecoveryCheck() {
     const due = dueChecks(ctx.db);
@@ -283,7 +283,7 @@ export function createTrain(ctx) {
     const tpl = buildFinisher(db, { ...st.fin, muscles, core: ['finisher', 'conditioning'].includes(db.settings.corePlacement), coreIds: CORE_FINISHER });
     st.finTpl = tpl;
     return `<p class="small">${esc(tpl.desc)}</p>
-      <ol class="fin-list">${tpl.items.map(([id, , metric, target], i) => `<li><span class="grow"><b>${esc(db.exercises[id]?.name || id)}</b> · ${fmtTarget(metric, target)}</span><button class="mini" data-a="fin-alt" data-i="${i}" aria-label="Change ${esc(db.exercises[id]?.name || id)}">Change</button></li>`).join('')}</ol>
+      <ol class="fin-list">${tpl.items.map(([id, , metric, target], i) => `<li><span class="grow"><b>${esc(db.exercises[id]?.name || id)}</b>, ${fmtTarget(metric, target)}</span><button class="mini" data-a="fin-alt" data-i="${i}" aria-label="Change ${esc(db.exercises[id]?.name || id)}">Change</button></li>`).join('')}</ol>
       <button class="text-btn" data-a="fin-shuffle">Shuffle all</button>
       ${muscles.length ? '' : '<p class="muted small">Log a few sets first and the finisher will match what you trained.</p>'}`;
   }
@@ -312,7 +312,7 @@ export function createTrain(ctx) {
     const hist = condHistory(db, ex.id, metric, item.target);
     const t = condTarget(hist);
     if (t) {
-      html += `<p class="muted small">Last time: ${esc(t.last.label)}${hist.length > 1 ? ` · best ${t.lower ? `${t.best.toFixed(1)} s` : `${Math.round(t.best)} ${t.unit}`}` : ''}</p>`;
+      html += `<p class="muted small">Last time: ${esc(t.last.label)}${hist.length > 1 ? `, best ${t.lower ? `${t.best.toFixed(1)} s` : `${Math.round(t.best)} ${t.unit}`}` : ''}</p>`;
       if (!item.paceSec) html += `<p class="cond-target"><b>Target:</b> ${esc(t.label)}${t.held ? ' (same as last time, since it felt hard)' : ''}</p>`;
     }
     // Warm-ups, cool-downs and mobility aren't hard efforts, so they don't ask.

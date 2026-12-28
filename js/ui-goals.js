@@ -21,8 +21,8 @@ export function createGoals(ctx) {
     if (p.type === 'club') {
       if (p.missing.length) return `Log a ${listOf(p.missing.map((k) => NAMES[k]))} to count`;
       if (p.reached) return 'You reached the top club';
-      if (p.pending && p.pending < p.target) return `${wtEst(p.target - p.value)} to go · ${p.pending.toLocaleString()}: ${wtEst(p.pending - p.lifted)} to lift`;
-      return `${wtEst(p.target - p.value)} to go${p.earned ? ` · ${p.earned.toLocaleString()}-lb club member` : ''}`;
+      if (p.pending && p.pending < p.target) return `${wtEst(p.target - p.value)} to go, ${p.pending.toLocaleString()}: ${wtEst(p.pending - p.lifted)} to lift`;
+      return `${wtEst(p.target - p.value)} to go${p.earned ? `, ${p.earned.toLocaleString()}-lb club member` : ''}`;
     }
     if (p.reached) return 'Goal reached. Tap to set a new one.';
     if (p.type === 'mile') return p.value ? `${fmtTime(p.value - p.target)} to cut` : 'Log a run of a mile or more';
@@ -37,7 +37,7 @@ export function createGoals(ctx) {
       ${key && p.lifted ? `<span class="gb-key"><span><i class="k-lift"></i>Lifted <b>${esc(wtEst(p.lifted))}</b></span><span><i class="k-est"></i>Estimated ${esc(wtEst(p.value))}</span></span>` : ''}`;
   };
   // Lifted first (gold), then estimated: the same order as the bar.
-  const liftPair = (l) => `<b class="gold">${l.lifted ? wtEst(l.lifted.w) : '—'}</b> · <b>${wtEst(l.v)}</b>`;
+  const liftPair = (l) => `<b class="gold">${l.lifted ? wtEst(l.lifted.w) : '—'}</b>, <b>${wtEst(l.v)}</b>`;
   const miniBar = (l, top) => `<span class="gl-bar"><i class="gb-est" style="width:${((l.v / top) * 100).toFixed(1)}%"></i><i class="gb-lift" style="width:${(((l.lifted?.w || 0) / top) * 100).toFixed(1)}%"></i></span>`;
   // On Progress: compact (name, number, bar, one line). On Strength (detail): the three lifts too.
   function card({ detail = false } = {}) {
@@ -48,7 +48,7 @@ export function createGoals(ctx) {
       <span class="goal-top"><span class="goal-name">${esc(p.title)}</span>${icon('right', 'chev')}</span>
       <b class="goal-val num">${esc(valueText(p))}</b>
       ${bar(p, false)}
-      <span class="goal-sub">${p.lifted ? `<b class="gold">${esc(wtEst(p.lifted))} lifted</b> · ` : ''}${esc(leftText(p))}</span>
+      <span class="goal-sub">${p.lifted ? `<b class="gold">${esc(wtEst(p.lifted))} lifted</b>, ` : ''}${esc(leftText(p))}</span>
     </button>`;
     }
     if (p.type === 'club' && detail && !p.missing.length) {
@@ -79,7 +79,7 @@ export function createGoals(ctx) {
   };
   const kv = (l, v, sub = '') => `<div class="kv"><span>${l}${sub ? `<span class="pick-sub">${sub}</span>` : ''}</span><b>${v}</b></div>`;
   const mi = (v) => `${(Math.round(v * 10) / 10).toLocaleString()} mi`;
-  const runRow = (r) => kv(ctx.fmtDate(r.date), mi(r.mi), r.sec ? `${fmtTime(r.sec)} · ${fmtTime(r.sec / r.mi)} per mile` : '');
+  const runRow = (r) => kv(ctx.fmtDate(r.date), mi(r.mi), r.sec ? `${fmtTime(r.sec)}, ${fmtTime(r.sec / r.mi)} per mile` : '');
   function detailBody(d) {
     const p = d.p;
     if (p.type === 'club') {
@@ -95,7 +95,7 @@ export function createGoals(ctx) {
         <button class="btn gold-btn" data-a="goal-maxday" data-ids="${[...gaps, ...d.lifts.filter((l) => !gaps.includes(l))].map((l) => l.exId).join(',')}">Plan a max day</button></div>` : '';
       const ladder = d.clubs.map((c) => `<div class="goal-club ${c.lifted ? 'sealed' : c.date ? 'done' : c.t === p.target ? 'next' : ''}"><b class="num">${c.t.toLocaleString()}</b>${c.lifted ? '<i class="gc-check" aria-hidden="true"><svg viewBox="0 0 16 16"><path d="M4 8.4 L7 11.2 L12.4 5.2"/></svg></i>' : ''}<span>${c.lifted ? 'Lifted' : c.date ? (p.pending === c.t ? 'To lift' : 'Estimated') : c.t === p.target ? 'Next' : ''}</span></div>`).join('');
       const eta = !p.missing.length && etaText(d.etaWeeks) ? kv(`Reaching ${p.target.toLocaleString()}`, etaText(d.etaWeeks), 'At your recent pace') : '';
-      return `<h3 class="sheet-h gl-head"><span>Your three lifts</span><span class="gl-cols"><span class="gold">Lifted</span> · Estimated</span></h3><div class="list-group">${rows}</div>
+      return `<h3 class="sheet-h gl-head"><span>Your three lifts</span><span class="gl-cols"><span class="gold">Lifted</span> and estimated</span></h3><div class="list-group">${rows}</div>
         ${nudge}
         <h3 class="sheet-h">Clubs</h3><div class="goal-clubs" style="--n:${CLUBS.length}">${ladder}</div>
         ${eta ? `<div class="kv-list">${eta}</div>` : ''}
@@ -124,7 +124,7 @@ export function createGoals(ctx) {
     const setText = (l) => (l.r === 1 ? wt(l.w) : `${wt(l.w)} × ${l.r}${l.rir ? ` + ${l.rir} in reserve` : ''}`);
     const day = (s) => ctx.fmtDate(s).replace(/^w+,s*/, '');
     // Lifted first, then where the estimate came from (the same order as the bar).
-    const rows = d.lifts.filter((l) => l.v).map((l) => `<div class="kv"><span>${l.name}<span class="pick-sub">${l.lifted ? `Lifted ${l.lifted.r === 1 ? wt(l.lifted.w) : `${wt(l.lifted.w)} × ${l.lifted.r}`}, ${day(l.lifted.date)}` : 'Nothing lifted yet'}</span><span class="pick-sub">${l.tested ? `Estimated: tested ${day(l.date)}` : `Estimated from ${setText(l)}, ${day(l.date)}`}${l.alone ? ' · waiting for another session to back it up' : ''}</span></span><b>${wtEst(l.v)}</b></div>`).join('');
+    const rows = d.lifts.filter((l) => l.v).map((l) => `<div class="kv"><span>${l.name}<span class="pick-sub">${l.lifted ? `Lifted ${l.lifted.r === 1 ? wt(l.lifted.w) : `${wt(l.lifted.w)} × ${l.lifted.r}`}, ${day(l.lifted.date)}` : 'Nothing lifted yet'}</span><span class="pick-sub">${l.tested ? `Estimated: tested ${day(l.date)}` : `Estimated from ${setText(l)}, ${day(l.date)}`}${l.alone ? ', waiting for another session to back it up' : ''}</span></span><b>${wtEst(l.v)}</b></div>`).join('');
     const c = d.cal;
     const acc = c.n ? `Checked against ${c.n} tested ${c.n === 1 ? 'max' : 'maxes'}: off by ${Math.round(c.err * 1000) / 10}% on average.${c.factor !== 1 ? ` Estimates are adjusted ${c.factor > 1 ? 'up' : 'down'} ${Math.round(Math.abs(c.factor - 1) * 1000) / 10}% for you.` : c.n < 3 ? ' After 3 tests, estimates adjust to you.' : ''}` : 'No tested maxes yet. Each test checks the estimate, and after 3 they adjust to you.';
     ctx.openSheet(`<h2>How it's worked out</h2>

@@ -88,7 +88,7 @@ export function maxOverride(db, item, isDeload) {
     const setReps = pk.sets.map(([, r]) => r);
     const top = pk.sets[0];
     return { scheme: 'peak', weight: setWeights[0], reps: setReps[0], sets: setWeights.length, setWeights, setReps, rir: null, fixedLadder: true,
-      aim: `${PEAKS[db.peak.weeks].name}, week ${pk.idx + 1} of ${pk.total}${pk.taper ? ' · taper: one heavy single, then light doubles' : ` · ${pk.sets.length} × ${top[1]} at ${Math.round(top[0] * 100)}%`}` };
+      aim: `${PEAKS[db.peak.weeks].name}, week ${pk.idx + 1} of ${pk.total}${pk.taper ? ', taper: one heavy single, then light doubles' : `, ${pk.sets.length} × ${top[1]} at ${Math.round(top[0] * 100)}%`}` };
   }
   return null;
 }

@@ -184,3 +184,9 @@ header.top .back { border-radius: 8px; background: none; }
 .up-count { margin-left: 10px; }
 .summary-top { display: block; }
 .sum-stats .stat { border-radius: 8px; }
+
+/* ---------- Deeper pages ---------- */
+/* Pages with a Back button: a smaller title so long lift names fit. */
+header.top:has(.back) h1 { font-size: 1.75rem; }
+/* Steppers on the exercise screen match the workout card: square, filled, no ring. */
+.dial-btn { border: 0; border-radius: 8px; background: var(--surface-2); width: 52px; height: 52px; }

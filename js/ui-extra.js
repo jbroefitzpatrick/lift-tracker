@@ -58,7 +58,7 @@ export function createExtras(ctx) {
       ${fig && photos ? `<details class="refs"><summary>Photos</summary>${imgs}</details>` : ''}
       ${info.cues ? `<h3 class="sect">Key cues</h3><ul class="cues">${info.cues.split(' · ').map((c) => `<li>${esc(c)}</li>`).join('')}</ul>` : ''}
       ${mistHtml}
-      ${(info.steps = EXTRA_STEPS[ex.id] || stepsFor(ex.id, () => ctx.render())) ? `<details class="refs"><summary>Step by step${info.level ? ` · ${esc(info.level)}` : ''}</summary><ol>${info.steps.map((s) => `<li>${esc(s)}</li>`).join('')}</ol></details>` : ''}
+      ${(info.steps = EXTRA_STEPS[ex.id] || stepsFor(ex.id, () => ctx.render())) ? `<details class="refs"><summary>Step by step${info.level ? `, ${esc(info.level)}` : ''}</summary><ol>${info.steps.map((s) => `<li>${esc(s)}</li>`).join('')}</ol></details>` : ''}
       ${db.exCues?.[ex.id]?.length ? `<h3 class="sect">Your cues</h3><ul class="cues">${db.exCues[ex.id].map((c) => `<li>${esc(c)}</li>`).join('')}</ul>` : ''}
       ${ex.notes ? `<h3 class="sect">Your notes</h3><p class="small">${esc(ex.notes)}</p>` : ''}
       <a class="btn block demo-link" href="${demo}" target="_blank" rel="noopener">Watch a demo on YouTube</a>
@@ -131,9 +131,9 @@ export function createExtras(ctx) {
     setTimeout(loadThumbs);
     const changeText = (k) => { const v = delta(k); return v == null ? '' : Math.abs(v) < 0.05 ? 'No change' : `${v > 0 ? '+' : '−'}${Math.abs(v).toFixed(2).replace(/0$/, '')} in`; };
     const measure = `<section class="ms-list">${Object.entries(MEASURES).map(([k, v]) => `<label class="ms-row" for="ms-${k}"><span class="mus-i main">${muscleIcon(MEASURE_ICON[k])}</span><span class="grow"><b>${v}</b><small>${changeText(k) || (latest(k) ? `Last ${latest(k)[k]} in` : 'Not logged')}</small></span><input id="ms-${k}" type="text" inputmode="decimal" value="${today[k] ?? ''}" placeholder="${latest(k)?.[k] ?? '—'}" aria-label="${v} in inches"></label>`).join('')}</section>
-      <p class="muted small bw-hint">Inches${last && last.date !== todayStr() ? ` · last measured ${ctx.fmtDate(last.date)}` : ''}${list.length > 1 ? ` · changes since ${ctx.fmtDate(first.date)}` : ''}</p>
+      <p class="muted small bw-hint">Inches${last && last.date !== todayStr() ? `, last measured ${ctx.fmtDate(last.date)}` : ''}${list.length > 1 ? `, changes since ${ctx.fmtDate(first.date)}` : ''}</p>
       <button class="btn primary block" data-a="ms-save">${today.date ? 'Update' : 'Save'} measurements</button>
-      ${list.length ? `<details class="ms-history"><summary>History</summary>${list.map((m) => `<div class="hrow" data-swipe="ms-del" data-swipe-label="Delete measurements from ${ctx.fmtDate(m.date)}" data-date="${m.date}"><span>${ctx.fmtDate(m.date)}</span><span class="muted small">${Object.keys(MEASURES).filter((k) => m[k] != null).map((k) => `${MEASURES[k]} ${m[k]}`).join(' · ')}</span></div>`).join('')}</details>` : ''}`;
+      ${list.length ? `<details class="ms-history"><summary>History</summary>${list.map((m) => `<div class="hrow" data-swipe="ms-del" data-swipe-label="Delete measurements from ${ctx.fmtDate(m.date)}" data-date="${m.date}"><span>${ctx.fmtDate(m.date)}</span><span class="muted small">${Object.keys(MEASURES).filter((k) => m[k] != null).map((k) => `${MEASURES[k]} ${m[k]}`).join(', ')}</span></div>`).join('')}</details>` : ''}`;
     const oldest = photos[photos.length - 1]; const newest = photos[0];
     const compare = photos.length >= 2
       ? `<div class="cmp" id="photo-cmp" style="--p:50%"><img data-photo="${newest.id}" alt="Latest photo, ${ctx.fmtDate(newest.date)}"><img class="front" data-photo="${oldest.id}" alt="First photo, ${ctx.fmtDate(oldest.date)}"><i aria-hidden="true"></i><span class="l">${ctx.fmtDate(oldest.date)}</span><span class="r">${ctx.fmtDate(newest.date)}</span></div><input id="photo-cmp-range" type="range" min="0" max="100" value="50" aria-label="Slide between first and latest photo">`
@@ -452,7 +452,7 @@ export function createExtras(ctx) {
       <p class="muted small">This file opens and passes every check. Nothing on this phone was changed.</p>
       <div class="kv-list">
         <div class="kv"><span>Saved</span><b>${esc(when)}</b></div>
-        <div class="kv"><span>Workouts</span><b>${d.sessions.length}${last ? ` · last ${ctx.fmtDate(last.date)}` : ''}</b></div>
+        <div class="kv"><span>Workouts</span><b>${d.sessions.length}${last ? `, last ${ctx.fmtDate(last.date)}` : ''}</b></div>
         <div class="kv"><span>Cardio sessions</span><b>${d.cardio.length}</b></div>
         <div class="kv"><span>Food entries</span><b>${d.foodLog.length}</b></div>
         <div class="kv"><span>Body weight entries</span><b>${d.bodyweight.length}</b></div>
@@ -674,7 +674,7 @@ export function createExtras(ctx) {
       const list = await listSnapshots();
       ctx.openSheet(`<h2>Automatic snapshots</h2>
         <p class="muted small">Copies of all your data kept on this device. Restoring replaces current data (a snapshot of it is kept first).</p>
-        ${list.map((s) => `<div class="list-row"><span class="grow"><b>${esc(s.label)}</b><span class="pick-sub">${new Date(s.ts).toLocaleString()} · ${(s.size / 1024).toFixed(0)} KB</span></span><button class="mini" data-a="snap-restore" data-key="${esc(s.key)}">Restore</button></div>`).join('') || '<p class="muted small">No snapshots yet. One is taken each day you open the app.</p>'}
+        ${list.map((s) => `<div class="list-row"><span class="grow"><b>${esc(s.label)}</b><span class="pick-sub">${new Date(s.ts).toLocaleString()}, ${(s.size / 1024).toFixed(0)} KB</span></span><button class="mini" data-a="snap-restore" data-key="${esc(s.key)}">Restore</button></div>`).join('') || '<p class="muted small">No snapshots yet. One is taken each day you open the app.</p>'}
         <button class="btn block" data-a="close-sheet">Close</button>`);
     },
     'snap-restore': async (d) => {
@@ -785,7 +785,7 @@ export function createExtras(ctx) {
     const first = plan.workouts[0]?.date; const last = plan.workouts[plan.workouts.length - 1]?.date;
     ctx.openSheet(`<h2>Import from ${src}</h2>
       <div class="kv-list">
-        <div class="kv"><span>Workouts</span><b>${plan.workouts.length}${first ? ` · ${monthYear(first)} to ${monthYear(last)}` : ''}</b></div>
+        <div class="kv"><span>Workouts</span><b>${plan.workouts.length}${first ? `, ${monthYear(first)} to ${monthYear(last)}` : ''}</b></div>
         <div class="kv"><span>Exercises matched</span><b>${plan.names.length - plan.unmatched.length} of ${plan.names.length}</b></div>
         ${plan.skipped ? `<div class="kv"><span>Already imported</span><b>${plan.skipped}</b></div>` : ''}
         ${plan.overlap ? `<div class="kv"><span>Skipped, day already logged here</span><b>${plan.overlap}</b></div>` : ''}
