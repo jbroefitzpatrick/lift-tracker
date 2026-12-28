@@ -514,3 +514,28 @@ Changed (js/figure.js):
 Checks against the start of the pass: nancheck 0, overlap 0 (both builds), clear-check 19, boxclip 52, side-check 1, limbs 0, lifts-check same. flick all: 72 to 78 pairs. Gone: band-good-morning, band-pull-through, cable-pull-through, iso-row. New: burpee Angle (shin and thigh, shin and forearm), crunch Angle (thigh and trunk), incline-db-curl Side and stair-climber Angle (thigh and gear), near ties where the thigh outline now includes the buttock. Rendered frame by frame (flk, flk2): nothing visibly changes. A frame has 382 shapes against 332 before (about 15% more SVG); a pose takes about 10% longer to draw.
 REFINE.md: the body comes first. Every pass must make one visible improvement to the body's shape, judged up close and from behind as well as in the set views.
 Next: the back of the hip is slightly faceted up close in a deep squat side view (the trunk's bottom rings); the top of the thigh is a round end seen from a back three-quarter view in a squat.
+
+## 2026-12-28 scheduled pass: decline-pushup, lifelike area: the buttock in a hinge and squat seen from behind
+Branch: fetched; origin/main was already merged (no new commits).
+Rotation (decline-pushup), Side and Angle at phases 0 and 1, both builds, plus Front, y300 and y250 close up (DP0, DP0f, DPz):
+- Full range from lockout to the chest near the floor, hands planted, feet on the box, the box beside or behind the body, upper chest main with triceps and front delts as also worked. No change to the motion.
+- From the head end (Front 1) the hips show as two round shapes with outlines past the trunk. That is the buttock seen from above with the hips raised, so it was left alone. The y250 view (behind) shows a reasonable buttock.
+User issues rechecked on the key lifts at app size and close up: grips, bars, hands, half reps, overlaps. Nothing new.
+Lifelike area: the buttock from behind. Looked wrong (GB, DBG, DBG2, DBG5): seen from behind or a back three-quarter view in a deadlift setup, an RDL or a squat bottom, the worked glute was a blue patch on the upper half of the buttock, with two bare chalk balls under and round it. Colour-coded renders (glute chain red, thigh green) showed why: the thigh's fill was drawn over the glute chain. Both are in the thigh's group at layer 1 and sort by mean depth, and the chain's mean includes its first slices inside the lower back, so the thigh top won. The flexed glute was also small (pulled in 30% and shrunk 15% in deep flexion) and its foot sank inside the thigh.
+Changed (js/figure.js):
+- The glute chain's fill is at layer 1.1 when it faces the camera (g.face > 0.05), so it lies over its thigh's fill. Turned away it keeps layer 1 and depth sorting. Outlines are unchanged (layer 0, under every fill).
+- In flexion the glute keeps more of its size: distance round the hip shrinks 18% (was 30%), depth 8% (was 15%), the outer hip pulls in 40% (was 80%). Its foot reaches further down and back over the top of the hamstrings (R1 10 + 3 flex, tback 0.5 + 0.7 flex), and the foot tapers less.
+- The thigh's top circle shrinks up to 10% with hip bend. Shifting it toward the front was tried and pushed it up into view from behind, so it was not kept.
+- The glute tint covers its whole form (radius 0.99, was 0.9). The base glute showed as a chalk notch inside the tint at the bottom of the RDL (it was there before).
+- A glutes patch on the top back of the thigh (t 0.02 to 0.27, drawn under the buttock's tint with z -5, so their join shows no line) joins the glute and hamstring colour in the RDL. It is faint where the back of the thigh faces down.
+After (A6, FIN, G1, KFab, Rcmp): from behind and the back three-quarter view the glutes are solid and fill the buttock in the deadlift setup, RDL and squats, both builds. The RDL's glute colour runs into the hamstrings, and the notch is mostly gone. Side views are unchanged. All key lifts at app size, both builds (KL, KLf): no regressions.
+Checks (before and after on the same run):
+- nancheck 0 NaN, limbs 0, lifts-check 0 fails, side-check all good, boxclip 52 over 2.5 cm, clear-check 19 over 1 cm, jump2, forescan, rom all, cues, cues-side: identical.
+- overlap keys male 30 and female 30: 2 in both before and after (bulgarian-split-squat y300, thigh1 over fore1, 4 of 8 frames). This is not from this pass. overlap all male was not run (it takes about 5 minutes and only the glute's draw order changed).
+- flick all: 78 pairs before and after.
+- muscvis on 15 glute and hinge moves (deadlift, rdl, the squats, hip-thrust, decline-pushup, glute-bridge, kb-swing, good-morning, lunge, step-up, leg-press): male 12 dips before and 12 after, female 13 before and 11 after. Gone: the kb-swing Front dip, back-squat Front low. New: rdl Front low 0.28 (male), the only new entry. Worked-glute area is up across these moves. muscvis all was not run.
+- undefs: figure.js all names resolved.
+- Not run: pose-check (no motion changed), the browser tests (figv, overflow, v36; not in the cloud repo, the user runs them before merging).
+- sw.js already bumped against main, so no bump.
+- Time: about 35 minutes (07:20 to 07:55 UTC).
+- Next: in a deadlift setup seen from behind, a chalk band of thigh still shows under the glutes. The back of the thigh faces down there, so the thigh's glute patch is faint. In a deep squat from a back three-quarter view the near glute still has its own full outline against the lower back. The bulgarian-split-squat y300 overlap. Next in the rotation: diamond-pushup.

@@ -549,7 +549,7 @@ export function drawPose(J, pr, opts = {}) {
     const qs = 1 - kBend, hs = Math.max(-1, Math.min(1, kBend - 0.7 * hBend)), hsUp = Math.max(0, hs);
     // The female thigh is fuller at the top and outer hip and tapers to a slimmer knee, with a softer quad.
     const th = fem ? [8.3, 7.8, 5.7, 4.6, 0.92, 0.8] : [8, 7.6, 5.9, 4.9, 1, 1];
-    spindle(L.hip, L.knee, [[0.06, th[0]], [0.35, th[1]], [0.75, th[2]], [0.94, th[3]],
+    spindle(L.hip, L.knee, [[0.06, th[0] * (1 - 0.1 * hBend)], [0.35, th[1]], [0.75, th[2]], [0.94, th[3]],
       [0.42 + 0.08 * kBend, (6.6 + 0.3 * qs) * th[4], front, (1.3 + 0.7 * qs) * th[5]],
       [0.5 - 0.08 * hsUp + 0.05 * Math.max(0, -hs), 6.2 + 0.4 * hsUp, mul(front, -1), 1.6 + 1.1 * hsUp - 0.4 * Math.max(0, -hs)],
       ...(fem ? [[0.22, 6.6, out_, 3.4], [0.26, 6.2, inner, 2.6]] : [])], tint('thigh'), { core: 4, lineSkip: [0, 3] });
@@ -561,6 +561,10 @@ export function drawPose(J, pr, opts = {}) {
       patch(S, 'quads', [[0.06, 80], [0.2, 128], [0.5, 140], [0.75, 150], [0.88, 160], [0.95, 122], [0.96, 90], [0.88, 55], [0.6, 14], [0.3, 18], [0.12, 42]]);
       patch(S, 'adductors', [[0.04, 165], [0.08, 210], [0.35, 205], [0.62, 180], [0.35, 160]]);
       patch(S, 'hamstrings', [[0.1, -80], [0.25, -140], [0.55, -155], [0.88, -125], [0.95, -90], [0.88, -50], [0.55, -28], [0.25, -40]]);
+      // The lower glute runs down the back and outside of the thigh to the femur, so its colour covers the
+      // top of the thigh behind, where a hinge or squat shows it below the buttock. Drawn under the
+      // buttock's own tint (z -5), so their join shows no line.
+      patch(S, 'glutes', [[0.02, -15], [0.02, -170], [0.16, -172], [0.24, -140], [0.27, -95], [0.24, -50], [0.15, -18]], -5);
     }
     muscle('hip-flexors', add(T(0.1, k * 7, 7, 1), [0, 0, 0]), on(0.2, front, 4), [[0, 3.2], [1, 3]], fwH);
     {
@@ -572,11 +576,14 @@ export function drawPose(J, pr, opts = {}) {
     // body's own shape rather than a pad stuck on.
     const Lg = J.s[k], tdir = norm(sub(Lg.knee, Lg.hip)), tback = perp(mul(fwH, -1), tdir) || mul(fwH, -1);
     const Hc = Lg.hip, side = mul(sideH, k);
-    const d0 = norm(add(mul(u, 0.8), mul(fwH, -1))), dm = norm(add(mul(fwH, -1), tback)), d1 = norm(add(mul(tdir, 1.6), mul(tback, 0.5)));
+    const d0 = norm(add(mul(u, 0.8), mul(fwH, -1))), dm = norm(add(mul(fwH, -1), tback));
     // Deep hip flexion (a squat or deadlift setup) stretches the glute thin over the back of the pelvis:
     // it flattens and draws in from the outer hip, so it never bulges out of the hip like a ball.
     const flex = smooth(0.9, -0.4, dot(mul(u, -1), tdir));
-    const R0 = fem ? 7.2 : 6.8, Rm = (fem ? 6.4 : 5.6) * (1 - 0.3 * flex), R1 = 10;
+    // In flexion the buttock's foot lies further back over the top of the hamstrings, so the stretched
+    // glute covers the back of the hip and thigh top rather than sinking into the thigh.
+    const d1 = norm(add(mul(tdir, 1.6), mul(tback, 0.5 + 0.7 * flex)));
+    const R0 = fem ? 7.2 : 6.8, Rm = (fem ? 6.4 : 5.6) * (1 - 0.18 * flex), R1 = 10 + 3 * flex;
     // A curve in direction and in distance from the hip: Rm is the distance at the middle, round the back.
     const Rc = 2 * Rm - (R0 + R1) / 2;
     const at = (t) => { const a = (1 - t) * (1 - t), b = 2 * t * (1 - t), c = t * t; return add(Hc, mul(norm(add(add(mul(d0, a), mul(dm, 1.3 * b)), mul(d1, c))), R0 * a + Rc * b + R1 * c)); };
@@ -586,18 +593,20 @@ export function drawPose(J, pr, opts = {}) {
     // Each slice is two circles, toward the sacrum and toward the outer hip, so the buttock is wide and
     // only moderately deep. Depth (the circles' radius) peaks round the back of the hip.
     const prof = fem ? [5, 5.8, 6.4, 6.8, 6.9, 6.7, 6.2, 5.6, 5.1, 4.7] : [4.6, 5.2, 5.7, 6, 6, 5.8, 5.4, 4.9, 4.5, 4.2];
-    const wIn = fem ? 3.4 : 3, wOut = (fem ? 2.6 : 2.2) * (1 - 0.8 * flex);
+    const wIn = fem ? 3.4 : 3, wOut = (fem ? 2.6 : 2.2) * (1 - 0.4 * flex);
     const pf = (i) => { const x = (i / N) * (prof.length - 1), j = Math.min(prof.length - 2, Math.floor(x)); return prof[j] + (prof[j + 1] - prof[j]) * (x - j); };
-    const gl = path.map((p, i) => { const r = pf(i) * (1 - 0.15 * flex) * (i > 0 && i < N ? sq : 1), taper = 1 - 0.3 * smooth(N - 3, N, i); return [[add(p, mul(side, -wIn * taper)), r], [add(p, mul(side, wOut * taper)), r]]; });
+    const gl = path.map((p, i) => { const r = pf(i) * (1 - 0.08 * flex) * (i > 0 && i < N ? sq : 1), taper = 1 - 0.3 * (1 - 0.5 * flex) * smooth(N - 3, N, i); return [[add(p, mul(side, -wIn * taper)), r], [add(p, mul(side, wOut * taper)), r]]; });
     const gcol = colOf('glutes');
     // How far it turns toward the camera: its back or its outer side, which wraps round the hip.
     g.face = Math.max(dot(dm, view), dot(norm(add(dm, mul(side, 0.9))), view));
     // Turned well away (seen from in front) it is hidden behind the pelvis and thighs: it isn't drawn,
     // so neither its tint nor its shape shows through them. Its tint fades out before that.
     if (g.face > -0.35) {
-      chain(gl, P.body, { free: true, lineFrom: 4, line: true, hl: !gcol && g.face > 0 });
+      // Turned toward the camera it lies over the thigh's fill: by mean depth (its first slices are inside
+      // the lower back) a hinge seen from behind put the thigh top over it as a bare ball under the buttock.
+      chain(gl, P.body, { free: true, lineFrom: 4 + Math.round(3 * smooth(0.3, 0.85, g.face)), line: true, hl: !gcol && g.face > 0, layer: g.face > 0.05 ? 1.1 : 1 });
       const v = smooth(-0.2, 0.3, g.face);
-      if (gcol && v >= 0.03) chain(gl.map((sl) => sl.map(([p, r]) => [p, r * 0.9])), gcol, { layer: 2, line: false, free: true, mixWith: P.body, op: r1(0.92 * v), m: 'glutes' });
+      if (gcol && v >= 0.03) chain(gl.map((sl) => sl.map(([p, r]) => [p, r * 0.99])), gcol, { layer: 2, line: false, free: true, mixWith: P.body, op: r1(0.92 * v), m: 'glutes' });
     }
     }
     end();
