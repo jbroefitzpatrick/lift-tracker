@@ -545,6 +545,23 @@ function startSession(day, freestyle = false) {
   return db.activeSession;
 }
 
+// Today's time or gym changed during a workout: lifts already started keep their logged sets,
+// the rest are replaced from the refitted day.
+function refitSession(day) {
+  const s = sessionFor(day);
+  if (!s || s.freestyle) return false;
+  const started = (u) => { const e = s.entries[u]; return e && (e.pain || e.sets.some((x) => x.done) || (e.warm || []).some((x) => x.done)); };
+  const keep = s.order.filter(started);
+  const items = plannedFor(day).filter((i) => !keep.includes(i.uid));
+  const entries = {};
+  for (const u of keep) entries[u] = s.entries[u];
+  for (const item of items) entries[item.uid] = makeEntry(item, s.isDeload);
+  s.order = [...keep, ...items.map((i) => i.uid)];
+  s.entries = entries;
+  if (ui.exUid && !entries[ui.exUid]) ui.exUid = null;
+  return true;
+}
+
 function ensureSession(day) {
   const s = sessionFor(day);
   if (s) return s;
@@ -2488,6 +2505,7 @@ const ctx = {
     toast(`Added ${ids.length} exercises to this ${FULL_DAY[when]}.`);
   },
   sessionFor: (day) => sessionFor(day),
+  refitSession: (day) => refitSession(day),
   focus: () => focusFor(db, blockInfo(db).index) || [],
   helpBtn: () => helpBtn(),
   thumb: (ex) => thumb(ex),

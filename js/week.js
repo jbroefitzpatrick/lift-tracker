@@ -155,7 +155,7 @@ export function adaptToGym(db, items, gym) {
     const ex = db.exercises[it.exerciseId];
     if (!ex || isAvailable(db, ex, gym)) continue;
     const alt = similarExercises(db.exercises, ex.id, 30).find(({ ex: e }) => isAvailable(db, e, gym) && db.exPrefs?.[e.id] !== 'never');
-    if (alt) { notes.push(`${ex.name} → ${alt.ex.name} (${gym.name})`); it.exerciseId = alt.ex.id; delete it.role; delete it.variants; }
+    if (alt) { notes.push(`${alt.ex.name} in place of ${ex.name}`); it.exerciseId = alt.ex.id; delete it.role; delete it.variants; }
   }
   return { items, notes };
 }

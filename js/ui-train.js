@@ -406,10 +406,14 @@ export function createTrain(ctx) {
     'adj-open': (d) => openAdjust(d.day || ctx.ui.day),
     'adj-min': (d) => { st.adjust.minutes = +d.v; document.querySelectorAll('[data-a="adj-min"]').forEach((b) => b.classList.toggle('on', b.dataset.v === d.v)); },
     'adj-apply': () => {
-      if (ctx.sessionFor(st.adjust.day)) return ctx.toast('Finish or discard the current workout first.');
-      const r = adjustDay(ctx.db, st.adjust.day, { minutes: st.adjust.minutes, gymId: $('#adj-gym')?.value || st.adjust.gymId });
+      // "Usual gym" is an empty value: it must clear the gym picked before, not fall back to it.
+      const sel = $('#adj-gym');
+      const r = adjustDay(ctx.db, st.adjust.day, { minutes: st.adjust.minutes, gymId: sel ? sel.value : st.adjust.gymId });
+      ctx.refitSession(st.adjust.day);
       ctx.persist(); ctx.closeSheet(); ctx.render();
-      ctx.toast(`About ${r.minutes} min${r.notes.length ? `: ${r.notes.join('; ')}` : ''}.`);
+      // Asked for less time than the main lifts need: say so, since focus lifts always stay.
+      const floor = st.adjust.minutes && r.minutes > st.adjust.minutes + 3;
+      ctx.toast(floor ? `About ${r.minutes} min. That's as short as today goes with its main lifts.` : `About ${r.minutes} min${r.notes.length ? `: ${r.notes.join(', ')}` : ''}.`);
     },
     'adj-split': () => {
       if (ctx.sessionFor(st.adjust.day)) return ctx.toast('Finish or discard the current workout first.');
@@ -420,6 +424,7 @@ export function createTrain(ctx) {
     'adj-reset': () => {
       const w = ctx.db.week;
       if (w?.days) delete w.days[st.adjust.day];
+      ctx.refitSession(st.adjust.day);
       ctx.persist(); ctx.closeSheet(); ctx.render();
     },
     'rec-rate': (d) => {
