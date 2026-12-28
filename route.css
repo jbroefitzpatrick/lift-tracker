@@ -190,3 +190,13 @@ header.top .back { border-radius: 8px; background: none; }
 header.top:has(.back) h1 { font-size: 1.75rem; }
 /* Steppers on the exercise screen match the workout card: square, filled, no ring. */
 .dial-btn { border: 0; border-radius: 8px; background: var(--surface-2); width: 52px; height: 52px; }
+
+/* ---------- Plan day editor: nodes, not letter tags ---------- */
+.plan-row-main .node { margin: 0 2px 0 4px; }
+.plan-row.joined { border-top: 0; }
+.plan-link { padding: 0 0 8px 64px; font-size: 0.8125rem; color: var(--faint); background: var(--surface); }
+
+/* ---------- Today to the workout: lifts slide to their new places ---------- */
+::view-transition-group(*) { animation-duration: 0.38s; animation-timing-function: cubic-bezier(0.2, 0, 0, 1); }
+::view-transition-old(root), ::view-transition-new(root) { animation-duration: 0.22s; }
+::view-transition-old(*), ::view-transition-new(*) { height: 100%; object-fit: cover; object-position: top; }

@@ -384,7 +384,7 @@ export function createWorkoutScreens(A) {
     const prep = ['warmup', 'cooldown'].includes(item.phase || entry?.phase) || ['mobility', 'prehab'].includes(ex.pattern);
     if (conditioning || ended || entry?.maxTest || prep) {
       const n = sets.filter((s) => s.done).length;
-      return `<section class="hero" aria-label="Now: ${A.esc(ex.name)}">${head(`${n} of ${sets.length} ${conditioning ? 'rounds' : 'sets'} done`)}
+      return `<section class="hero" data-uid="${uid}" aria-label="Now: ${A.esc(ex.name)}">${head(`${n} of ${sets.length} ${conditioning ? 'rounds' : 'sets'} done`)}
         <div class="hero-art">${figBtn}</div>
         <button class="btn primary block big" data-a="ex-open" data-uid="${uid}">${n ? 'Keep going' : 'Start'}</button></section>`;
     }
@@ -423,7 +423,7 @@ export function createWorkoutScreens(A) {
       </div>` : '';
     const ask = !open && A.ui.rirAsk?.uid === uid ? rirAsk(uid, A.ui.rirAsk.idx) : '';
     const sub = ramp ? `Ramp-up ${rampI + 1} of ${warm.length}, then ${sets.length} sets` : curI < 0 ? 'Every set done' : `Set ${curI + 1} of ${sets.length}`;
-    return `<section class="hero" aria-label="Now: ${A.esc(ex.name)}">
+    return `<section class="hero" data-uid="${uid}" aria-label="Now: ${A.esc(ex.name)}">
       ${head(sub)}
       <div class="hero-art">${figBtn}${su?.art ? `<div class="hero-load">${su.art}${su.line ? `<span>${A.esc(su.line)}${su.sub ? ` ${su.sub}` : ''}</span>` : ''}</div>` : ''}</div>
       ${notices.filter((n) => n[2] !== 'pain').slice(0, 1).map(([c, m]) => `<p class="notice ${c}">${A.esc(m)}</p>`).join('')}

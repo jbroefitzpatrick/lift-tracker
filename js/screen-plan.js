@@ -16,10 +16,10 @@ import { CATEGORIES, METRICS, MUSCLES, PATTERNS } from './bank.js';
 import { ROW_ROTATION, TYPES } from './plan.js';
 import { setVariety, varietyField, varietyOf } from './ui-variety.js';
 import { fromDisp, toDisp, wUnit } from './units.js';
+import { familyNode } from './equipment.js';
 
 export function createPlanScreens(A) {
   // Program notation for the order: A, B, then supersets as C1, C2 (stored as 1, 2, 3a, 3b).
-  const groupLabel = (g) => { const m = /^(\d+)([a-z]?)$/i.exec(String(g || '')); if (!m) return String(g || ''); const letter = String.fromCharCode(64 + Math.min(26, +m[1])); return m[2] ? letter + (m[2].toLowerCase().charCodeAt(0) - 96) : letter; };
   // ---------- Plan editor ----------
 
   function builderEntry() {
@@ -161,15 +161,21 @@ export function createPlanScreens(A) {
         <div class="plan-list">
         ${items.map((it, i) => {
           const ex = A.db.exercises[it.exerciseId];
+          // Linked lifts share a group number ("3a", "3b"): a line under the last one says how they run.
+          const gk = (x) => { const m = /^(\d+)[a-z]$/i.exec(String(x?.group || '')); return m ? m[1] : null; };
+          const k = gk(it);
+          const n = k ? items.filter((x) => gk(x) === k).length : 0;
+          const link = k && gk(items[i + 1]) !== k && n > 1 ? `<div class="plan-link">${n > 2 ? 'Circuit' : 'Back to back'}</div>` : '';
           const rot = it.role === 'rowCompound' ? ', rotates each block' : it.role === 'rowAccessory' ? ', follows rotation' : it.variants?.length > 1 ? `, rotates ${it.variants.length} variations each ${['workout', 'week'].includes(it.rotate) ? it.rotate : 'block'}` : '';
-          return `<div class="plan-row region-${ex ? A.regionOf(ex) : 'core'}" data-drag-item data-drag-list="plan" data-drag-id="${it.uid}">
+          const joined = k && gk(items[i - 1]) === k;
+          return `<div class="plan-row ${joined ? 'joined' : ''} region-${ex ? A.regionOf(ex) : 'core'}" data-drag-item data-drag-list="plan" data-drag-id="${it.uid}">
             <button class="drag-handle" data-drag-handle aria-label="Reorder ${A.esc(ex?.name || '')} (arrow keys move it)">${A.GRIP}</button>
             <button class="plan-row-main" data-a="plan-edit" data-i="${i}" aria-label="Edit ${A.esc(ex?.name || it.exerciseId)}">
-              <span class="tag" title="Group ${A.esc(it.group)}">${A.esc(groupLabel(it.group))}</span>
+              ${ex ? familyNode(ex) : '<span class="node" aria-hidden="true"></span>'}
               <span class="grow"><b>${A.esc(ex?.name || it.exerciseId)}</b><span class="pick-sub">${it.metric || ex?.category === 'conditioning' ? `${it.sets} × ${fmtTarget(it.metric || ex?.metric || 'reps', it.target ?? it.repMax)}` : `${it.sets} × ${it.repMin}–${it.repMax}`}${it.restSec ? `, rest ${A.fmtRest(it.restSec)}` : ''}${rot}</span></span>
               ${icon('right', 'chev')}
             </button>
-          </div>`;
+          </div>${link}`;
         }).join('')}
         </div>
         <div class="plan-actions"><button class="text-btn" data-a="plan-add">${icon('plus')} Exercise</button><button class="text-btn" data-a="open-templates" data-day="${day}" data-mode="plan">${icon('plus')} Conditioning</button><button class="text-btn" data-a="browse-bank">Library</button></div>

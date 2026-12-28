@@ -385,6 +385,27 @@ function renderRest() {
   ring.setAttribute('stroke', left > 60 ? '#1f5fbf' : left > 30 ? '#f2c21b' : left > 10 ? '#1d8a4e' : '#d3232e');
 }
 
+// ---------- Moving between Today and the workout ----------
+// Each lift keeps one name across the change (its row on Today, the big card, a done line), so the
+// browser can slide it from where it was to where it lands instead of the page jumping. Skipped
+// with reduced motion, calm motion, or where view transitions aren't supported.
+function tagLifts() {
+  const seen = new Set();
+  for (const el of document.querySelectorAll('#main .hero[data-uid], #main .ex-item[data-drag-id], #main .done-line[data-uid]')) {
+    const n = `lift-${(el.dataset.uid || el.dataset.dragId).replace(/[^\w-]/g, '_')}`;
+    if (seen.has(n)) continue;
+    seen.add(n); el.style.viewTransitionName = n;
+  }
+  const h = document.querySelector('#main header.top h1');
+  if (h) h.style.viewTransitionName = 'day-title';
+}
+function liftMove(update) {
+  const calm = !document.startViewTransition || matchMedia('(prefers-reduced-motion: reduce)').matches || document.documentElement.dataset.motion === 'calm';
+  if (calm) return update();
+  tagLifts();
+  document.startViewTransition(() => { update(); tagLifts(); });
+}
+
 // ---------- Screen wake lock ----------
 // Keeps the screen on during a workout so the rest timer stays visible and can beep.
 
@@ -2889,7 +2910,8 @@ const actions = {
   'show-cardio': () => { ui.showCardio = true; render(); },
   'cardio-toggle': (d) => { (ui.cardioOpen ||= {})[d.day] = d.open !== '1'; render(); },
   'ex-toggle': (d) => { (ui.exOpen ||= {})[d.uid] = d.open !== '1'; render(); },
-  'start-workout': () => { ensureSession(ui.day); haptic(); render(); },
+  // A new workout starts at the top of the route (warm-up first), not on a lift opened earlier.
+  'start-workout': () => { haptic(); liftMove(() => { ui.exUid = null; ui.heroSets = {}; ui.rirAsk = null; ensureSession(ui.day); render(); window.scrollTo(0, 0); }); },
   'open-settings': (d) => { if (!$('#sheet').hidden) closeSheet(); ui.setPage = d?.page || null; ui.prevTab = ui.tab; ui.tab = 'settings'; window.scrollTo(0, 0); render(); },
   'settings-back': () => { if (ui.setPage && !ui.setDirect) { ui.setPage = null; window.scrollTo(0, 0); return render(); } ui.setPage = null; ui.setDirect = false; ui.tab = ui.prevTab || 'today'; window.scrollTo(0, 0); render(); },
   // The gym page straight from elsewhere (the plan builder): Back returns there, not to Settings.
@@ -2923,7 +2945,7 @@ const actions = {
   'ex-open': (d) => { ui.backUid = null; ui.exUid = d.uid; ui.tab = 'exercise'; window.scrollTo(0, 0); render(); },
   'ex-go': (d) => { ui.backUid = null; ui.exUid = d.uid; window.scrollTo(0, 0); render(); },
   // On the workout route: make this the lift you're on (the one you left keeps its sets).
-  'ex-now': (d) => { ui.exUid = d.uid; ui.heroSets = {}; ui.rirAsk = null; render(); document.querySelector('.hero')?.scrollIntoView({ block: 'start', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); },
+  'ex-now': (d) => { liftMove(() => { ui.exUid = d.uid; ui.heroSets = {}; ui.rirAsk = null; render(); }); document.querySelector('.hero')?.scrollIntoView({ block: 'start', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); },
   'hero-sets': (d) => { ui.heroSets = { ...(ui.heroSets || {}), [d.uid]: !ui.heroSets?.[d.uid] }; render(); },
   // Log the set the card is on, with the weight and reps its steppers show.
   'log-cur': (d) => {
