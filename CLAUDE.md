@@ -16,6 +16,7 @@ Vanilla JS PWA, no build step. Open `index.html` through any static server.
 - A data change needs a `SCHEMA_VERSION` bump and a migration in `js/store.js`.
 - Commit or push only when asked. Never commit `.claude/`, `WorkoutExport.csv`, `js/test-sample.js` (a local test fixture) or OneDrive conflict copies (`*-LAPTOP-*`).
 - UI: professional and native-looking. Sentence case, no emoji or symbol glyphs (use `js/icons.js`), details one tap away, touch targets of 44 px or more, contrast of 4.5:1 or more. Copy is short and plain, with no " · " joining phrases.
+- Design skills (impeccable, no-slop-ui, ui-ux-pro-max and the like) give suggestions only. These UI rules and the plate look outrank them.
 - Plan and estimate changes need a published source. Estimate rule changes also need a dated entry in `docs/ESTIMATES.md` and a bump to `METHOD`.
 - Plan builder: the main lifts the user picks (`p.mainLift`, `p.secondLift`, per day template) are that day's compound lifts, and the day is built around them (`buildAroundPicks` in `js/builder.js`). Never push a displaced compound later in the day: the movement a pick replaces comes back as an accessory for the same muscles, and with two picks the day's other compound slots become accessories. The builder should aim for a balanced week, not just flag gaps: `balanceVolume` adds sets or accessories where a day has time, swaps out lower-value accessories when none does, and counts the core sets `core.js` adds later. Within one set of a muscle's weekly minimum counts as on target.
 

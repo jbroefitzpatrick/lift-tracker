@@ -8,6 +8,7 @@ import { account, signOut } from './account.js';
 import { resetSyncState } from './sync.js';
 import { EX_INFO, stepsFor } from './exercise-info.js';
 import { hasFigure, figurePlayer } from './figure-view.js';
+import { mistakesFor } from './mistakes.js';
 import { baseRank } from './exercise-rank.js';
 import { EXTRA_STEPS } from './exercise-info-extra.js';
 import { bestRecords } from './records.js';
@@ -48,11 +49,15 @@ export function createExtras(ctx) {
     const fig = !ex.custom && hasFigure(ex.id);
     const photos = info.images && (fig ? !info.approx : baseRank(ex.id) <= 2) ? info.images : null;
     const credit = `<p class="muted small">${info.approx ? `Photos show a close variation (${esc(info.src)}). ` : ''}Images and steps: <a href="https://github.com/yuhonas/free-exercise-db" target="_blank" rel="noopener">free-exercise-db</a> (public domain).</p>`;
+    // Common form mistakes (mistakes.js), as a list under the key cues.
+    const mist = !ex.custom && mistakesFor(ex.id);
+    const mistHtml = mist ? `<h3 class="sect">Common mistakes</h3><ul class="cues">${mist.map(([label]) => `<li>${esc(label)}</li>`).join('')}</ul><p class="muted small">Mistakes: <a href="https://github.com/cihataykas/talktofit-3d-exercises" target="_blank" rel="noopener">TalkToFit</a> (MIT).</p>` : '';
     const imgs = photos ? `<div class="ex-imgs">${photos.map((src, i) => `<img src="${src}" alt="${esc(ex.name)}, ${i ? 'end' : 'start'} position" loading="lazy" referrerpolicy="no-referrer">`).join('')}</div>${credit}` : '';
     return `<div class="card ex-info">
       ${fig ? figurePlayer(ex.id) : imgs}
       ${fig && photos ? `<details class="refs"><summary>Photos</summary>${imgs}</details>` : ''}
       ${info.cues ? `<h3 class="sect">Key cues</h3><ul class="cues">${info.cues.split(' · ').map((c) => `<li>${esc(c)}</li>`).join('')}</ul>` : ''}
+      ${mistHtml}
       ${(info.steps = EXTRA_STEPS[ex.id] || stepsFor(ex.id, () => ctx.render())) ? `<details class="refs"><summary>Step by step${info.level ? ` · ${esc(info.level)}` : ''}</summary><ol>${info.steps.map((s) => `<li>${esc(s)}</li>`).join('')}</ol></details>` : ''}
       ${db.exCues?.[ex.id]?.length ? `<h3 class="sect">Your cues</h3><ul class="cues">${db.exCues[ex.id].map((c) => `<li>${esc(c)}</li>`).join('')}</ul>` : ''}
       ${ex.notes ? `<h3 class="sect">Your notes</h3><p class="small">${esc(ex.notes)}</p>` : ''}
