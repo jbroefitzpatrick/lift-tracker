@@ -1,0 +1,27 @@
+<!doctype html><html><body style="margin:0;background:#1a1b1e;font:11px sans-serif;color:#a9abae;display:flex;flex-wrap:wrap;gap:4px;width:1300px">
+<script src="out/fig-bundle.js"></script>
+<script>
+// The standing body, for the body map: body.html?b=female&m=all (or m=rec, a sample recovery map)#90,270,45,0   (yaws; 90 front, 270 back)
+const Q = new URLSearchParams(location.search), W = +(Q.get('w') || 320), H = Math.round(W * 1.35), F = FIG;
+const all = Q.get('m') === 'all', rec = Q.get('m') === 'rec', fem = Q.get('b') === 'female';
+function stand() {
+  const { B, add, mul, flatFoot, footDir, RAD } = F, s = {};
+  const hipY = B.ankleH + B.shin + B.thigh, hipC = [0, hipY, 0], shC = [0, hipY + B.torso, 0];
+  for (const k of [1, -1]) {
+    const ankle = [0, B.ankleH, k * 11], hip = [0, hipY, k * B.hipHalf], knee = [0.6, B.ankleH + B.shin, k * 10];
+    const sh = [0, shC[1] - 2, k * B.shHalf], a = 14 * RAD, f = 20 * RAD;
+    const elbow = add(sh, [-1.5, -B.upper * Math.cos(a), k * B.upper * Math.sin(a)]);
+    const hand = add(elbow, [3, -B.fore * Math.cos(f), k * B.fore * Math.sin(f)]);
+    s[k] = { ankle, hip, knee, sh, elbow, hand, ...flatFoot(ankle, footDir(k, 8)) };
+  }
+  return { hipC, shC, head: add(shC, [0.5, B.neck, 0]), s, props: [] };
+}
+const J = stand(), center = [0, 92, 0], musc = all ? F.MUSCLES : [];
+for (const yaw of (location.hash.slice(1) || '90,270,45,0').split(',').map(Number)) {
+  const pr = F.camera({ yaw, pitch: 4, w: W, h: H, center, k: (H * 0.47) / 92 });
+  // A sample recovery map: a colour per muscle (tired dark, recovering mid, fresh left plain).
+  const REC = { chest: '#1f5fbf', 'front-delts': '#1f5fbf', triceps: '#5f86c8', quads: '#5f86c8', glutes: '#9fb6d6', hamstrings: '#9fb6d6', lats: '#5f86c8', 'side-delts': '#9fb6d6', abs: '#9fb6d6' };
+  const sh = F.drawPose(J, pr, rec ? { tint: REC, build: fem ? 'female' : 'male' } : { prime: musc, build: fem ? 'female' : 'male' });
+  document.body.insertAdjacentHTML('beforeend', `<svg width="${W}" height="${H}" style="background:#222327">${sh.map(F.shapeSvg).join('')}<text x="6" y="14" fill="#a9abae">${fem ? 'female' : 'male'} ${yaw}${all ? ' all' : rec ? ' recovery' : ''}</text></svg>`);
+}
+</script></body></html>

@@ -228,7 +228,7 @@ const DEFS = {
       { p: 0, at: [-4, 113], trunk: 92, neck: 92, thigh: -98, shin: -112, foot: -60, handAt: [2, 230, 2], elbowPole: [1, -0.6, 0] },
       { p: 1, at: [-8, 158], trunk: 96, thigh: -100, shin: -116 },
     ],
-    props: () => [G.rodZ(2, 232)],
+    props: () => [{ ...G.rodZ(2, 232), sup: 1 }],
   },
   'cable-row': {
     name: 'Seated cable row', sub: 'Chest up, pull to the belly', anchor: 'hip',
