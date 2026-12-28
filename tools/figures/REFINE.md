@@ -6,6 +6,14 @@ limbs and joints, natural head and hand poses), motion that follows the app's cu
 muscles that stay attached to the limb they belong to, change shape with the joint (a biceps
 shortens and bulges as the elbow bends), and never pop in or out.
 
+The body comes first (the user, 2026-12-27): every pass must leave the figure looking more like a
+human body, not a set of capsules. Forms flow into each other the way flesh does (the buttock into
+the lower back and the back of the thigh, the shoulder into the chest and arm), keep their volume
+as joints move (stretched long and flat, gathered short and full), and have no lumps, pills,
+corners or stuck-on pads. Judge it at app size and up close (kb.html z=2 to 3), and from behind
+and three-quarter views (y270, y300), not only the set views. A pass that only fixes motion or
+checks has not met the goal: also make one visible improvement to the body's shape.
+
 Scope: every figure (key lifts in js/figure-lifts.js, side figures in js/figure-side.js, simple
 moves in js/figure-moves.js) and the drawing code in js/figure.js. Do not change the form checks in
 js/figure-lifts.js unless a check breaks. Read CLAUDE.md first: its rules apply (CRLF files, no
@@ -57,7 +65,8 @@ never deploy. The user reviews the branch and merges it.
 - `tools/figures/shot.sh NAME W H 'PAGE'` screenshots a page to tools/figures/out/NAME.png
   (headless Chrome; set CHROME if it is not found; if no Chrome can be installed, rely on the
   numeric checks and say so in the log). Pages:
-  - `kb.html?w=640&b=female#id:View:phase,...` big poses, 2 per row (W 1300, H rows*484+10)
+  - `kb.html?w=640&b=female#id:View:phase,...` big poses, 2 per row (W 1300, H rows*484+10).
+    View can be a yaw, y0 to y359 (0 side, 90 front, 270 behind); z=2 zooms, cy=-10 moves down.
   - `strip2.html?n=16#id:View,...` frames of a rep, 8 per row (W 1420, H ids*2*152+10)
   - `kl.html#id,...` all key lifts small; `gd.html?p=0.5#id,...` 7 camera angles per move
   - `fr2.html?w=280#id:View:a-b` frames a to b

@@ -500,3 +500,17 @@ The reworked body replaces the old figure on this branch. The nightly changes to
 - Checks: lifts-check 0 fails, side-check 1 (known), boxclip 52, nancheck 0, flick keys 4 (diamond-pushup, one frame); flick all was 64 at the looser thresholds and was not rerun at the final ones.
 - Not run: muscvis, rom, cues, the browser tests (figv, overflow, v36).
 - Next: the 3 overlaps left, flicker in box-jump and inchworm, the recovery screen swap to this figure.
+
+## 2026-12-27 manual pass (asked by the user): glutes and buttocks
+The user: "The butts look weird and lumpy and the glutes are just pills that don't follow the motion there well at all." Rendered every key lift with the hips close up, both builds, from the side, behind (y270) and three-quarter (y300): the glute was one convex blob of six circles, so in a squat or deadlift setup it stuck out behind the hips as a pill, and from behind it sat between the thigh tops like small briefs.
+Changed (js/figure.js):
+- New chain(): a bent form, drawn as hulls of neighbouring slices (one circle or a row), so it can curve round a joint. Tints are mixed into the colour, so overlapping pieces don't band.
+- The glute is a chain of 10 slices that curves round the back of each hip joint, from the sacrum to the fold on the back of the thigh (a quadratic curve in direction and distance from the hip). Each slice has a medial and a lateral circle, so it is wide and only moderately deep. It keeps its volume (longer and flatter when stretched round a flexed hip, fuller at lockout), flattens and draws in from the outer hip in deep flexion (no ball on the side of the hip), and has no outline over its first slices, so it grows out of the lower back.
+- It is drawn in its thigh's group (without changing the thigh's depth), so the buttock and thigh outlines merge. Seen from behind (the back of the pelvis toward the camera) a glute turned toward the camera puts its thigh over the trunk (q.overTrunk; overlap.mjs skips those pairs). Turned well away (from in front) it isn't drawn, so its tint can't show through.
+- The trunk's axis below the hip joints bends toward the thighs as the hips flex, so the crotch sits between the thighs in a squat instead of trailing behind as a pointed flap.
+- A glutes patch on the trunk's own buttock, so the colour reads where the trunk covers the far glute.
+- formBlob removed (unused).
+- kb.html: a view can be a yaw (y0 to y359, 270 behind).
+Checks against the start of the pass: nancheck 0, overlap 0 (both builds), clear-check 19, boxclip 52, side-check 1, limbs 0, lifts-check same. flick all: 72 to 78 pairs. Gone: band-good-morning, band-pull-through, cable-pull-through, iso-row. New: burpee Angle (shin and thigh, shin and forearm), crunch Angle (thigh and trunk), incline-db-curl Side and stair-climber Angle (thigh and gear), near ties where the thigh outline now includes the buttock. Rendered frame by frame (flk, flk2): nothing visibly changes. A frame has 382 shapes against 332 before (about 15% more SVG); a pose takes about 10% longer to draw.
+REFINE.md: the body comes first. Every pass must make one visible improvement to the body's shape, judged up close and from behind as well as in the set views.
+Next: the back of the hip is slightly faceted up close in a deep squat side view (the trunk's bottom rings); the top of the thigh is a round end seen from a back three-quarter view in a squat.

@@ -54,6 +54,8 @@ for (const id of ids) {
           }
           const need = Math.min(2, A.bone.length);
           let msg = null;
+          // A thigh whose glute faces the camera from behind sits over the trunk on purpose (figure.js).
+          if (A.overTrunk && G[b].tag === 'trunk') continue;
           if (hid >= need && hid > front && idx.get(A.tag) > idx.get(G[b].tag)) msg = `${A.tag} drawn over ${G[b].tag} (it is behind it)`;
           if (front >= need && front > hid && idx.get(A.tag) < idx.get(G[b].tag)) msg = `${A.tag} drawn under ${G[b].tag} (it is in front)`;
           if (msg) bad.set(msg, (bad.get(msg) || 0) + 1);
