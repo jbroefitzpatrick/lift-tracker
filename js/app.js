@@ -11,7 +11,7 @@ import { blockInfo, focusFor, liftProgress, checkinDue, planCompounds, adherence
 import { TEMPLATES, TEMPLATE_KINDS, templateItems, fmtTarget, METRIC_FIELDS, fieldsFor, condScore, condHistory } from './conditioning.js';
 import { METRICS, MUSCLES, CATEGORIES, PATTERNS, similarExercises, similarity } from './bank.js';
 import { rankOf } from './exercise-rank.js';
-import { DELOAD_ACCESSORIES, DELOAD_STYLES, deloadDose, deloadOf, exactSets, deloadText, seedFromHistory, repCue, DAY_NAMES, dayKeyOf, weekInfo, resolveDay, targetsFor, getState, evaluate, groupNum, e1rm, dayPlan, weekOverride, PROGRESSIONS, recommendScheme, schemeFor, repsOnly } from './engine.js';
+import { dayGym, DELOAD_ACCESSORIES, DELOAD_STYLES, deloadDose, deloadOf, exactSets, deloadText, seedFromHistory, repCue, DAY_NAMES, dayKeyOf, weekInfo, resolveDay, targetsFor, getState, evaluate, groupNum, e1rm, dayPlan, weekOverride, PROGRESSIONS, recommendScheme, schemeFor, repsOnly } from './engine.js';
 import { weekPeek, createPlanScreens } from './screen-plan.js';
 import { TYPES, ROW_ROTATION } from './plan.js';
 import { lineChart } from './chart.js';
@@ -475,7 +475,7 @@ function makeEntry(item, isDeload) {
   }
   const t = targetsFor(db, item, isDeload);
   // Prefill with a weight this gym can actually load.
-  const weight = t.weight == null ? null : roundToGym(db.exercises[item.exerciseId], t.weight, activeGym(db));
+  const weight = t.weight == null ? null : roundToGym(db.exercises[item.exerciseId], t.weight, dayGym(db, ui.day));
   return {
     uid: item.uid,
     exerciseId: item.exerciseId,
@@ -496,7 +496,7 @@ function makeEntry(item, isDeload) {
     painFree: false,
     // Percentage cycles, top sets and pyramids plan each set's weight; the other schemes repeat one weight.
     sets: t.setWeights
-      ? ladderSets(t, db.exercises[item.exerciseId], activeGym(db))
+      ? ladderSets(t, db.exercises[item.exerciseId], dayGym(db, ui.day))
       : Array.from({ length: t.sets }, (_, i) => newSet(weight, t.setReps?.[i] ?? t.reps)),
   };
 }
@@ -652,7 +652,7 @@ function prefillFollowing(entry, fromIdx) {
 // for top-set and pyramid schemes (back-offs ~90%, each pyramid step ~10% lighter).
 function followWeight(entry, ex, w, from, j) {
   if (!entry.ratios || entry.ratios[from] == null || entry.ratios[j] == null) return w;
-  return roundToGym(ex, (w * entry.ratios[j]) / entry.ratios[from], activeGym(db));
+  return roundToGym(ex, (w * entry.ratios[j]) / entry.ratios[from], dayGym(db, ui.day));
 }
 
 function resumeSession(s = db.activeSession) {
@@ -1278,7 +1278,7 @@ function painNotice(ex, entry) {
 const entry0MaxTest = (session, item) => !!session?.entries[item.uid]?.maxTest;
 function cardModel(item, session, isDeload) {
   const ex = item.ex;
-  const gym = activeGym(db);
+  const gym = dayGym(db, ui.day);
   const metric = metricOf(item);
   if (metric !== 'reps' || ex.category === 'conditioning') {
     const entry = session?.entries[item.uid];
@@ -2216,7 +2216,7 @@ function draftWarm(uid) {
   if (!it) return null;
   if (!it.warm) {
     const t = targetsFor(db, shown, isDeloadFor(ui.day));
-    const gym = activeGym(db);
+    const gym = dayGym(db, ui.day);
     it.warm = defaultWarm(shown.ex, roundToGym(shown.ex, t.weight, gym), gym).map((w) => ({ ...w, done: false }));
     const b = o.base?.find((i) => i.uid === uid);
     if (b) b.warm = it.warm;
@@ -3155,7 +3155,7 @@ const actions = {
     if (!e) return;
     const ex = db.exercises[e.exerciseId];
     const est = e1rm(w, r);
-    const target = roundToGym(ex, est / (1 + (e.repMin + 2) / 30), activeGym(db));
+    const target = roundToGym(ex, est / (1 + (e.repMin + 2) / 30), dayGym(db, ui.day));
     for (const x of e.sets) if (!x.done) { x.weight = target; x.reps = e.repMin; }
     persist(); closeSheet(); render();
     toast(`${fmtW(target, ex)} × ${e.repMin} to start. It adjusts from here.`);
@@ -3380,7 +3380,7 @@ const actions = {
     const last = e.sets[e.sets.length - 1];
     const ex = db.exercises[e.exerciseId];
     // About 20% lighter, straight after the last set, for as many reps as you can.
-    const w = last.weight ? roundToGym(ex, last.weight * 0.8, activeGym(db)) : last.weight;
+    const w = last.weight ? roundToGym(ex, last.weight * 0.8, dayGym(db, ui.day)) : last.weight;
     e.sets.push({ ...newSet(w, last.reps), type: 'd' });
     persist(); render();
     toast(`Drop set added at ${wt(w)}. Go straight into it after your last set.`);
@@ -3554,7 +3554,7 @@ const actions = {
     const i = e.sets.findIndex((x) => !x.done); const from = i < 0 ? e.sets.length - 1 : i;
     const base = Number(e.sets[from][d.k]) || 0;
     let value;
-    if (d.k === 'weight') { value = base; for (let n = 0; n < Math.abs(Number(d.v)); n++) value = stepLoad(ex, activeGym(db), value, Math.sign(Number(d.v))); }
+    if (d.k === 'weight') { value = base; for (let n = 0; n < Math.abs(Number(d.v)); n++) value = stepLoad(ex, dayGym(db, ui.day), value, Math.sign(Number(d.v))); }
     else value = Math.max(1, base + Number(d.v) * (d.k === 'time' ? 5 : d.k === 'dist' ? 10 : 1));
     for (let j = from; j < e.sets.length; j++) if (j === from || !e.sets[j].done) e.sets[j][d.k] = value;
     if (d.k === 'weight' && e.warm && !e.warm.some((w) => w.done)) delete e.warm;
@@ -3563,7 +3563,7 @@ const actions = {
   'bw-weight': (d) => {
     const e = sessionFor(ui.day)?.entries[d.uid];
     if (!e) return;
-    const value = d.v === 'on' ? weightStep(db.exercises[e.exerciseId], activeGym(db)) * 2 : 0;
+    const value = d.v === 'on' ? weightStep(db.exercises[e.exerciseId], dayGym(db, ui.day)) * 2 : 0;
     for (const x of e.sets) if (!x.done) x.weight = value;
     persist(); render();
   },
@@ -3584,7 +3584,7 @@ const actions = {
     const done = e.sets.filter((x) => x.done && x.type !== 'w');
     const est = estimatedMax(db, ex.id) || (e.sets[0]?.weight && e.sets[0]?.reps ? Math.round(e1rm(e.sets[0].weight, e.sets[0].reps)) : null);
     if (!est) return toast('Log this lift once first, so there is a starting point.');
-    const { warm, attempts } = testPlan(ex, est, activeGym(db));
+    const { warm, attempts } = testPlan(ex, est, dayGym(db, ui.day));
     Object.assign(e, { maxTest: true, scheme: 'max', fixedLadder: true, restSec: TEST_REST, warm: done.length ? e.warm : warm.map((w) => ({ ...w, done: false })), sets: [...done, ...attempts.map((w) => newSet(w, 1))] });
     persist(); closeSheet(); render();
     toast(`Max test: opener ${wt(attempts[0])}.`);

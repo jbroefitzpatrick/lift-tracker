@@ -5,7 +5,7 @@ import { APP_NAME } from './brand.js';
 import { isMeetDay } from './event-plan.js';
 import { addDays, dateOfDay, mondayOf, parseDate, todayStr, weekOrder, weekPos } from './store.js';
 import { currentFatigue, dayMode, freshness, liftLoads } from './fatigue.js';
-import { DAY_KEYS, DAY_NAMES, dayKeyOf, dayPlan, evaluate, repCue, groupNum, needsRotationPrompt, nextRowCompound, resolveDay, targetsFor, weekInfo, weekOverride } from './engine.js';
+import { dayGym, DAY_KEYS, DAY_NAMES, dayKeyOf, dayPlan, evaluate, repCue, groupNum, needsRotationPrompt, nextRowCompound, resolveDay, targetsFor, weekInfo, weekOverride } from './engine.js';
 import { cooldownItems, dayExtras, extraStored, warmupItems, warmupMinutes } from './warmcool.js';
 import { EX_INFO } from './exercise-info.js';
 import { hasFigure, figureThumb, figureBig } from './figure-view.js';
@@ -757,7 +757,7 @@ export function createWorkoutScreens(A) {
       const items = todayItems(A.ui.day);
       const item = items.find((i) => i.uid === uid);
       const t = targetsFor(A.db, item, sx.isDeload);
-      const gym = activeGym(A.db);
+      const gym = dayGym(A.db, A.ui.day);
       const target = roundToGym(item.ex, t.weight, gym);
       // The ramp shown before it was touched, so checking one off keeps the same sets.
       const shown = item.warm || t.warm || autoWarmFor(item, items, item.ex, target, gym);

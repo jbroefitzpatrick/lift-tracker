@@ -11,6 +11,7 @@ import { dueChecks, record, notReady, learnSlowRecovery, RATINGS, groupSets } fr
 import { TEMPLATES, buildFinisher, condHistory, condTarget, fmtTarget } from './conditioning.js';
 import { liftLoads } from './fatigue.js';
 import { CORE_FINISHER } from './core.js';
+import { activeGym } from './gym.js';
 
 const MIN_CHOICES = [20, 30, 45, 60, 75, 90, 120];
 const SHORT = { mon: 'Mon', tue: 'Tue', wed: 'Wed', thu: 'Thu', fri: 'Fri', sat: 'Sat', sun: 'Sun' };
@@ -191,8 +192,8 @@ export function createTrain(ctx) {
     const est = paceMinutes(db, lifts);
     ctx.openSheet(`<h2>Adjust ${day === todayKey() ? 'today' : FULL[day]}</h2>
       <p class="muted small">Planned: about ${est} min. Pick the time you have. Supersets and accessories adjust to fit, and focus lifts stay.</p>
-      <div class="field"><span>Time available</span><div class="chips">${MIN_CHOICES.map((m) => `<button class="chip ${st.adjust.minutes === m ? 'on' : ''}" data-a="adj-min" data-v="${m}">${m} min</button>`).join('')}</div></div>
-      ${db.gyms.length > 1 ? `<div class="field"><span>Where you're training</span><select id="adj-gym"><option value="">Usual gym</option>${db.gyms.map((g) => `<option value="${g.id}" ${st.adjust.gymId === g.id ? 'selected' : ''}>${esc(g.name)}</option>`).join('')}</select></div>` : '<button class="btn plain block" data-a="gym-add">Training at another gym? Add it</button>'}
+      <div class="field"><span>Time available</span><div class="chips"><button class="chip ${!st.adjust.minutes ? 'on' : ''}" data-a="adj-min" data-v="0">Full workout</button>${MIN_CHOICES.map((m) => `<button class="chip ${st.adjust.minutes === m ? 'on' : ''}" data-a="adj-min" data-v="${m}">${m} min</button>`).join('')}</div></div>
+      ${db.gyms.length > 1 ? `<div class="field"><span>Where you're training</span><select id="adj-gym"><option value="">Usual gym (${esc(activeGym(db).name)})</option>${db.gyms.map((g) => `<option value="${g.id}" ${st.adjust.gymId === g.id ? 'selected' : ''}>${esc(g.name)}</option>`).join('')}</select></div>` : '<button class="btn plain block" data-a="gym-add">Training at another gym? Add it</button>'}
       <button class="btn primary block big" data-a="adj-apply">Apply</button>
       <div class="list-group">
         <button class="list-row" data-a="adj-split"><span class="grow">Split into two workouts</span>${icon('right', 'chev')}</button>
@@ -408,12 +409,10 @@ export function createTrain(ctx) {
     'adj-apply': () => {
       // "Usual gym" is an empty value: it must clear the gym picked before, not fall back to it.
       const sel = $('#adj-gym');
-      const r = adjustDay(ctx.db, st.adjust.day, { minutes: st.adjust.minutes, gymId: sel ? sel.value : st.adjust.gymId });
+      // No toast: the day's list and its time line show what changed.
+      adjustDay(ctx.db, st.adjust.day, { minutes: st.adjust.minutes, gymId: sel ? sel.value : st.adjust.gymId });
       ctx.refitSession(st.adjust.day);
       ctx.persist(); ctx.closeSheet(); ctx.render();
-      // Asked for less time than the main lifts need: say so, since focus lifts always stay.
-      const floor = st.adjust.minutes && r.minutes > st.adjust.minutes + 3;
-      ctx.toast(floor ? `About ${r.minutes} min. That's as short as today goes with its main lifts.` : `About ${r.minutes} min${r.notes.length ? `: ${r.notes.join(', ')}` : ''}.`);
     },
     'adj-split': () => {
       if (ctx.sessionFor(st.adjust.day)) return ctx.toast('Finish or discard the current workout first.');

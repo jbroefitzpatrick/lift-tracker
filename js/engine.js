@@ -88,6 +88,12 @@ export function weekOverride(db, day, date = todayStr()) {
   return w.days?.[day] || null;
 }
 
+// The gym a day is trained at: the one picked for it this week, else the usual gym.
+export function dayGym(db, day) {
+  const id = weekOverride(db, day)?.gymId;
+  return (id && db.gyms?.find((g) => g.id === id)) || activeGym(db);
+}
+
 // The day's lifting plan this week: the override if there is one, otherwise the weekly plan.
 export function dayPlan(db, day) {
   const o = weekOverride(db, day);
@@ -121,6 +127,8 @@ export function resolveDay(db, day, opts = {}) {
   const race = db.settings.raceBlock;
   const compound = ROW_ROTATION[db.settings.rowRotation % ROW_ROTATION.length];
   const out = [];
+  // Availability is checked at the gym this day is trained at, not always the usual one.
+  const gym = db.gyms?.length ? dayGym(db, day) : null;
   for (const raw of plan.items) {
     const item = { ...raw };
     if (item.variants) item.exerciseId = pickVariant(db, item);
@@ -136,10 +144,10 @@ export function resolveDay(db, day, opts = {}) {
     item.ex = db.exercises[item.exerciseId];
     if (!item.ex) continue;
     // Not at this gym (missing equipment or marked never): use the closest exercise that is.
-    if (!opts.template && db.gyms?.length && !isAvailable(db, item.ex)) {
-      const alts = similarExercises(db.exercises, item.ex.id, 40).filter(({ ex: e }) => isAvailable(db, e) && e.category === item.ex.category);
+    if (!opts.template && db.gyms?.length && !isAvailable(db, item.ex, gym)) {
+      const alts = similarExercises(db.exercises, item.ex.id, 40).filter(({ ex: e }) => isAvailable(db, e, gym) && e.category === item.ex.category);
       const alt = alts.find(({ ex: e }) => db.exPrefs?.[e.id] === 'prefer') || alts.find(({ ex: e }) => db.exPrefs?.[e.id] !== 'avoid') || alts[0];
-      if (alt) { item.note = `In place of ${item.ex.name}, which isn't available at ${activeGym(db).name}`; item.exerciseId = alt.ex.id; item.ex = alt.ex; }
+      if (alt) { item.note = `In place of ${item.ex.name}, which isn't available at ${gym.name}`; item.exerciseId = alt.ex.id; item.ex = alt.ex; }
     }
     // Slow recovery last week: one set fewer this week on that muscle group (learned from check-ins).
     const adj = db.recoveryAdjust?.[groupOf(item.ex.primary[0])];
