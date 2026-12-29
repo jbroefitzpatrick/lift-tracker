@@ -692,8 +692,9 @@ const pullup = () => {
 
 // ---------- Pushup ----------
 // o.handY / o.footY: hands on a bench (incline) or feet on a bench (decline). o.HZ: hand half-width.
+// o.handBack: hands that far behind the shoulders, under the chest (a diamond pushup).
 const pushup = (o = {}) => {
-  const HZ = o.HZ || 25, handY = o.handY || 3, footY = o.footY || 3.5, toe = (k) => [0, footY, k * 8];
+  const HZ = o.HZ || 25, hb = o.handBack || 0, handY = o.handY || 3, footY = o.footY || 3.5, toe = (k) => [0, footY, k * 8];
   const I = [[1, 0, 0], [0, 1, 0], [0, 0, 1]];
   const ankleOf = (k) => add(toe(k), [6, 10, 0]);
   function line(a) {
@@ -704,9 +705,9 @@ const pushup = (o = {}) => {
   }
   // With the feet up the shoulders travel forward as the body lowers: hands go halfway along that travel.
   const topFor = (dx) => bisect((a) => line(a).shC[1] - (handY + Math.sqrt(REACH * REACH - (HZ - B.shHalf) ** 2 - dx * dx)), -30, 75);
-  let topA = topFor(0), HX = line(topA).shC[0];
+  let topA = topFor(hb), HX = line(topA).shC[0] - hb;
   const chestY = (a) => { const L = line(a), nd = [Math.sin(a * RAD), -Math.cos(a * RAD), 0]; return add(sub(L.shC, mul(L.d, 12)), mul(nd, B.r.trunk))[1]; };
-  const botA = bisect((a) => chestY(a) - (handY + (footY > 3.5 ? 12 : 4)), -40, topA);
+  const botA = bisect((a) => chestY(a) - (handY + (footY > 3.5 ? 12 : hb ? 7 : 4)), -40, topA);
   if (footY > 3.5) for (let i = 0; i < 3; i++) { const dx = (line(botA).shC[0] - line(topA).shC[0]) / 2; topA = topFor(dx); HX = line(topA).shC[0] + dx; }
   const props = [];
   if (handY > 3) props.push({ t: 'box', c: [HX + 4, (handY - 2) / 2, 0], ax: I, h: [10, (handY - 2) / 2, 34], col: '#4a4c52', bias: -400 });
@@ -729,8 +730,8 @@ const pushup = (o = {}) => {
       const nd = [Math.sin(Math.asin(b.d[1])), -Math.cos(Math.asin(b.d[1])), 0];
       return [
         pass('Body in a straight line', 'Hips 0.0 cm off the line', true),
-        pass(handY > 3 ? 'Chest near the bench' : 'Chest near the floor', cm(chestY(botA) - handY + 3) + ' above it at the bottom', chestY(botA) - handY <= (footY > 3.5 ? 13 : 5)),
-        footY > 3.5 ? info('Hands', cm(HX - t.shC[0]) + ' ahead of the shoulders at the top') : pass('Hands under the shoulders', 'Off by ' + cm(Math.abs(t.shC[0] - HX)) + ' at the top', Math.abs(t.shC[0] - HX) <= 3),
+        pass(handY > 3 ? 'Chest near the bench' : 'Chest near the floor', cm(chestY(botA) - handY + 3) + ' above it at the bottom', chestY(botA) - handY <= (footY > 3.5 ? 13 : hb ? 8 : 5)),
+        footY > 3.5 ? info('Hands', cm(HX - t.shC[0]) + ' ahead of the shoulders at the top') : hb ? info('Hands under the chest', cm(t.shC[0] - HX) + ' behind the shoulders at the top') : pass('Hands under the shoulders', 'Off by ' + cm(Math.abs(t.shC[0] - HX)) + ' at the top', Math.abs(t.shC[0] - HX) <= 3),
         o.HZ ? info('Elbows at the sides', 'Hands close together') : pass('Elbows about 45 degrees from the body', deg(elbowFlare(L.sh, L.elbow, mul(nd, -1), mul(b.d, -1))) + ' at the bottom', Math.abs(elbowFlare(L.sh, L.elbow, mul(nd, -1), mul(b.d, -1)) - 45) <= 15),
         lengths(frames),
         info('Elbows at the bottom', deg(angle(L.sh, L.elbow, L.hand))),
@@ -743,7 +744,7 @@ const pushup = (o = {}) => {
 const MAKERS = { 'back-squat': backSquat, 'front-squat': frontSquat, 'goblet-squat': gobletSquat, 'hack-squat': () => hackSquat(), deadlift, rdl, 'bench-press': benchPress, 'incline-bench': inclineBench, 'close-grip-bench': closeGripBench, 'decline-bench': declineBench, ohp, 'bb-row': row, 'hip-thrust': hipThrust, 'bulgarian-split-squat': splitSquat, pullup, pushup,
   'incline-pushup': () => pushup({ id: 'incline-pushup', name: 'Incline pushup', sub: 'Hands on a bench, body straight', handY: 45 }),
   'decline-pushup': () => pushup({ id: 'decline-pushup', name: 'Decline pushup', sub: 'Feet on a bench, body straight', footY: 45 }),
-  'diamond-pushup': () => pushup({ id: 'diamond-pushup', name: 'Diamond pushup', sub: 'Hands close, elbows by the sides', HZ: 8 }) };
+  'diamond-pushup': () => pushup({ id: 'diamond-pushup', name: 'Diamond pushup', sub: 'Hands close, elbows by the sides', HZ: 5.5, handBack: 11 }) };
 const made = {};
 export const LIFT_IDS = Object.keys(MAKERS);
 // Lifts worked mostly by the back of the body also get a view from behind.

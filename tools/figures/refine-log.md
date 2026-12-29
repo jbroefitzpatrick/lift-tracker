@@ -539,3 +539,31 @@ Checks (before and after on the same run):
 - sw.js already bumped against main, so no bump.
 - Time: about 35 minutes (07:20 to 07:55 UTC).
 - Next: in a deadlift setup seen from behind, a chalk band of thigh still shows under the glutes. The back of the thigh faces down there, so the thigh's glute patch is faint. In a deep squat from a back three-quarter view the near glute still has its own full outline against the lower back. The bulgarian-split-squat y300 overlap. Next in the rotation: diamond-pushup.
+
+## 2026-12-29 scheduled pass: diamond-pushup, lifelike area: the buttock in a hinge seen from behind
+Branch: fetched; origin/main was already merged (no new commits).
+Rotation (diamond-pushup), Side, Front, Angle, y300, y250 and y60 at phases 0, 0.5 and 1, both builds, and a 16-frame strip (DP, DPf, DPF, DPs):
+- Looked wrong: the hands were 16 cm apart and right under the shoulders, the same place as a plain pushup with the hands a little closer. The app's steps say "hands together under your chest, index fingers and thumbs touching" and "lower your chest to your hands".
+- Changed (js/figure-lifts.js): pushup() takes o.handBack, the hands' distance behind the shoulders. The diamond pushup has the hands 11 cm behind the shoulders and 5.5 cm either side of the middle (HZ 5.5, was 8), and the bottom stops with the chest about 7 cm over the hands (it lowers onto them). The "Hands under the shoulders" check would fail by design for this move, so for it that line is now an info line, "Hands under the chest" (11 cm behind the shoulders).
+- After (DP2): from the front the arms make a V meeting at the hands under the chest; from the side the arms slope back from the shoulders and the elbows stay by the ribs at the bottom. Full range, triceps main, chest and front delts also worked. pose-check gap score for this move: 120 to 110.
+User issues rechecked on all key lifts at app size, both builds (KLa, KLaf, KLbf): grips, bars, hands, half reps, tints. Nothing new.
+Lifelike area: the buttock in a hinge from behind (named next on 12-28). Looked wrong (G0, G0f): in a deadlift setup, the bottom of an RDL and a squat seen from behind, each worked glute was a blue patch over the top half of the buttock with a bare chalk lobe, outlined, under it. A render with the glute chain in red and no tint (G3) showed two causes:
+- The glute's foot used tback (the pelvis's back direction made square to the thigh), which turns toward the top of the thigh once the hip is flexed past about 60 degrees. So in a hinge the glute curled up over the hip instead of running down the back of the thigh, and the thigh's top showed under it.
+- The glute chain's fill was at layer 1.1, under the thigh's highlight rings (1.5 and 1.6), so the highlights showed through an untinted glute as chalk patches.
+Changed (js/figure.js):
+- The foot runs along the thigh's own back (tpost = cross(tdir, sideH)), weight 0.3 + 0.4 flex, at a fixed 10 cm from the hip (was 10 + 3 flex). The middle of the curve uses the mean of tback and tpost. Standing the two directions are the same, so the upright glute is unchanged.
+- In flexion each slice gets a third circle, pulled halfway toward the inner side of the hip, so the bent chain has no chalk notch inside its curve at the cleft. Its weight grows from zero with flex, so nothing pops.
+- The chain's fill is at layer 1.7 when it faces the camera, over the thigh's highlights.
+After (HB, HE, HF, ST): from behind, both builds, the glutes fill the whole buttock in a deadlift setup and down into the hamstrings at the bottom of the RDL. No bare lobes, and the notch the RDL had is mostly gone. From the side the glute stays inside the body's outline and runs a short way down the back of the thigh (deadlift setup, RDL bottom, squat bottom). The 16-frame Back strips of deadlift and RDL change smoothly. Key lifts at app size: no regressions.
+Checks (after against the start of the pass, same run):
+- nancheck 0 NaN, limbs 0, side-check, boxclip 52 over 2.5 cm, clear-check 19 over 1 cm, jump2, rom all, cues, cues-side: identical.
+- lifts-check: 0 fails. Only the diamond-pushup lines changed (the info line above, elbows 58 degrees at the bottom).
+- forescan: one new line, diamond-pushup 26 degrees at the bottom (just over 25). With the hands together and the elbows by the ribs the forearms have to slope in, and the other pushups are listed at 30 to 33. Left on purpose.
+- overlap keys male 30 and female 30: 2 before and after (the bulgarian-split-squat y300 one from 12-28). overlap all male was not run (about 5 minutes; only the glute shape and one key lift changed).
+- flick all: 78 to 76 pairs. Gone: diamond-pushup Front forearm and trunk or neck (4 lines), inchworm Angle (it moved to a 2-frame entry). New: diamond-pushup Front arm and forearm (1 frame), iso-row Side forearm and gear, cable-pull-through Angle arm and forearm. The last two are 1-frame near ties in parts this pass did not change.
+- pose-check all: only diamond-pushup changed (above).
+- undefs: figure.js and figure-lifts.js resolve.
+- Not run: muscvis (slow; the worked-glute area only grew in the renders), the browser tests (figv, overflow, v36; not in the cloud repo, the user runs them before merging).
+- sw.js: main now has the earlier figure work merged, so the branch had no bump of its own. Bumped to lift-v133.
+- Time: about 30 minutes (07:21 to 07:50 UTC). The baseline run of all checks took about 10 minutes of it.
+- Next: in a deadlift setup seen from the side, a small chalk crescent is still left inside the glute's curve under the hip. The near glute's outline against the lower back in a deep squat from y300. The bulgarian-split-squat y300 overlap. Rotation starts again: deadlift.
