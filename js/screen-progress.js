@@ -455,11 +455,12 @@ export function createProgressScreens(A) {
         <div class="row between"><b>${A.fmtDate(h.date)}</b><span class="muted small">${h.logged ? 'logged max' : h.isDeload ? 'deload' : h.excluded ? 'not counted' : bw ? `${h.totalReps} reps` : `est. max ${Math.round(toDisp(h.best1rm))}`}</span></div>
         <p class="small">${h.sets.map((x) => `${x.weight == null ? '' : `${A.fmtW(x.weight, ex).replace(` ${wUnit()}`, '')}×`}${x.reps ?? 0}${x.rir != null ? ` @${x.rir}` : ''}${x.pain ? ' (pain)' : ''}`).join(', ')}</p>
       </div>`;
-    // The last three, the rest one tap away.
+    // The last workout, the rest one tap away.
     const recent = [...hist].reverse();
-    const rows = recent.slice(0, 3).map(histRow).join('') + (recent.length > 3 ? `<details class="more-hist"><summary>All ${recent.length} workouts</summary>${recent.slice(3).map(histRow).join('')}</details>` : '');
+    const rows = recent.slice(0, 1).map(histRow).join('') + (recent.length > 1 ? `<details class="more-hist"><summary>All ${recent.length} workouts</summary>${recent.slice(1).map(histRow).join('')}</details>` : '');
     const info = A.extras.exerciseInfo(ex);
-    const recs = info.records + (bw ? '' : repMaxCard(ex, hist)) + (bw || ex.category === 'conditioning' || ex.noLoad ? '' : maxesCard(ex));
+    const recs = exRecords(exId);
+    const link = (a, ic, label) => `<button class="list-row" data-a="${a}" data-id="${exId}">${icon(ic)}<span class="grow">${label}</span>${icon('right', 'chev')}</button>`;
     setTimeout(() => {
       const el = A.$('#hist-chart');
       if (!el) return;
@@ -471,9 +472,16 @@ export function createProgressScreens(A) {
       <h2 class="sect-h">History</h2>
       ${series.length ? `<button class="card chart-card" data-a="chart-open" data-id="${exId}" aria-label="Open the ${A.esc(ex.name)} chart"><span class="row between"><span class="chart-card-t">${CHART_METRICS[defaultMetric(series)].name}</span><span class="muted small chart-more">Details ${icon('right', 'chev')}</span></span><div id="hist-chart"></div></button>` : ''}
       <div class="card">${rows || '<p class="muted small">No workouts yet.</p>'}</div>
-      ${recs.trim() ? `<details class="page-fold"><summary>Records and maxes</summary>${recs}</details>` : ''}
-      <h2 class="sect-h">Options</h2>
-      ${info.options}`;
+      <div class="list-group menu page-links">
+        ${recs.trim() ? link('ex-records', 'up', 'Records and maxes') : ''}
+        ${link('ex-settings', 'gear', 'Settings')}
+      </div>`;
+  }
+  function exRecords(exId) {
+    const ex = A.db.exercises[exId];
+    const hist = exerciseHistory(exId);
+    const bw = ex.type === 'bodyweight' && hist.every((h) => h.top.weight === 0);
+    return A.extras.exerciseInfo(ex).records + (bw ? '' : repMaxCard(ex, hist)) + (bw || ex.category === 'conditioning' || ex.noLoad ? '' : maxesCard(ex));
   }
 
   // ---------- One chart in detail ----------
@@ -578,5 +586,5 @@ export function createProgressScreens(A) {
   `;
   }
 
-  return { openStrengthArea, ring, weekStats, weekStrip, weekStreak, bestStreak, calendarCard, weekRingsCard, KEY_SLOTS, liftStats, sparkSvg, pctText, keyLifts, keyTile, median, groupLifts, strengthPage, strengthGroupPage, latestBodyweight, exerciseHistory, screenHistory, progressPage, screenExerciseHistory, bwStats, screenBody };
+  return { openStrengthArea, ring, weekStats, weekStrip, weekStreak, bestStreak, calendarCard, weekRingsCard, KEY_SLOTS, liftStats, sparkSvg, pctText, keyLifts, keyTile, median, groupLifts, strengthPage, strengthGroupPage, latestBodyweight, exerciseHistory, screenHistory, progressPage, screenExerciseHistory, exRecords, bwStats, screenBody };
 }

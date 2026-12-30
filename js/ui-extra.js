@@ -60,8 +60,8 @@ export function createExtras(ctx) {
       ${fig ? figurePlayer(ex.id) : imgs}
       ${info.cues ? `<h3 class="sect">Key cues</h3><ul class="cues">${info.cues.split(' · ').map((c) => `<li>${esc(c)}</li>`).join('')}</ul>` : ''}
       ${mine}
-      ${ex.notes ? `<h3 class="sect">Your notes</h3><p class="small">${esc(ex.notes)}</p>` : ''}
       <details class="refs"><summary>More on form</summary>
+        ${ex.notes ? `<h3 class="sect">Your notes</h3><p class="small">${esc(ex.notes)}</p>` : ''}
         ${mistHtml}
         ${steps ? `<h3 class="sect">Step by step${info.level ? `, ${esc(info.level)}` : ''}</h3><ol>${steps.map((x) => `<li>${esc(x)}</li>`).join('')}</ol>` : ''}
         ${fig && photos ? imgs : ''}
@@ -497,12 +497,12 @@ export function createExtras(ctx) {
       const db = ctx.db;
       db.exPrefs[d.id] = d.v || undefined;
       if (!db.exPrefs[d.id]) delete db.exPrefs[d.id];
-      ctx.persist(); ctx.render();
+      ctx.persist(); ctx.render(); ctx.reSheet?.();
     },
     unavail: (d) => {
       const g = activeGym(ctx.db);
       g.unavailable = g.unavailable.includes(d.id) ? g.unavailable.filter((x) => x !== d.id) : [...g.unavailable, d.id];
-      ctx.persist(); ctx.render();
+      ctx.persist(); ctx.render(); ctx.reSheet?.();
     },
     'ms-save': () => {
       const db = ctx.db;

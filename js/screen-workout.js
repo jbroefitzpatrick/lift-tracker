@@ -401,7 +401,7 @@ export function createWorkoutScreens(A) {
     const myCues = A.db.exCues?.[ex.id]?.length && A.db.settings.showCues !== false ? A.db.exCues[ex.id] : null;
     const myNote = A.db.exNotes?.[ex.id];
     const tools = `<div class="hero-tools">
-        <button class="tool-link" data-a="ex-info" data-id="${ex.id}">${icon('play')}<span>How-to</span></button>
+        <button class="tool-link" data-a="ex-info" data-id="${ex.id}" data-uid="${uid}">${icon('play')}<span>How-to</span></button>
         <button class="tool-link" data-a="cues-open" data-id="${ex.id}">${icon('bolt')}<span>Cues</span></button>
         <button class="tool-link" data-a="swap" data-uid="${uid}">${icon('swap')}<span>Swap</span></button>
         <button class="tool-link" data-a="ex-rest" data-uid="${uid}" aria-label="Rest time ${restTxt}. Change">${icon('timer')}<span>${restTxt === 'off' ? 'No rest' : 'Rest ' + restTxt.replace(' min', '').replace(' sec', 's')}</span></button>

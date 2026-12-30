@@ -225,3 +225,5 @@ header.top:has(.back) h1 { font-size: 1.75rem; }
 .hero-art.big .hero-load { flex-direction: row; align-items: center; gap: 10px; }
 .hero-art.big .hero-load > svg, .hero-art.big .hero-load > .load-art { max-height: 36px; max-width: 45%; }
 ::view-transition-group(hero-fig), ::view-transition-group(hero-load) { animation-duration: 280ms; animation-timing-function: cubic-bezier(.2, .8, .2, 1); }
+.page-links { margin-top: 12px; }
+.card > .hist-row:first-child { border-top: 0; padding-top: 0; }

@@ -148,7 +148,7 @@ const A = {
 const { openBuilder, screenBuilder, progressionList, helpBtn, quickBuild, builderActions, builderOnInput, builderChange } = createBuilderScreens(A);
 const { builderEntry, planViewTabs, subHeader, screenPlan, planWeek, planProgram, planDay, openPlanEdit, muscleChips, chosenMuscles, fillMeta, savePlanEdit, peVarySet, peVaryFor } = createPlanScreens(A);
 const { dayTabs, rirTarget, plannedFor, plannedRaw, rank, todayItems, groupsOf, linkLabel, thumb, screenToday, targetMuscles, exerciseRow, exerciseFull, setsLeft, comingUp, fmtElapsed, workoutBar, openWhyWorkout, screenExercise, warmBlock, warmFor, defaultWarm, SET_TYPES, setHead, liftRows, condRows, relabel, openMuscleWork, STATUS, screenSummary, isLatestFor, recomputeSession, screenEditSession, readEditInputs, openBackfill } = createWorkoutScreens(A);
-const { openStrengthArea, ring, weekStats, weekStrip, weekStreak, bestStreak, calendarCard, weekRingsCard, KEY_SLOTS, liftStats, sparkSvg, pctText, keyLifts, keyTile, median, groupLifts, strengthPage, strengthGroupPage, latestBodyweight, exerciseHistory, screenHistory, progressPage, screenExerciseHistory, bwStats, screenBody } = createProgressScreens(A);
+const { openStrengthArea, ring, weekStats, weekStrip, weekStreak, bestStreak, calendarCard, weekRingsCard, KEY_SLOTS, liftStats, sparkSvg, pctText, keyLifts, keyTile, median, groupLifts, strengthPage, strengthGroupPage, latestBodyweight, exerciseHistory, screenHistory, progressPage, screenExerciseHistory, exRecords, bwStats, screenBody } = createProgressScreens(A);
 
 let db = null; // loaded asynchronously at startup (see bottom)
 const ui = {
@@ -1330,13 +1330,9 @@ function openExMenu(uid) {
   const entry = session?.entries[uid];
   const grp = groupsOf(items).find((g) => g.items.includes(item));
   const i = items.indexOf(item);
-  const planIt = db.plan[ui.day]?.items.find((x) => x.uid === uid);
   const row = (a, ic, label, extra = '', cls = '') => `<button class="list-row ${cls}" data-a="${a}" data-uid="${uid}" ${extra}>${icon(ic)}<span class="grow">${label}</span></button>`;
-  const kv = (k, v) => `<div class="kv"><span>${k}</span><b>${v}</b></div>`;
   const lifts = ex.category !== 'conditioning' && (item.metric || ex.metric || 'reps') === 'reps';
   const loaded = lifts && ex.type !== 'bodyweight' && !ex.noLoad;
-  const recent = exerciseHistory(ex.id).filter((h) => !h.logged).reverse().slice(0, 3);
-  const setsText = (h) => h.sets.filter((x) => x.done !== false && !x.pain && (x.reps > 0 || x.time > 0)).map((x) => (x.time > 0 && !x.reps ? `${x.time} sec${x.weight > 0 ? ` at ${fmtW(x.weight, ex).replace(` ${wUnit()}`, '')}` : ''}` : `${x.weight > 0 ? `${fmtW(x.weight, ex).replace(` ${wUnit()}`, '')} × ` : ''}${x.reps}`)).join(', ');
   // Before starting, the number of sets can change here without starting the workout.
   const n = item.sets || 1;
   const step = !session ? `<div class="sheet-step"><span class="grow">Sets</span><button class="dial-btn" data-a="menu-sets" data-uid="${uid}" data-v="-1" aria-label="One set fewer" ${n <= 1 ? 'disabled' : ''}>${icon('minus')}</button><b>${n}</b><button class="dial-btn" data-a="menu-sets" data-uid="${uid}" data-v="1" aria-label="One more set" ${n >= 10 ? 'disabled' : ''}>${icon('plus')}</button></div>` : '';
@@ -1350,36 +1346,52 @@ function openExMenu(uid) {
       ${session && loaded && !entry?.maxTest ? row('max-test', 'up', 'Test your max') : ''}
       ${session ? row('pain-report', 'body', 'Log pain') : ''}
     </div>
-    <h3 class="sheet-h">History</h3>
-    ${recent.length ? `<div class="kv-list">${recent.map((h) => kv(fmtDate(h.date), esc(setsText(h)) || '&nbsp;')).join('')}</div>` : '<p class="muted small">No workouts with this lift yet.</p>'}
     <div class="list-group menu">
-      <button class="list-row" data-a="ex-info-close" data-id="${ex.id}">${icon('info')}<span class="grow">All history and how-to</span>${icon('right', 'chev')}</button>
-      ${planIt && ex.category !== 'conditioning' ? row('lift-settings', 'gear', 'Settings for this lift') : ''}
+      <button class="list-row" data-a="ex-info-close" data-id="${ex.id}" data-uid="${uid}">${icon('info')}<span class="grow">History and how-to</span>${icon('right', 'chev')}</button>
       ${row('ex-remove', 'trash', 'Delete', '', 'danger-row')}
     </div>
     <button class="btn plain block" data-a="close-sheet">Cancel</button>`);
 }
 
-// Goal, variety and progression for one planned lift.
+// Settings for one exercise: where it's available and how often it's suggested, plus goal, variety
+// and progression when it's in today's plan. Changes inside keep the sheet open.
 function openLiftSettings(uid) {
-  const items = todayItems(ui.day);
-  const item = items.find((i) => i.uid === uid);
-  const planIt = db.plan[ui.day]?.items.find((x) => x.uid === uid);
-  if (!item || !planIt) return openExMenu(uid);
-  const ex = item.ex;
+  const item = todayItems(ui.day).find((i) => i.uid === uid);
+  if (item) openExSettings(item.ex.id, uid);
+}
+function reSheet() {
+  if (ui.exSettings && !$('#sheet').hidden) openExSettings(ui.exSettings.id, ui.exSettings.uid);
+  else closeSheet();
+}
+function openExSettings(exId, uid) {
+  const ex = db.exercises[exId];
+  if (!ex) return;
+  const planIt = uid ? db.plan[ui.day]?.items.find((x) => x.uid === uid && x.exerciseId === exId) : null;
+  const opts = extras.exerciseInfo(ex).options;
+  const reps = (ex.metric || 'reps') === 'reps';
+  if (!planIt || ex.category === 'conditioning') {
+    openSheet(`<h2>Settings</h2><p class="muted small">${esc(ex.name)}</p>${opts}${reps ? progField(ex) : ''}<button class="btn plain block" data-a="close-sheet">Done</button>`);
+    ui.exSettings = { id: exId, uid };
+    return;
+  }
   const curGoal = planIt.goal || '';
   const grpGoal = db.muscleGoals?.[groupOfMuscle(ex.primary[0])?.id];
-  openSheet(`<h2>${esc(ex.name)}</h2>
-    <p class="muted small">Settings for this lift</p>
+  openSheet(`<h2>Settings</h2>
+    <p class="muted small">${esc(ex.name)}</p>
+    ${opts}
     <div class="list-group"><label class="list-row toggle"><span class="grow">Lock this exercise<span class="pick-sub">It stays every week</span></span><input type="checkbox" data-a="ex-lock" data-uid="${uid}" ${planIt.lock ? 'checked' : ''}></label></div>
       <div class="field"><span>Goal ${helpBtn()}</span><p class="help-text" hidden>Strength: 3–6 reps on compounds, long rests. Size: 6–15 reps. Endurance: 15–25 reps, short rests. "Auto" follows ${grpGoal ? `your ${groupOfMuscle(ex.primary[0]).name.toLowerCase()} goal (${MGOALS[grpGoal].name.toLowerCase()})` : 'your plan'}.</p>
       <div class="segmented small-seg" role="radiogroup" aria-label="Goal for this exercise">${[['', 'Auto'], ...Object.entries(MGOALS).map(([k, v]) => [k, v.name])].map(([k, l]) => `<button class="${curGoal === k ? 'on' : ''}" data-a="set-exgoal" data-uid="${uid}" data-v="${k}" role="radio" aria-checked="${curGoal === k}">${l}</button>`).join('')}</div></div>
       ${varyField(planIt)}
-      ${(ex.metric || 'reps') === 'reps' ? `<div class="field"><span>Progression ${helpBtn()}</span><p class="help-text" hidden>How this lift moves forward. "Plan default" uses your plan's setting${ex.category === 'compound' ? ' (it applies to focus lifts)' : ''}. Anything else here applies to this lift wherever it appears.</p>
-      <select data-a="set-exprog" data-id="${ex.id}" aria-label="Progression for this exercise"><option value="">Plan default: ${esc(PROGRESSIONS[schemeFor(db, ex.id)]?.name && !ex.progression ? PROGRESSIONS[schemeFor(db, ex.id)].name : PROGRESSIONS[db.settings.progression || 'double'].name)}</option>${Object.entries(PROGRESSIONS).map(([k, v]) => `<option value="${k}" ${ex.progression === k ? 'selected' : ''}>${v.name}</option>`).join('')}</select>
-      ${ex.progression ? `<p class="muted small">${PROGRESSIONS[ex.progression].desc}</p>` : ''}</div>` : ''}
+      ${reps ? progField(ex) : ''}
 
-    <button class="btn plain block" data-a="ex-menu-back" data-uid="${uid}">Done</button>`);
+    <button class="btn plain block" data-a="close-sheet">Done</button>`);
+  ui.exSettings = { id: exId, uid };
+}
+function progField(ex) {
+  return `<div class="field"><span>Progression ${helpBtn()}</span><p class="help-text" hidden>How this lift moves forward. "Plan default" uses your plan's setting${ex.category === 'compound' ? ' (it applies to focus lifts)' : ''}. Anything else here applies to this lift wherever it appears.</p>
+      <select data-a="set-exprog" data-id="${ex.id}" aria-label="Progression for this exercise"><option value="">Plan default: ${esc(PROGRESSIONS[schemeFor(db, ex.id)]?.name && !ex.progression ? PROGRESSIONS[schemeFor(db, ex.id)].name : PROGRESSIONS[db.settings.progression || 'double'].name)}</option>${Object.entries(PROGRESSIONS).map(([k, v]) => `<option value="${k}" ${ex.progression === k ? 'selected' : ''}>${v.name}</option>`).join('')}</select>
+      ${ex.progression ? `<p class="muted small">${PROGRESSIONS[ex.progression].desc}</p>` : ''}</div>`;
 }
 
 // ---------- Conditioning templates ----------
@@ -1887,6 +1899,7 @@ function answerAsk(v) {
 // Set while a sheet slides away; a sheet opened meanwhile cancels the close.
 let sheetClosing = null;
 function openSheet(html) {
+  ui.exSettings = null;
   if (!html.includes('class="ask-text"')) lastSheetHtml = html;
   const sh = $('#sheet');
   const body = $('#sheet-body');
@@ -1915,6 +1928,7 @@ function openSheet(html) {
 }
 function closeSheet() {
   const sh = $('#sheet');
+  ui.exSettings = null;
   if (askPending) { const r = askPending; askPending = null; askReturn = null; r(false); }
   if (sh.hidden || sheetClosing) return;
   sh.classList.remove('open');
@@ -2451,6 +2465,7 @@ function openRefs(ids) {
 }
 
 const ctx = {
+  reSheet: () => reSheet(),
   get db() { return db; },
   ui, $, esc, toast, ask, persist, render, openSheet, closeSheet, stepper, num, fmtDate, lineChart, refChips,
   replaceDb(next) { db = next; allowReplace(); ui.saveBlocked = null; persist(); applyTheme(); render(); },
@@ -2693,7 +2708,7 @@ const actions = {
     if (!it) return toast('This one isn\'t in your weekly plan.');
     if (d.v) it.goal = d.v; else delete it.goal;
     applyGoals(db);
-    persist(); closeSheet(); render();
+    persist(); render(); reSheet();
     toast(d.v ? `Set to ${MGOALS[d.v].name.toLowerCase()}: ${it.repMin}–${it.repMax} reps.` : 'Follows the muscle\'s goal again.');
   },
   'warm-check': (d) => { if (notStarted() && !ensureSession(ui.day)) return; const w = warmFor(d.uid); if (!w?.[+d.i]) return; w[+d.i].done = !w[+d.i].done; (ui.warmOpen ||= {})[d.uid] = true; persist(); haptic(); render(); },
@@ -3374,8 +3389,7 @@ const actions = {
     it.lock = !it.lock;
     if (it.lock) { delete it.variants; delete it.rotate; delete it.autoVar; }
     applyVariety(db, db.settings.variety || 'low', focusFor(db, blockInfo(db).index) || []);
-    persist(); closeSheet(); render();
-    toast(it.lock ? 'Locked. It stays every week.' : 'Unlocked.');
+    persist(); render(); reSheet();
   },
   'add-drop': (d) => {
     if (notStarted()) return toast('Start the workout to change this.', { label: 'Start', a: 'start-workout' });
@@ -3396,7 +3410,7 @@ const actions = {
     persist(); render();
   },
   'set-progression': (d) => { db.settings.progression = d.v; persist(); render(); toast(d.v === 'double' ? 'All lifts: add reps, then weight.' : `${PROGRESSIONS[d.v].name} on your focus lifts.`); },
-  'set-exprog': (d, el) => { const ex = db.exercises[d.id]; if (!ex) return; const v = el?.value ?? d.v; if (v) ex.progression = v; else delete ex.progression; persist(); render(); toast(v ? `${ex.name}: ${PROGRESSIONS[v].name.toLowerCase()}.${db.activeSession ? " Starts next workout." : ""}` : `${ex.name} follows your plan again.`); },
+  'set-exprog': (d, el) => { const ex = db.exercises[d.id]; if (!ex) return; const v = el?.value ?? d.v; if (v) ex.progression = v; else delete ex.progression; persist(); render(); reSheet(); toast(v ? `${ex.name}: ${PROGRESSIONS[v].name.toLowerCase()}.${db.activeSession ? " Starts next workout." : ""}` : `${ex.name} follows your plan again.`); },
   'set-extra': (d, el) => { db.settings[d.k] = el.checked; persist(); render(); },
   'ex-more': (d) => openExMenu(d.uid),
   'day-options': () => openDayOptions(),
@@ -3464,7 +3478,7 @@ const actions = {
     toast(`Removed ${db.exercises[e.exerciseId]?.name || 'exercise'}.`, { label: 'Undo', a: 'list-undo' });
   },
   'ex-info': (d) => {
-    closeSheet(); ui.chartEx = null;
+    closeSheet(); ui.chartEx = null; ui.infoUid = d.uid || null;
     if (ui.tab !== 'history') ui.infoFrom = { tab: ui.tab, exUid: ui.exUid, y: window.scrollY };
     ui.historyEx = d.id; ui.tab = 'history'; window.scrollTo(0, 0); render();
   },
@@ -3691,6 +3705,8 @@ const actions = {
   // During a workout the photo is a strip; tap it for the full picture.
   'hero-toggle': () => { if (!db.activeSession) return; ui.heroBig = !ui.heroBig; render(); },
   'ex-info-close': (d) => { closeSheet(); actions['ex-info'](d); },
+  'ex-settings': (d) => openExSettings(d.id, ui.infoUid),
+  'ex-records': (d) => openSheet(`<h2>Records and maxes</h2><p class="muted small">${esc(db.exercises[d.id]?.name || '')}</p>${exRecords(d.id)}<button class="btn plain block" data-a="close-sheet">Done</button>`),
   'prog-sub-close': (d) => { closeSheet(); actions['prog-sub'](d); },
   'add-workout': (d) => openAddWorkout(d.day || ui.day),
   'add-double': (d) => openDoubleUp(d.day || ui.day),
