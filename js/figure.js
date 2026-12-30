@@ -578,7 +578,8 @@ export function drawPose(J, pr, opts = {}) {
     const Hc = Lg.hip, side = mul(sideH, k);
     const d0 = norm(add(mul(u, 0.8), mul(fwH, -1))), dm = norm(add(mul(fwH, -1), mul(add(tback, tpost), 0.5)));
     // Deep hip flexion (a squat or deadlift setup) stretches the glute thin over the back of the pelvis:
-    // it flattens and draws in from the outer hip, so it never bulges out of the hip like a ball.
+    // it flattens, its foot thins so it doesn't hang under the thigh as a knob, and it spreads over the
+    // outer hip (the upper glute and medius), so seen from behind no bare thigh top shows beside it.
     const flex = smooth(0.9, -0.4, dot(mul(u, -1), tdir));
     // The foot runs down the back of the thigh (tpost, the thigh's own back; tback, from the pelvis, turns
     // toward the top of a flexed thigh), so in a deadlift setup seen from behind the glute covers the whole
@@ -594,9 +595,9 @@ export function drawPose(J, pr, opts = {}) {
     // Each slice is two circles, toward the sacrum and toward the outer hip, so the buttock is wide and
     // only moderately deep. Depth (the circles' radius) peaks round the back of the hip.
     const prof = fem ? [5, 5.8, 6.4, 6.8, 6.9, 6.7, 6.2, 5.6, 5.1, 4.7] : [4.6, 5.2, 5.7, 6, 6, 5.8, 5.4, 4.9, 4.5, 4.2];
-    const wIn = fem ? 3.4 : 3, wOut = (fem ? 2.6 : 2.2) * (1 - 0.4 * flex);
+    const wIn = fem ? 3.4 : 3, wOut = (fem ? 2.6 : 2.2) + 1.2 * flex;
     const pf = (i) => { const x = (i / N) * (prof.length - 1), j = Math.min(prof.length - 2, Math.floor(x)); return prof[j] + (prof[j + 1] - prof[j]) * (x - j); };
-    const gl = path.map((p, i) => { const r = pf(i) * (1 - 0.08 * flex) * (i > 0 && i < N ? sq : 1), taper = 1 - 0.3 * (1 - 0.5 * flex) * smooth(N - 3, N, i); const sl = [[add(p, mul(side, -wIn * taper)), r], [add(p, mul(side, wOut * taper)), r]];
+    const gl = path.map((p, i) => { const r = pf(i) * (1 - 0.08 * flex - 0.24 * flex * smooth(N - 4, N, i)) * (i > 0 && i < N ? sq : 1), taper = 1 - 0.3 * (1 - 0.5 * flex) * smooth(N - 3, N, i); const sl = [[add(p, mul(side, -wIn * taper)), r], [add(p, mul(side, wOut * taper)), r]];
       // Flexed, the glute bends round the hip: a third circle toward the hip's inner side fills the inside
       // of that bend, so the buttock seen from behind has no chalk notch at the cleft.
       if (flex > 0.05 && i > 1 && i < N - 1) sl.push([mix(sl[0][0], add(Hc, mul(side, -wIn)), 0.5 * flex), r * 0.9]); return sl; });
@@ -697,8 +698,13 @@ export function drawPose(J, pr, opts = {}) {
   // hinge the crotch sits between the thighs instead of trailing behind them like a tail.
   const thM = norm(add(sub(J.s[1].knee, J.s[1].hip), sub(J.s[-1].knee, J.s[-1].hip)));
   const crotchBend = 0.6 * smooth(0.95, 0.1, dot(mul(u, -1), thM));
+  // Flexed, the back of the pelvis is the glutes' job: the bottom rings give up depth from behind (the
+  // groin stays put), so in a hinge or squat the trunk doesn't stick out past the buttock as a box with
+  // corners, and the buttock's round curve is the outline from the lower back to the thigh.
+  const hipFlexT = smooth(0.9, -0.4, dot(mul(u, -1), thM));
   const trunkS = (k) => ({ ring: (t) => {
-    const [hw, hd, fo] = curve(TR, t), sd = norm(mix(sideH, sideS, smooth(0.15, 0.6, t)));
+    let [hw, hd, fo] = curve(TR, t); const sd = norm(mix(sideH, sideS, smooth(0.15, 0.6, t)));
+    { const s = 0.3 * hipFlexT * smooth(0.16, -0.06, t); fo += hd * s; hd *= 1 - s; }
     const ax = t < 0 && crotchBend > 0 ? norm(perp(mix(u, mul(thM, -1), crotchBend * smooth(0, -0.13, t)), sd) || u) : u, fw = norm(cross(ax, sd));
     const r = { c: add(add(J.hipC, mul(ax, t * TL)), mul(fw, fo)), e1: mul(sd, k), e2: fw, a: hw, b: hd };
     if (fem) {

@@ -567,3 +567,26 @@ Checks (after against the start of the pass, same run):
 - sw.js: main now has the earlier figure work merged, so the branch had no bump of its own. Bumped to lift-v133.
 - Time: about 30 minutes (07:21 to 07:50 UTC). The baseline run of all checks took about 10 minutes of it.
 - Next: in a deadlift setup seen from the side, a small chalk crescent is still left inside the glute's curve under the hip. The near glute's outline against the lower back in a deep squat from y300. The bulgarian-split-squat y300 overlap. Rotation starts again: deadlift.
+
+## 2026-12-30 scheduled pass: deadlift, lifelike area: the back of the hip in a hinge and squat
+Branch: fetched; origin/main was already merged (no new commits).
+Rotation (deadlift), Side, Front, Angle, Back, y300, y270, y240 and y60 at phases 0, 0.5 and 1, both builds, close up (z 2.5) and 16-frame Side, Front and Back strips (DL, DLf, DLz, DLs):
+- Motion: full range from the floor to lockout, the bar in front of the shins and over the midfoot, hands closed on the bar, glutes and hamstrings main, back and quads also worked. No change to the motion.
+- Looked wrong: in the setup seen from the side the back of the hip was a box with two corners, a straight edge standing out behind the buttock. A render with the trunk coloured (DLd) showed it was the trunk's bottom rings: below the hip joint they keep their full depth behind, so in deep hip flexion they stick out past the glute. From behind (y270, y300) a chalk rim of the thigh's top showed outside and under each worked glute, and the trunk's bottom hung between and under the buttocks.
+Changed (js/figure.js):
+- The trunk's rings below t 0.16 give up depth from behind as the hips flex (up to 30% at full flexion, the front of the ring stays put, so the groin doesn't move). Standing nothing changes. In a hinge or squat the buttock's own round curve is now the outline from the lower back to the thigh.
+- The flexed glute spreads over the outer hip (outer circle 2.2 + 1.2 flex cm out, female 2.6 + 1.2; it used to pull in 40%), so from behind no bare thigh top shows beside it.
+- Its last four slices thin by up to 24% in flexion, so the foot doesn't hang under the thigh as a knob now that the trunk no longer hides it. Pushing the foot further down the back of the thigh (tpost 0.3 + 0.8 flex, then 0.6) covered the chalk band under the buttock from behind but made a knob from the side, so it stays at 0.3 + 0.4.
+After (DLz2 to DLz6, C1, C2, E1, E1f against C0, E0 from a copy of the unchanged branch): the deadlift setup, RDL bottom, goblet and back squat bottoms and the bb-row setup have a smooth round buttock from the side in both builds; from behind the glutes fill each lobe to its outline. Hip thrust, hack squat and split squat are unchanged. Strips of deadlift Back, back-squat Side, rdl Back, deadlift Side and goblet-squat Back (female) change smoothly. All key lifts at app size, both builds (KL1, KL1f, KL2): no regressions.
+User issues rechecked on the key lifts at app size: grips (pull-up overhand both hands), bars, hands, half reps, tints. Nothing new.
+Checks (after against a clean copy of the branch, same run):
+- nancheck 0 NaN, limbs 0, lifts-check 0 fails (identical apart from timings), side-check 1 need a look (bench-tspine, known), boxclip 52 over 2.5 cm, clear-check 19 over 1 cm, jump2, forescan, rom all, cues, cues-side, pose-check all: identical.
+- overlap keys male 30 and female 30: 2 before and after (the bulgarian-split-squat y300 one). overlap all male was not run (about 5 minutes; only the hip's shape changed, not draw order).
+- flick all: 76 to 74 pairs. Gone: crunch Angle thigh and trunk. New: band-pull-through Angle arm and forearm, a 1-frame near tie in parts this pass did not change.
+- muscvis on 15 glute and hinge moves, both builds: the same entries before and after (bb-row Side low 0.15 to 0.14, good-morning Angle dip 0.08 to 0.06). muscvis all was not run.
+- undefs: figure.js resolves.
+- Not run: the browser tests (figv, overflow, v36; not in the cloud repo, the user runs them before merging).
+- pose-check: the top gaps (db-thruster 357, wall-ball 329, squat-jump 315) look like a phase offset rather than a wrong pose: each clip starts in the squat or rack, ours standing or at lockout. Not changed; the next pass should confirm the phase against the app's steps before moving any pose.
+- sw.js already bumped against main (lift-v133), so no bump.
+- Time: about 25 minutes by the clock (07:21 to 07:45 UTC); the before and after checks ran side by side.
+- Next: from behind in a deadlift setup a thin chalk band still shows under each glute (the thigh's top cap, beyond the thigh's glute patch). In a deep squat seen from the side, the glute's tint and the thigh's glute patch leave a chalk gap that reads as a boot shape (the shape untinted is smooth). The far glute's own outline in a deep squat from y300. The bulgarian-split-squat y300 overlap. Next in the rotation: back-squat.
