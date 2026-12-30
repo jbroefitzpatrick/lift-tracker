@@ -53,28 +53,34 @@ export function createExtras(ctx) {
     const mist = !ex.custom && mistakesFor(ex.id);
     const mistHtml = mist ? `<h3 class="sect">Common mistakes</h3><ul class="cues">${mist.map(([label]) => `<li>${esc(label)}</li>`).join('')}</ul><p class="muted small">Mistakes: <a href="https://github.com/cihataykas/talktofit-3d-exercises" target="_blank" rel="noopener">TalkToFit</a> (MIT).</p>` : '';
     const imgs = photos ? `<div class="ex-imgs">${photos.map((src, i) => `<img src="${src}" alt="${esc(ex.name)}, ${i ? 'end' : 'start'} position" loading="lazy" referrerpolicy="no-referrer">`).join('')}</div>${credit}` : '';
-    return `<div class="card ex-info">
+    const steps = (info.steps = EXTRA_STEPS[ex.id] || stepsFor(ex.id, () => ctx.render()));
+    const mine = db.exCues?.[ex.id]?.length ? `<h3 class="sect">Your cues</h3><ul class="cues">${db.exCues[ex.id].map((c) => `<li>${esc(c)}</li>`).join('')}</ul>` : '';
+    // How to do it: the figure and a few cues up front, everything else in one fold.
+    const howto = `<div class="card ex-info">
       ${fig ? figurePlayer(ex.id) : imgs}
-      ${fig && photos ? `<details class="refs"><summary>Photos</summary>${imgs}</details>` : ''}
       ${info.cues ? `<h3 class="sect">Key cues</h3><ul class="cues">${info.cues.split(' · ').map((c) => `<li>${esc(c)}</li>`).join('')}</ul>` : ''}
-      ${mistHtml}
-      ${(info.steps = EXTRA_STEPS[ex.id] || stepsFor(ex.id, () => ctx.render())) ? `<details class="refs"><summary>Step by step${info.level ? `, ${esc(info.level)}` : ''}</summary><ol>${info.steps.map((s) => `<li>${esc(s)}</li>`).join('')}</ol></details>` : ''}
-      ${db.exCues?.[ex.id]?.length ? `<h3 class="sect">Your cues</h3><ul class="cues">${db.exCues[ex.id].map((c) => `<li>${esc(c)}</li>`).join('')}</ul>` : ''}
+      ${mine}
       ${ex.notes ? `<h3 class="sect">Your notes</h3><p class="small">${esc(ex.notes)}</p>` : ''}
-      <a class="btn block demo-link" href="${demo}" target="_blank" rel="noopener">Watch a demo on YouTube</a>
-      <button class="btn block" data-a="ex-edit" data-id="${ex.id}">${ex.custom ? 'Edit exercise' : 'Edit muscles and notes'}</button>
-      <div class="field"><span>Suggest this exercise</span>${seg('pref', null, [['prefer', 'More'], ['', 'Normal'], ['avoid', 'Less'], ['never', 'Never']], pref || '', { label: 'Suggest this exercise', cls: 'small-seg', data: { id: ex.id } })}
-        <p class="muted small">For plans, swaps and warm-ups.</p></div>
-      <div class="row wrap controls">
-        <button class="mini ${unavailable ? 'on-bad' : ''}" data-a="unavail" data-id="${ex.id}">${unavailable ? `Not at ${esc(gym.name)}` : `Not at ${esc(gym.name)}`}</button>
-      </div>
+      <details class="refs"><summary>More on form</summary>
+        ${mistHtml}
+        ${steps ? `<h3 class="sect">Step by step${info.level ? `, ${esc(info.level)}` : ''}</h3><ol>${steps.map((x) => `<li>${esc(x)}</li>`).join('')}</ol>` : ''}
+        ${fig && photos ? imgs : ''}
+        <a class="btn block demo-link" href="${demo}" target="_blank" rel="noopener">Watch a demo on YouTube</a>
+      </details>
+    </div>`;
+    const options = `<div class="list-group">
+      <label class="list-row toggle"><span class="grow">Available at ${esc(gym.name)}</span><input type="checkbox" data-a="unavail" data-id="${ex.id}" ${unavailable ? '' : 'checked'} aria-label="Available at ${esc(gym.name)}"></label>
+      <button class="list-row" data-a="ex-edit" data-id="${ex.id}"><span class="grow">${ex.custom ? 'Edit exercise' : 'Edit muscles and notes'}</span>${icon('right', 'chev')}</button>
     </div>
-    ${rec ? `<div class="card"><h3>Personal records</h3>
+    <div class="field"><span>Suggest this exercise</span>${seg('pref', null, [['prefer', 'More'], ['', 'Normal'], ['avoid', 'Less'], ['never', 'Never']], pref || '', { label: 'Suggest this exercise', cls: 'small-seg', data: { id: ex.id } })}
+      <p class="muted small">For plans, swaps and warm-ups.</p></div>`;
+    const records = rec ? `<div class="card"><h3>Personal records</h3>
       ${rec.e1.v ? `<div class="rx-row"><span class="muted">Best estimated max</span><b>${wtEst(rec.e1.v)} <span class="muted small">(${toDisp(rec.e1.w)}×${rec.e1.r}, ${ctx.fmtDate(rec.e1.date)})</span></b></div>` : ''}
       ${rec.heavy.v ? `<div class="rx-row"><span class="muted">Heaviest set</span><b>${wt(rec.heavy.v)}${rec.heavy.r ? ` × ${rec.heavy.r}` : ''}</b></div>` : ''}
-      ${rec.reps.v ? `<div class="rx-row"><span class="muted">Most reps</span><b>${rec.reps.v}${rec.reps.w ? ` @ ${wt(rec.reps.w)}` : ''}</b></div>` : ''}
+      ${rec.reps.v ? `<div class="rx-row"><span class="muted">Most reps</span><b>${rec.reps.v}${rec.reps.w ? ` at ${wt(rec.reps.w)}` : ''}</b></div>` : ''}
       ${rec.vol.v ? `<div class="rx-row"><span class="muted">Best workout volume</span><b>${Math.round(toDisp(rec.vol.v)).toLocaleString()} ${wUnit()}</b></div>` : ''}
-    </div>` : ''}`;
+    </div>` : '';
+    return { howto, options, records };
   }
 
   // ---------- Weekly volume (History) ----------
