@@ -455,9 +455,11 @@ export function createProgressScreens(A) {
         <div class="row between"><b>${A.fmtDate(h.date)}</b><span class="muted small">${h.logged ? 'logged max' : h.isDeload ? 'deload' : h.excluded ? 'not counted' : bw ? `${h.totalReps} reps` : `est. max ${Math.round(toDisp(h.best1rm))}`}</span></div>
         <p class="small">${h.sets.map((x) => `${x.weight == null ? '' : `${A.fmtW(x.weight, ex).replace(` ${wUnit()}`, '')}×`}${x.reps ?? 0}${x.rir != null ? ` @${x.rir}` : ''}${x.pain ? ' (pain)' : ''}`).join(', ')}</p>
       </div>`;
-    // The last five, the rest one tap away.
+    // The last three, the rest one tap away.
     const recent = [...hist].reverse();
-    const rows = recent.slice(0, 5).map(histRow).join('') + (recent.length > 5 ? `<details class="more-hist"><summary>Show all ${recent.length} workouts</summary>${recent.slice(5).map(histRow).join('')}</details>` : '');
+    const rows = recent.slice(0, 3).map(histRow).join('') + (recent.length > 3 ? `<details class="more-hist"><summary>All ${recent.length} workouts</summary>${recent.slice(3).map(histRow).join('')}</details>` : '');
+    const info = A.extras.exerciseInfo(ex);
+    const recs = info.records + (bw ? '' : repMaxCard(ex, hist)) + (bw || ex.category === 'conditioning' || ex.noLoad ? '' : maxesCard(ex));
     setTimeout(() => {
       const el = A.$('#hist-chart');
       if (!el) return;
@@ -465,11 +467,13 @@ export function createProgressScreens(A) {
       trendChart(el, { compact: true, height: 170, name: CHART_METRICS[key].name, fmt: chartAxis(key), points: series.map((r) => ({ x: r.date, v: chartValue(key, r[key]) })) });
     });
     return `<header class="top"><button class="back" data-a="history-back" aria-label="Back">${icon('left')}</button><div><h1>${A.esc(ex.name)}</h1><p class="muted small">${CATEGORIES[ex.category]}, ${A.esc(A.muscleLine(ex))}</p></div></header>
-      ${A.extras.exerciseInfo(ex)}
+      ${info.howto}
+      <h2 class="sect-h">History</h2>
       ${series.length ? `<button class="card chart-card" data-a="chart-open" data-id="${exId}" aria-label="Open the ${A.esc(ex.name)} chart"><span class="row between"><span class="chart-card-t">${CHART_METRICS[defaultMetric(series)].name}</span><span class="muted small chart-more">Details ${icon('right', 'chev')}</span></span><div id="hist-chart"></div></button>` : ''}
-      ${bw ? '' : repMaxCard(ex, hist)}
-      ${bw || ex.category === 'conditioning' || ex.noLoad ? '' : maxesCard(ex)}
-      <div class="card"><h3>Workouts</h3>${rows || '<p class="muted small">No workouts yet.</p>'}</div>`;
+      <div class="card">${rows || '<p class="muted small">No workouts yet.</p>'}</div>
+      ${recs.trim() ? `<details class="page-fold"><summary>Records and maxes</summary>${recs}</details>` : ''}
+      <h2 class="sect-h">Options</h2>
+      ${info.options}`;
   }
 
   // ---------- One chart in detail ----------

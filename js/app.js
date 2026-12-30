@@ -403,7 +403,9 @@ function liftMove(update) {
   const calm = !document.startViewTransition || matchMedia('(prefers-reduced-motion: reduce)').matches || document.documentElement.dataset.motion === 'calm';
   if (calm) return update();
   tagLifts();
-  document.startViewTransition(() => { update(); tagLifts(); });
+  const t = document.startViewTransition(() => { update(); tagLifts(); });
+  // A newer move skips this one: that is expected, not an error.
+  for (const p of [t.ready, t.finished, t.updateCallbackDone]) p?.catch(() => {});
 }
 
 // ---------- Screen wake lock ----------
@@ -703,20 +705,16 @@ function logSet(uid, idx, vals) {
   const row = document.querySelector(`.set-row[data-uid="${uid}"][data-i="${idx}"]`);
   if (row) { const c = set.best ? 'flash-best' : 'flash'; row.classList.remove(c); void row.offsetWidth; row.classList.add(c); setTimeout(() => row.classList.remove(c), set.best ? 1600 : 800); }
   if (set.best) { haptic(); setTimeout(haptic, 120); }
-  // On the exercise screen, move through the superset/circuit automatically, after a short beat
-  // so the logged set registers before the next exercise slides in.
-  if (ui.tab === 'exercise' && ui.exUid === uid && db.settings.autoAdvance !== false) {
+  // In a superset or circuit the card moves to the next exercise by itself, after a short beat so
+  // the logged set registers first. The lift's row slides into place; no message.
+  const onCard = ui.tab === 'today' && (ui.exUid === uid || ui.nextUid === uid);
+  if (onCard && ui.editUid !== uid && db.settings.autoAdvance !== false) {
     const nx = nextInCircuit(session, uid, idx);
     if (nx?.uid) {
       clearTimeout(logSet.adv);
       const go = () => {
-        if (ui.tab !== 'exercise' || ui.exUid !== uid || db.activeSession !== session) return;
-        ui.backUid = uid;
-        ui.exUid = nx.uid;
-        window.scrollTo(0, 0);
-        const name = db.exercises[session.entries[nx.uid]?.exerciseId]?.name || 'next exercise';
-        toast(nx.groupDone ? `${linkLabel(nextGroupSize(session, uid))} done. Next: ${name}` : `${nx.sameRound ? 'Next' : 'After the rest'}: ${name}, set ${nx.round + 1}`);
-        render();
+        if (ui.tab !== 'today' || db.activeSession !== session || ui.editUid) return;
+        liftMove(() => { ui.backUid = uid; ui.exUid = nx.uid; ui.heroSets = {}; render(); });
       };
       logSet.go = go;
       logSet.adv = setTimeout(() => { logSet.go = null; go(); }, ui.rirAsk ? 3000 : set.best ? 1500 : 550);
@@ -1110,7 +1108,7 @@ function xvSet(uid, change) {
     if (v.mode === 'auto') reapplyVariety();
     syncWeekItem(db, before, it);
   });
-  persist(); openExerciseSheet(uid); render();
+  persist(); openLiftSettings(uid); render();
 }
 
 // ---------- Undo for list edits (move, link, unlink, remove) ----------
@@ -1241,7 +1239,7 @@ function sessionItems(session, planItems) {
     return {
       uid: u, exerciseId: e.exerciseId, ex, group: e.group, repMin: e.repMin, repMax: e.repMax, restSec: e.restSec,
       sets: e.sets.length, note: planned && !swappedFrom ? planned.note : '', swappedFrom, extra: !!e.parentUid || !!e.added, swapChild: !!e.parentUid,
-      metric: e.metric, target: e.target, phase: e.phase,
+      metric: e.metric, target: e.target, phase: e.phase, meet: planned && !swappedFrom ? planned.meet : undefined,
     };
   }).filter(Boolean);
 }
@@ -1323,90 +1321,61 @@ function openExMenu(uid) {
   const items = todayItems(ui.day);
   const item = items.find((x) => x.uid === uid);
   if (!item) return;
+  const ex = item.ex;
+  const session = sessionFor(ui.day);
+  const entry = session?.entries[uid];
   const grp = groupsOf(items).find((g) => g.items.includes(item));
   const i = items.indexOf(item);
   const planIt = db.plan[ui.day]?.items.find((x) => x.uid === uid);
   const row = (a, ic, label, extra = '', cls = '') => `<button class="list-row ${cls}" data-a="${a}" data-uid="${uid}" ${extra}>${icon(ic)}<span class="grow">${label}</span></button>`;
-  openSheet(`<h2>${esc(item.ex.name)}</h2>
+  const kv = (k, v) => `<div class="kv"><span>${k}</span><b>${v}</b></div>`;
+  const lifts = ex.category !== 'conditioning' && (item.metric || ex.metric || 'reps') === 'reps';
+  const loaded = lifts && ex.type !== 'bodyweight' && !ex.noLoad;
+  const recent = exerciseHistory(ex.id).filter((h) => !h.logged).reverse().slice(0, 3);
+  const setsText = (h) => h.sets.filter((x) => x.done !== false && !x.pain && (x.reps > 0 || x.time > 0)).map((x) => (x.time > 0 && !x.reps ? `${x.time} sec${x.weight > 0 ? ` at ${fmtW(x.weight, ex).replace(` ${wUnit()}`, '')}` : ''}` : `${x.weight > 0 ? `${fmtW(x.weight, ex).replace(` ${wUnit()}`, '')} × ` : ''}${x.reps}`)).join(', ');
+  // Before starting, the number of sets can change here without starting the workout.
+  const n = item.sets || 1;
+  const step = !session ? `<div class="sheet-step"><span class="grow">Sets</span><button class="dial-btn" data-a="menu-sets" data-uid="${uid}" data-v="-1" aria-label="One set fewer" ${n <= 1 ? 'disabled' : ''}>${icon('minus')}</button><b>${n}</b><button class="dial-btn" data-a="menu-sets" data-uid="${uid}" data-v="1" aria-label="One more set" ${n >= 10 ? 'disabled' : ''}>${icon('plus')}</button></div>` : '';
+  openSheet(`<h2>${esc(ex.name)}</h2>
+    <p class="muted small">${esc(muscleLine(ex))}</p>
+    ${step}
     <div class="list-group menu">
-      ${row('log-all', 'check', 'Complete all sets')}
       ${row('swap', 'swap', 'Swap exercise')}
-      ${sessionFor(ui.day) && !sessionFor(ui.day).entries[uid]?.maxTest && item.ex.category !== 'conditioning' && item.ex.type !== 'bodyweight' && !item.ex.noLoad && (item.metric || item.ex.metric || 'reps') === 'reps' ? row('max-test', 'up', 'Test your max') : ''}
+      ${session ? row('log-all', 'check', 'Complete all sets') : ''}
       ${grp?.linked ? row('unlink-one', 'x', 'Unlink') : i < items.length - 1 ? row('link-next', 'plus', 'Superset with next') : ''}
-      ${planIt && item.ex.category !== 'conditioning' ? row('ex-lock', 'bookmark', planIt.lock ? 'Unlock exercise' : 'Lock exercise') : ''}
-      ${row('ex-details', 'info', 'More info')}
+      ${session && loaded && !entry?.maxTest ? row('max-test', 'up', 'Test your max') : ''}
+      ${session ? row('pain-report', 'body', 'Log pain') : ''}
+    </div>
+    <h3 class="sheet-h">History</h3>
+    ${recent.length ? `<div class="kv-list">${recent.map((h) => kv(fmtDate(h.date), esc(setsText(h)) || '&nbsp;')).join('')}</div>` : '<p class="muted small">No workouts with this lift yet.</p>'}
+    <div class="list-group menu">
+      <button class="list-row" data-a="ex-info-close" data-id="${ex.id}">${icon('info')}<span class="grow">All history and how-to</span>${icon('right', 'chev')}</button>
+      ${planIt && ex.category !== 'conditioning' ? row('lift-settings', 'gear', 'Settings for this lift') : ''}
       ${row('ex-remove', 'trash', 'Delete', '', 'danger-row')}
     </div>
-    <div class="field"><span>Suggest this exercise</span>${seg('ex-pref', null, SUGGEST, db.exPrefs[item.ex.id] || '', { label: 'Suggest this exercise', cls: 'small-seg', data: { id: item.ex.id, uid } })}</div>
     <button class="btn plain block" data-a="close-sheet">Cancel</button>`);
 }
 
-function openExerciseSheet(uid, focus) {
-  const day = ui.day;
-  const session = sessionFor(day);
-  const isDeload = isDeloadFor(day);
-  const items = todayItems(day);
+// Goal, variety and progression for one planned lift.
+function openLiftSettings(uid) {
+  const items = todayItems(ui.day);
   const item = items.find((i) => i.uid === uid);
-  if (!item) return;
-  const { ex, gym, t, target: targetW, entry, notices } = cardModel(item, session, isDeload);
-  const info = EX_INFO[ex.id] || {};
-  const barbell = ex.type?.startsWith('barbell');
-  const firstCompound = items.find((i) => i.ex.category === 'compound' && i.ex.type !== 'bodyweight');
-  const warm = t.warm || (db.settings.warmups && item === firstCompound && targetW ? warmupSets(ex, targetW, gym) : []);
-  const rir = rirTarget(weekInfo(db));
-  const i = session ? session.order.indexOf(uid) : items.indexOf(item);
-  const count = session ? session.order.length : items.length;
-  const aim = t.weight == null && !repsOnly(ex) ? 'Pick a working weight to set your baseline'
-    : t.aim ? t.aim : repCue(t, item, ex);
-  const row = (k, v) => (v ? `<div class="kv"><span>${k}</span><b>${v}</b></div>` : '');
-  const lastUndone = entry && entry.sets.length > 1 && !entry.sets[entry.sets.length - 1].done;
-
-  const planIt = db.plan[day]?.items.find((x) => x.uid === uid);
-  const curGoal = planIt?.goal || '';
+  const planIt = db.plan[ui.day]?.items.find((x) => x.uid === uid);
+  if (!item || !planIt) return openExMenu(uid);
+  const ex = item.ex;
+  const curGoal = planIt.goal || '';
   const grpGoal = db.muscleGoals?.[groupOfMuscle(ex.primary[0])?.id];
-  // Recent workouts with this exercise, newest first (the full list is on its own page).
-  const recent = exerciseHistory(ex.id).filter((h) => !h.logged).reverse().slice(0, 3);
-  const setsText = (h) => h.sets.filter((x) => x.done !== false && !x.pain && (x.reps > 0 || x.time > 0)).map((x) => (x.time > 0 && !x.reps ? `${x.time} sec${x.weight > 0 ? ` at ${fmtW(x.weight, ex).replace(` ${wUnit()}`, '')}` : ''}` : `${x.weight > 0 ? `${fmtW(x.weight, ex).replace(` ${wUnit()}`, '')} × ` : ''}${x.reps}`)).join(', ');
-  const best = exerciseHistory(ex.id).filter((h) => !h.isDeload && !h.excluded && h.best1rm > 0).reduce((a, h) => Math.max(a, h.best1rm), 0);
-  const settingsOn = [curGoal && MGOALS[curGoal]?.name, ex.progression && PROGRESSIONS[ex.progression]?.name].filter(Boolean);
-  const target = `${t.sets} × ${item.repMin === item.repMax ? item.repMin : `${item.repMin}–${item.repMax}`}${targetW != null ? ` at ${fmtW(targetW, ex)}` : ''}`;
   openSheet(`<h2>${esc(ex.name)}</h2>
-    <p class="muted small">${esc(muscleLine(ex))}</p>
-    ${notices.map(([c, m]) => `<p class="notice ${c}">${esc(m)}</p>`).join('')}
-
-    <div class="kv-list">
-      ${row('Today', target)}
-      ${row('Aim', aim)}
-      ${row('Rest', [item.restSec ? fmtRest(item.restSec) : '', t.rir || rir ? effort(t.rir || rir, 'done') : ''].filter(Boolean).join(', '))}
-      ${row('Plates', barbell && targetW ? plateText(targetW, gym, ex) : '')}
-    </div>
-    ${[item.swappedFrom ? `Swapped in for ${esc(item.swappedFrom)} today.` : '', esc(item.note || ''), esc(ex.notes || '')].filter(Boolean).map((n) => `<p class="muted small">${n}</p>`).join('')}
-    ${warm.length ? `<details class="sub-details" id="warmup" ${focus === 'warmup' ? 'open' : ''}><summary>Ramp-up sets (${warm.length})</summary><div class="kv-list">${warm.map((w) => row(`${fmtW(w.weight, ex)} × ${w.reps}`, barbell ? plateText(w.weight, gym) : '&nbsp;')).join('')}</div></details>` : ''}
-
-    <h3 class="sheet-h">History</h3>
-    ${recent.length ? `<div class="kv-list">${recent.map((h) => row(fmtDate(h.date), esc(setsText(h)) || '&nbsp;')).join('')}${best && ex.category !== 'conditioning' && !ex.noLoad ? row('Best estimated max', fmtW(Math.round(best), ex)) : ''}</div>` : '<p class="muted small">No workouts with this exercise yet.</p>'}
-    <button class="list-row plain-row" data-a="ex-info-close" data-id="${ex.id}"><span class="grow">All history, photos and how-to</span>${icon('right', 'chev')}</button>
-
-    ${info.cues ? `<h3 class="sheet-h">Form</h3><ul class="cues">${info.cues.split(' · ').map((c) => `<li>${esc(c)}</li>`).join('')}</ul>` : ''}
-
-    <h3 class="sheet-h">Note for today</h3>
-    <textarea id="ex-note" rows="2" placeholder="Seat height, grip, how it felt">${esc(entry?.note || '')}</textarea>
-    <button class="btn block" data-a="ex-note-save" data-uid="${uid}">Save note</button>
-
-    ${lastUndone || ex.rules?.dropSet ? `<div class="list-group">
-      ${lastUndone ? `<button class="list-row" data-a="remove-set" data-uid="${uid}">${icon('minus')}<span class="grow">Remove last set</span></button>` : ''}
-      ${ex.rules?.dropSet ? `<label class="list-row toggle"><span class="grow">Drop sets<span class="pick-sub">Each set about ${wt(10)} lighter</span></span><input type="checkbox" data-a="dropset" data-uid="${uid}" ${entry?.dropSet ? 'checked' : ''}></label>` : ''}
-    </div>` : ''}
-
-    ${planIt && ex.category !== 'conditioning' ? `<details class="sub-details" ${focus === 'settings' ? 'open' : ''}><summary><span class="grow">Settings for this lift<span class="pick-sub">${esc(settingsOn.length ? settingsOn.join(', ') : 'Following your plan')}</span></span></summary>
+    <p class="muted small">Settings for this lift</p>
+    <div class="list-group"><label class="list-row toggle"><span class="grow">Lock this exercise<span class="pick-sub">It stays every week</span></span><input type="checkbox" data-a="ex-lock" data-uid="${uid}" ${planIt.lock ? 'checked' : ''}></label></div>
       <div class="field"><span>Goal ${helpBtn()}</span><p class="help-text" hidden>Strength: 3–6 reps on compounds, long rests. Size: 6–15 reps. Endurance: 15–25 reps, short rests. "Auto" follows ${grpGoal ? `your ${groupOfMuscle(ex.primary[0]).name.toLowerCase()} goal (${MGOALS[grpGoal].name.toLowerCase()})` : 'your plan'}.</p>
       <div class="segmented small-seg" role="radiogroup" aria-label="Goal for this exercise">${[['', 'Auto'], ...Object.entries(MGOALS).map(([k, v]) => [k, v.name])].map(([k, l]) => `<button class="${curGoal === k ? 'on' : ''}" data-a="set-exgoal" data-uid="${uid}" data-v="${k}" role="radio" aria-checked="${curGoal === k}">${l}</button>`).join('')}</div></div>
       ${varyField(planIt)}
       ${(ex.metric || 'reps') === 'reps' ? `<div class="field"><span>Progression ${helpBtn()}</span><p class="help-text" hidden>How this lift moves forward. "Plan default" uses your plan's setting${ex.category === 'compound' ? ' (it applies to focus lifts)' : ''}. Anything else here applies to this lift wherever it appears.</p>
       <select data-a="set-exprog" data-id="${ex.id}" aria-label="Progression for this exercise"><option value="">Plan default: ${esc(PROGRESSIONS[schemeFor(db, ex.id)]?.name && !ex.progression ? PROGRESSIONS[schemeFor(db, ex.id)].name : PROGRESSIONS[db.settings.progression || 'double'].name)}</option>${Object.entries(PROGRESSIONS).map(([k, v]) => `<option value="${k}" ${ex.progression === k ? 'selected' : ''}>${v.name}</option>`).join('')}</select>
       ${ex.progression ? `<p class="muted small">${PROGRESSIONS[ex.progression].desc}</p>` : ''}</div>` : ''}
-    </details>` : ''}`);
-  if (focus) requestAnimationFrame(() => document.getElementById(focus)?.scrollIntoView({ block: 'start' }));
+
+    <button class="btn plain block" data-a="ex-menu-back" data-uid="${uid}">Done</button>`);
 }
 
 // ---------- Conditioning templates ----------
@@ -2292,20 +2261,32 @@ function addPlanItem(exId) {
 // A few short reminders shown on the exercise screen. Suggestions: coaching cues for the big lifts,
 // the form cues for this exercise, and a few that fit anything.
 const MAX_CUES = 5;
+// Cues and a note for one exercise, in one sheet. A note being typed is kept when the sheet redraws.
+function saveExNote(id) {
+  const el = $('#ex-note-text');
+  if (!el) return;
+  const v = el.value.trim();
+  db.exNotes ||= {};
+  if (v) db.exNotes[id] = v.slice(0, 300); else delete db.exNotes[id];
+  persist();
+}
 function openCues(id) {
   const ex = db.exercises[id];
   if (!ex) return;
+  saveExNote(id);
   const mine = db.exCues?.[id] || [];
   const form = String(EX_INFO[id]?.cues || '').split(' · ').filter(Boolean);
   const sugg = [...new Set([...(CUE_PRESETS[id] || []), ...form, ...GENERAL_CUES])].filter((c) => !mine.includes(c));
   const full = mine.length >= MAX_CUES;
-  openSheet(`<h2>Cues, ${esc(ex.name)}</h2>
+  openSheet(`<h2>Cues and note, ${esc(ex.name)}</h2>
     <p class="muted small">Short reminders for this exercise. Up to ${MAX_CUES}.</p>
-    <label class="toggle"><input type="checkbox" data-a="cues-show" ${db.settings.showCues === false ? '' : 'checked'}><span>Show cues above the sets<span class="pick-sub">For every exercise. When off, they're under Cues on the exercise screen.</span></span></label>
+    <label class="toggle"><input type="checkbox" data-a="cues-show" ${db.settings.showCues === false ? '' : 'checked'}><span>Show cues above the sets<span class="pick-sub">For every exercise. When off, they're under Cues on the lift card.</span></span></label>
     ${mine.length ? `<div class="list-group cue-list">${mine.map((c, i) => `<div class="list-row"><span class="grow">${esc(c)}</span><button class="mini" data-a="cue-del" data-id="${id}" data-i="${i}" aria-label="Remove ${esc(c)}">${icon('x')}</button></div>`).join('')}</div>` : ''}
     ${full ? '' : `<div class="row cue-add"><input id="cue-new" class="search" type="text" maxlength="60" placeholder="Write your own" autocomplete="off" enterkeyhint="done"><button class="btn primary" data-a="cue-add" data-id="${id}">Add</button></div>
     ${sugg.length ? `<h3 class="sheet-h">Suggested</h3><div class="chips wrap">${sugg.slice(0, 14).map((c) => `<button class="chip" data-a="cue-pick" data-id="${id}" data-v="${esc(c)}">${icon('plus')} ${esc(c)}</button>`).join('')}</div>` : ''}`}
-    <button class="btn plain block" data-a="close-sheet">Done</button>`);
+    <h3 class="sheet-h">Note</h3>
+    <div class="field"><textarea id="ex-note-text" data-id="${id}" rows="2" maxlength="300" placeholder="Seat 4, handles at the middle notch" aria-label="Note for this exercise">${esc(db.exNotes?.[id] || '')}</textarea></div>
+    <button class="btn primary block" data-a="cues-done" data-id="${id}">Done</button>`);
 }
 function addCue(id, text) {
   const t = String(text || '').trim().replace(/\s+/g, ' ').slice(0, 60);
@@ -2960,11 +2941,21 @@ const actions = {
   'start-empty': () => { if (db.activeSession) return toast('Finish or discard the current workout first.'); db.settings.welcomed = true; startSession(ui.day, true); render(); openPicker({ mode: 'session-add' }); },
   'session-add': () => openPicker({ mode: 'session-add' }),
   'ex-open-close': (d) => { closeSheet(); actions['ex-open'](d); },
-  'ex-open': (d) => { ui.backUid = null; ui.exUid = d.uid; ui.tab = 'exercise'; window.scrollTo(0, 0); render(); },
+  // Before a workout a lift opens its info page. During one it becomes the card with every set
+  // showing (a finished lift too, to change what was logged). There is no separate lift screen.
+  'ex-open': (d) => {
+    const s = sessionFor(ui.day);
+    const e = s?.entries[d.uid];
+    if (!e) return openExMenu(d.uid); // before starting: sets, how-to and history in one sheet
+    if (ui.tab !== 'today') { ui.tab = 'today'; }
+    liftMove(() => { ui.exUid = d.uid; ui.editUid = e.pain || e.sets.every((x) => x.done) ? d.uid : null; ui.heroSets = { [d.uid]: true }; ui.rirAsk = null; render(); });
+    document.querySelector('.hero')?.scrollIntoView({ block: 'start', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+  },
+  'edit-done': () => liftMove(() => { ui.exUid = null; ui.editUid = null; ui.heroSets = {}; render(); }),
   'ex-go': (d) => { ui.backUid = null; ui.exUid = d.uid; window.scrollTo(0, 0); render(); },
   // On the workout route: make this the lift you're on (the one you left keeps its sets).
-  'ex-now': (d) => { liftMove(() => { ui.exUid = d.uid; ui.heroSets = {}; ui.rirAsk = null; render(); }); document.querySelector('.hero')?.scrollIntoView({ block: 'start', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); },
-  'hero-sets': (d) => { ui.heroSets = { ...(ui.heroSets || {}), [d.uid]: !ui.heroSets?.[d.uid] }; render(); },
+  'ex-now': (d) => { liftMove(() => { ui.exUid = d.uid; ui.editUid = null; ui.heroSets = {}; ui.rirAsk = null; render(); }); document.querySelector('.hero')?.scrollIntoView({ block: 'start', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); },
+  'hero-sets': (d) => liftMove(() => { ui.heroSets = { ...(ui.heroSets || {}), [d.uid]: !ui.heroSets?.[d.uid] }; render(); }),
   // Log the set the card is on, with the weight and reps its steppers show.
   'log-cur': (d) => {
     const sx = ensureSession(ui.day);
@@ -2975,7 +2966,9 @@ const actions = {
     const vals = { reps: Number(s.reps) || 0, weight: lx?.noLoad ? 0 : Number(s.weight) || 0 };
     if (!(vals.reps > 0)) return toast('Set the reps first.');
     if (!lx?.noLoad && lx?.type !== 'bodyweight' && s.weight == null) return toast('Set the weight first.');
-    logSet(d.uid, +d.i, vals);
+    // The lift's last set: its card hands over to the next lift with a slide, not a jump.
+    if (e.sets.filter((x) => !x.done).length === 1 && ui.editUid !== d.uid) liftMove(() => logSet(d.uid, +d.i, vals));
+    else logSet(d.uid, +d.i, vals);
     // Keep the next Log button in sight above the rest bar.
     requestAnimationFrame(() => document.querySelector('.hero .btn.big')?.scrollIntoView({ block: 'nearest' }));
   },
@@ -3358,11 +3351,17 @@ const actions = {
     persist(); render();
     toast(d.v === 'keep' ? 'Lighter sets kept for next time.' : 'Every set at the top weight next time.');
   },
-  'ex-details': (d) => openExerciseSheet(d.uid, d.focus),
+  'lift-settings': (d) => openLiftSettings(d.uid),
+  'ex-menu-back': (d) => openExMenu(d.uid),
+  'menu-sets': (d) => {
+    if (!notStarted()) return;
+    if (draftEdit(ui.day, d.uid, (it) => { it.sets = Math.min(10, Math.max(1, (it.sets || 1) + +d.v)); })) render();
+    openExMenu(d.uid);
+  },
   'xv-mode': (d) => xvSet(d.uid, () => ({ mode: d.v })),
   'xv-every': (d) => xvSet(d.uid, () => ({ every: d.v })),
   'xv-pick': (d) => xvSet(d.uid, (v) => ({ sel: v.sel.includes(d.id) ? v.sel.filter((x) => x !== d.id) : [...v.sel, d.id] })),
-  'xv-more': (d) => { xvMore = d.uid; openExerciseSheet(d.uid); },
+  'xv-more': (d) => { xvMore = d.uid; openLiftSettings(d.uid); },
   'ex-lock': (d) => {
     const it = db.plan[ui.day]?.items.find((i) => i.uid === d.uid);
     if (!it) return toast('This one isn\'t in your weekly plan.');
@@ -3393,7 +3392,7 @@ const actions = {
   'set-progression': (d) => { db.settings.progression = d.v; persist(); render(); toast(d.v === 'double' ? 'All lifts: add reps, then weight.' : `${PROGRESSIONS[d.v].name} on your focus lifts.`); },
   'set-exprog': (d, el) => { const ex = db.exercises[d.id]; if (!ex) return; const v = el?.value ?? d.v; if (v) ex.progression = v; else delete ex.progression; persist(); render(); toast(v ? `${ex.name}: ${PROGRESSIONS[v].name.toLowerCase()}.${db.activeSession ? " Starts next workout." : ""}` : `${ex.name} follows your plan again.`); },
   'set-extra': (d, el) => { db.settings[d.k] = el.checked; persist(); render(); },
-  'ex-more': (d) => openExerciseSheet(d.uid),
+  'ex-more': (d) => openExMenu(d.uid),
   'day-options': () => openDayOptions(),
   'day-mode-today': (d) => { db.settings.dayModes[ui.day] = d.v; persist(); render(); openDayOptions(); },
   'ex-note-save': (d) => { const sx = ensureSession(ui.day); if (!sx) return; sx.entries[d.uid].note = $('#ex-note').value.trim(); persist(); closeSheet(); render(); toast('Note saved.'); },
@@ -3820,6 +3819,7 @@ const actions = {
   'pk-more': () => { picker.moreAll = !picker.moreAll; renderPickerList(); },
   'pk-browse': () => { picker.browseAll = true; renderPickerList(); $('#pk-list')?.scrollIntoView({ block: 'start' }); },
   'cues-open': (d) => openCues(d.id),
+  'cues-done': (d) => { saveExNote(d.id); closeSheet(); render(); },
   'cues-show': (d, el) => { db.settings.showCues = el.checked; persist(); render(); },
   'cue-add': (d) => addCue(d.id, $('#cue-new')?.value),
   'cue-pick': (d) => addCue(d.id, d.v),
@@ -3992,6 +3992,7 @@ document.addEventListener('change', (e) => {
   const a = el.dataset?.a;
   if (['import-file', 'photo-file', 'check-file', 'apps-file', 'act-file'].includes(el.id)) { extras.onChange(e); return; }
   if (food.onChange(e) || year.onChange(e) || train.onChange(e)) return;
+  if (el.id === 'ex-note-text' && el.dataset.id) { saveExNote(el.dataset.id); render(); return; }
   if (el.dataset?.warm) {
     const [uid, i, k] = el.dataset.warm.split(':');
     const w = warmFor(uid);
