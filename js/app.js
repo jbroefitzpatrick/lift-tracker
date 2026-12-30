@@ -398,6 +398,10 @@ function tagLifts() {
   }
   const h = document.querySelector('#main header.top h1');
   if (h) h.style.viewTransitionName = 'day-title';
+  const f = document.querySelector('#main .hero .hero-fig');
+  if (f) f.style.viewTransitionName = 'hero-fig';
+  const l = document.querySelector('#main .hero .hero-load');
+  if (l) l.style.viewTransitionName = 'hero-load';
 }
 function liftMove(update) {
   const calm = !document.startViewTransition || matchMedia('(prefers-reduced-motion: reduce)').matches || document.documentElement.dataset.motion === 'calm';
@@ -1340,7 +1344,7 @@ function openExMenu(uid) {
     <p class="muted small">${esc(muscleLine(ex))}</p>
     ${step}
     <div class="list-group menu">
-      ${row('swap', 'swap', 'Swap exercise')}
+      ${session && ui.nextUid === uid ? '' : row('swap', 'swap', 'Swap exercise')}
       ${session ? row('log-all', 'check', 'Complete all sets') : ''}
       ${grp?.linked ? row('unlink-one', 'x', 'Unlink') : i < items.length - 1 ? row('link-next', 'plus', 'Superset with next') : ''}
       ${session && loaded && !entry?.maxTest ? row('max-test', 'up', 'Test your max') : ''}
@@ -2951,6 +2955,7 @@ const actions = {
     liftMove(() => { ui.exUid = d.uid; ui.editUid = e.pain || e.sets.every((x) => x.done) ? d.uid : null; ui.heroSets = { [d.uid]: true }; ui.rirAsk = null; render(); });
     document.querySelector('.hero')?.scrollIntoView({ block: 'start', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
   },
+  'fig-big': (d) => liftMove(() => { ui.figBig = ui.figBig === d.uid ? null : d.uid; render(); }),
   'edit-done': () => liftMove(() => { ui.exUid = null; ui.editUid = null; ui.heroSets = {}; render(); }),
   'ex-go': (d) => { ui.backUid = null; ui.exUid = d.uid; window.scrollTo(0, 0); render(); },
   // On the workout route: make this the lift you're on (the one you left keeps its sets).
@@ -2989,6 +2994,8 @@ const actions = {
       if (Number.isFinite(v)) vals[k] = v;
     }
     const e = sx.entries[d.uid];
+    // Logged from the card with the rounds folded: the planned values stand.
+    if (!Object.keys(vals).length) for (const [k] of METRIC_FIELDS[e.metric || 'reps'] || []) if (Number.isFinite(s[k])) vals[k] = s[k];
     if (e.metric && e.metric !== 'reps' || db.exercises[e.exerciseId]?.category === 'conditioning') {
       const key = METRIC_FIELDS[e.metric || 'reps'][0][0];
       if (!(vals[key] > 0)) return toast(`Enter ${METRIC_FIELDS[e.metric || 'reps'][0][1].toLowerCase()} first.`);
@@ -3084,7 +3091,6 @@ const actions = {
     const ph = d.k === 'warm' ? 'warmup' : 'cooldown';
     sx.removed = (sx.removed || []).filter((u) => !u.startsWith(`${ph}-`));
     persist(); render();
-    toast(d.k === 'warm' ? 'Warm-up added at the top.' : 'Cool-down added at the end.');
   },
   'add-cardio': () => { ui.workoutCardio = ui.day; (ui.cardioOpen ||= {})[ui.day] = true; render(); requestAnimationFrame(() => document.querySelector('.card.cardio')?.scrollIntoView({ behavior: 'smooth', block: 'start' })); },
   'day-edit': (d) => {
@@ -3979,7 +3985,8 @@ document.addEventListener('click', (e) => {
   // Where this screen was scrolled to, before the action moves anything (Back restores it).
   navFrom = { key: $('#main').dataset.key, y: window.scrollY };
   try {
-    const r = fn(el.dataset, el);
+    // A copy: the screen update can reuse this element for another button, and its data with it.
+    const r = fn({ ...el.dataset }, el);
     if (r?.catch) r.catch((err) => { console.error(err); toast('That didn\'t work. Please try again.'); });
   } catch (err) {
     console.error(err);
@@ -4022,14 +4029,14 @@ document.addEventListener('change', (e) => {
   }
   if (el.id === 'session-note') { const sx = db.sessions.find((x) => x.id === el.dataset.sid); if (sx) { sx.note = el.value.trim(); persist(); } return; }
   if (builderChange(el)) return;
-  if (a === 'set-exprog') { actions[a](el.dataset, el); return; }
+  if (a === 'set-exprog') { actions[a]({ ...el.dataset }, el); return; }
   if (a === 'week-start') { db.settings.weekStart = el.value; setWeekStart(el.value); persist(); render(); toast(`Weeks now start on ${FULL_DAY[el.value]}.`); return; }
   if (a === 'pk-muscle') { picker.muscle = el.value; renderPickerList(); return; }
   if (a === 'pe-ex') { $('#pe-new').hidden = el.value !== '__new'; const ce = db.exercises[el.value]; document.querySelectorAll('.pe-cond').forEach((f) => { f.hidden = !!ce && ce.category !== 'conditioning' && (ce.metric || 'reps') === 'reps'; }); fillMeta(el.value); peVaryFor(el.value); return; }
   if (a === 'sw-name') { saved.rename(el.dataset.id, el.value); return; }
   if (a === 'plan-name') { db.plan[ui.planDay].name = el.value.trim() || db.plan[ui.planDay].name; persist(); return; }
   if (a === 'def-inc') { const v = fromDisp(parseFloat(el.value)); if (v > 0) { db.settings.defaultIncrements[el.dataset.k] = v; persist(); } return; }
-  if (el.type === 'checkbox' && actions[a]) actions[a](el.dataset, el);
+  if (el.type === 'checkbox' && actions[a]) actions[a]({ ...el.dataset }, el);
 });
 
 document.addEventListener('input', (e) => {

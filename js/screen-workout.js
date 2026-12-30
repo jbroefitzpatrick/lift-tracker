@@ -389,11 +389,13 @@ export function createWorkoutScreens(A) {
     const hasFig = !ex.custom && hasFigure(ex.id);
     const head = (sub) => `<div class="hero-head">
         <button class="hero-name" data-a="hero-sets" data-uid="${uid}" aria-label="${A.esc(ex.name)}. Show every set"><span class="next-label">Now</span><span class="hero-title">${A.esc(ex.name)}</span><span class="hero-sub">${sub}</span></button>
-        <button class="hero-swap" data-a="swap" data-uid="${uid}">${icon('swap')}<span>Swap</span></button>
         <button class="icon-btn plain" data-a="ex-sheet" data-uid="${uid}" aria-label="More for ${A.esc(ex.name)}">${icon('more')}</button>
       </div>`;
-    const figBtn = `<button class="hero-fig" data-a="ex-info" data-id="${ex.id}" aria-label="How-to, with the full figure"><span class="thumb">${thumb(ex, true)}</span>${hasFig ? `<span class="fig-expand" aria-hidden="true">${icon('expand')}</span>` : ''}</button>`;
-    // How-to, cues and note, and the rest time, one tap each. Cues and a note you've written show under it.
+    // The figure grows inside the card (the plates shrink beside it). How-to has the full page.
+    const big = A.ui.figBig === uid;
+    const art = (inner) => `<div class="hero-art ${big ? 'big' : ''}">${inner}</div>`;
+    const figBtn = `<button class="hero-fig" data-a="fig-big" data-uid="${uid}" aria-expanded="${big}" aria-label="${big ? 'Show the figure smaller' : 'Show the figure larger'}"><span class="thumb">${thumb(ex, true)}</span>${hasFig ? `<span class="fig-expand" aria-hidden="true">${icon('expand')}</span>` : ''}</button>`;
+    // How-to, cues and note, swap and the rest time, one tap each; the rest is in the More menu. Cues and a note you've written show under it.
     const grpItems = groupsOf(items).find((g) => g.items.includes(item))?.items || [item];
     const restTxt = A.fmtRest(item.restSec || grpItems.reduce((a, i) => Math.max(a, i.restSec || 0), 0)) || 'off';
     const myCues = A.db.exCues?.[ex.id]?.length && A.db.settings.showCues !== false ? A.db.exCues[ex.id] : null;
@@ -401,16 +403,38 @@ export function createWorkoutScreens(A) {
     const tools = `<div class="hero-tools">
         <button class="tool-link" data-a="ex-info" data-id="${ex.id}">${icon('play')}<span>How-to</span></button>
         <button class="tool-link" data-a="cues-open" data-id="${ex.id}">${icon('bolt')}<span>Cues</span></button>
+        <button class="tool-link" data-a="swap" data-uid="${uid}">${icon('swap')}<span>Swap</span></button>
         <button class="tool-link" data-a="ex-rest" data-uid="${uid}" aria-label="Rest time ${restTxt}. Change">${icon('timer')}<span>${restTxt === 'off' ? 'No rest' : 'Rest ' + restTxt.replace(' min', '').replace(' sec', 's')}</span></button>
       </div>
       ${myCues ? `<button class="my-cues" data-a="cues-open" data-id="${ex.id}" aria-label="Your cues. Tap to edit"><ul>${myCues.map((c) => `<li>${A.esc(c)}</li>`).join('')}</ul></button>` : ''}
       ${myNote ? `<button class="ex-note" data-a="ex-note" data-id="${ex.id}">${icon('note')}<span>${A.esc(myNote)}</span></button>` : ''}`;
     const prep = ['warmup', 'cooldown'].includes(item.phase || entry?.phase) || ['mobility', 'prehab'].includes(ex.pattern);
-    if (conditioning || ended || entry?.maxTest || prep) {
+    // Conditioning and timed moves: the target, the rounds on one line, and one button. Every round opens in place.
+    if (conditioning && !ended && !entry?.maxTest) {
+      const open = !!A.ui.heroSets?.[uid];
+      const n = sets.filter((x) => x.done).length;
+      const metric = A.cardModel(item, session, isDeload).metric;
+      const unit = conditioning && !prep && ex.category === 'conditioning' ? 'Round' : 'Set';
+      const marks = sets.map((x, i) => `<span class="sl-set ${x.done ? 'done' : i === curI ? 'now' : ''}"><span class="sl-bars"><i></i></span><span>${unit} ${i + 1}</span></span>`).join('');
+      const line = `<button class="set-line" data-a="hero-sets" data-uid="${uid}" aria-expanded="${open}" aria-label="${open ? 'Hide' : 'Show'} every ${unit.toLowerCase()}">${marks}${icon('down', 'chev')}</button>`;
+      const sub = curI < 0 ? `Every ${unit.toLowerCase()} done` : `${unit} ${curI + 1} of ${sets.length}`;
+      const btn = curI < 0 ? '' : metric === 'time'
+        ? `<button class="btn primary block big" data-a="work-start" data-uid="${uid}" data-i="${curI}">${icon('play')} Start ${unit.toLowerCase()} ${curI + 1}</button>`
+        : `<button class="btn primary block big" data-a="check-inline" data-uid="${uid}" data-i="${curI}">Log ${unit.toLowerCase()} ${curI + 1}</button>`;
+      return `<section class="hero" data-uid="${uid}" aria-label="Now: ${A.esc(ex.name)}">${head(sub)}
+        ${tools}
+        ${art(figBtn)}
+        <div class="hero-target"><div><span>Target</span><b>${A.esc(`${t.sets} × ${fmtTarget(metric, item.target)}`)}</b></div><div><span>Done</span><b>${n} of ${sets.length}</b></div></div>
+        ${line}
+        ${open ? `<div class="hero-sets">${fullBody(item, session, A.cardModel(item, session, isDeload), items)}</div>` : ''}
+        ${btn}
+        ${A.ui.editUid === uid ? '<button class="btn block big" data-a="edit-done">Done</button>' : ''}</section>`;
+    }
+    if (ended || entry?.maxTest) {
       const n = sets.filter((s) => s.done).length;
       return `<section class="hero hero-full" data-uid="${uid}" aria-label="Now: ${A.esc(ex.name)}">${head(`${n} of ${sets.length} ${conditioning ? 'rounds' : 'sets'} done`)}
-        <div class="hero-art">${figBtn}</div>
         ${tools}
+        ${art(figBtn)}
         ${fullBody(item, session, A.cardModel(item, session, isDeload), items)}
         ${A.ui.editUid === uid ? '<button class="btn block big" data-a="edit-done">Done</button>' : ''}</section>`;
     }
@@ -425,7 +449,7 @@ export function createWorkoutScreens(A) {
     const lastTxt = last?.reps?.[li] != null ? (loaded && last.weights?.[li] ? `${last.reps[li]} at ${toDisp(last.weights[li])}` : `${last.reps[li]} reps`) : 'First time';
     const side = sideNote(ex);
     const range = item.repMin === item.repMax ? `${item.repMin}` : `${item.repMin} to ${item.repMax}`;
-    const eff = ramp || t.aim ? '' : effortLine(t, 'small');
+    const eff = ramp || t.aim || prep ? '' : effortLine(t, 'small');
     const cue = t.aim || (t.scheme === 'linear' ? `Finish all ${t.sets} × ${t.reps} to add weight` : repCue(t, item, ex, repsLabel(ex, 'reps')));
     const step = (k, val, unit, label) => `<div class="hero-step"><span class="hs-label">${label}</span>
         <button class="dial-btn" data-a="dial" data-uid="${uid}" data-k="${k}" data-v="-1" aria-label="Less">${icon('minus')}</button>
@@ -453,10 +477,10 @@ export function createWorkoutScreens(A) {
     return `<section class="hero" data-uid="${uid}" aria-label="Now: ${A.esc(ex.name)}">
       ${head(sub)}
       ${tools}
-      <div class="hero-art">${figBtn}${su?.art ? `<div class="hero-load">${su.art}${su.line ? `<span>${A.esc(su.line)}${su.sub ? ` ${su.sub}` : ''}</span>` : ''}</div>` : ''}</div>
+      ${art(`${figBtn}${su?.art ? `<div class="hero-load">${su.art}${su.line ? `<span>${A.esc(su.line)}${su.sub ? ` ${su.sub}` : ''}</span>` : ''}</div>` : ''}`)}
       ${notices.filter((n) => n[2] !== 'pain').slice(0, 1).map(([c, m]) => `<p class="notice ${c}">${A.esc(m)}</p>`).join('')}
       <div class="hero-target">${ramp
-        ? `<div><span>Ramp-up</span><b>Easy, not counted</b></div><div><span>Work sets</span><b>${target != null && loaded ? `${toDisp(target)} ${unitLabel(ex)}` : `${range} reps`}</b></div>`
+        ? `<div><span>Ramp-up</span><b aria-label="No target">—</b></div><div><span>Work sets</span><b>${target != null && loaded ? `${toDisp(target)} ${unitLabel(ex)}` : `${range} reps`}</b></div>`
         : `<div><span>Target</span><b>${range} ${repsLabel(ex, 'reps')}</b>${eff}</div><div><span>Last time</span><b>${lastTxt}</b></div>`}</div>
       ${!ramp && cue && (t.aim || /^(Get|Finish)/.test(cue)) ? `<p class="hero-cue">${A.esc(cue)}</p>` : ''}
       ${loaded && !A.db.sessions.some((x) => x.entries.some((e) => e.exerciseId === ex.id)) && !sets.some((x) => x.done) ? `<div class="first-weight"><p class="small muted">First time: the weight is a starting guess.</p><button class="btn sm base-find" data-a="base-find" data-uid="${uid}">Help me pick a weight</button></div>` : ''}
