@@ -426,7 +426,7 @@ export function drawPose(J, pr, opts = {}) {
   const wrapDeg = (x) => ((x % 360) + 540) % 360 - 180;
   // Corners are rounded first (two passes of corner cutting), so muscles have soft, organic outlines.
   const round2 = (poly) => { for (let n = 0; n < 2; n++) poly = poly.flatMap((p, i) => { const q = poly[(i + 1) % poly.length]; return [[0.75 * p[0] + 0.25 * q[0], 0.75 * p[1] + 0.25 * q[1]], [0.25 * p[0] + 0.75 * q[0], 0.25 * p[1] + 0.75 * q[1]]]; }); return poly; };
-  const patch = (S, name, poly0, z = 1) => {
+  const patch = (S, name, poly0, z = 1, noLine = false) => {
     const col = colOf(name);
     if (!col && !lines) return;
     const poly = round2(poly0), pts = [], edge = [], N = 2;
@@ -467,7 +467,7 @@ export function drawPose(J, pr, opts = {}) {
       const j = i % pts.length, k2 = (i + 1) % pts.length;
       if (i < pts.length && !edge[j] && !edge[k2]) { path += (open ? 'L' : 'M') + r1(pts[j].x) + ' ' + r1(pts[j].y) + 'L' + r1(pts[k2].x) + ' ' + r1(pts[k2].y); open = true; } else open = false;
     }
-    if (path) push(L + 0.001, d, { path, pts: ptsStr(pts), s: col ? shade(col, f - 0.16) : shade(P.body, f - 0.16), sw: r1(w * (col ? 0.5 : 0.34)), so: r1((col ? 0.94 : 0.5) * op) });
+    if (path && !noLine) push(L + 0.001, d, { path, pts: ptsStr(pts), s: col ? shade(col, f - 0.16) : shade(P.body, f - 0.16), sw: r1(w * (col ? 0.5 : 0.34)), so: r1((col ? 0.94 : 0.5) * op) });
   };
   // A groove (the tendon lines of the abs, the fold under the breast): a line on the surface through [t, deg] points, drawn
   // only where it faces the camera, in the same style as the muscle's own outline.
@@ -564,7 +564,14 @@ export function drawPose(J, pr, opts = {}) {
       // The lower glute runs down the back and outside of the thigh to the femur, so its colour covers the
       // top of the thigh behind, where a hinge or squat shows it below the buttock. Drawn under the
       // buttock's own tint (z -5), so their join shows no line.
-      patch(S, 'glutes', [[0.02, -15], [0.02, -170], [0.16, -172], [0.24, -140], [0.27, -95], [0.24, -50], [0.15, -18]], -5);
+      // In deep hip flexion (a squat or deadlift setup) the thigh's round top, its first circle, stands out
+      // behind the hip under the buttock, so the patch runs on round that ball (Sg: rings shrinking to its
+      // pole) up to near its pole, and no chalk band shows under the glute. Upright the ball is inside the
+      // pelvis and the patch starts at the hip as before.
+      const r0 = th[0] * (1 - 0.1 * hBend), TLn = dist(L.hip, L.knee), fxT = smooth(0.9, -0.4, dot(mul(u, -1), tdir));
+      const Sg = fxT > 0.02 ? limbS(L.hip, L.knee, front, out_, [...[0.96, 0.85, 0.62, 0.32].map((f) => { const d = f * r0; const rr = Math.sqrt(r0 * r0 - d * d) / 0.95 + 0.2; return [0.06 - d / TLn, rr, rr + 0.4, 0]; }), [0.06, r0 / 0.95 + 0.2, r0 / 0.95 + 0.6, 0], [0.35, th[1], th[1] + 0.6, 0.3], [0.75, th[2], th[2] + 0.4, 0.2]]) : S;
+      const tTop = 0.02 + (0.06 - (0.9 * r0) / TLn - 0.02) * fxT;
+      patch(Sg, 'glutes', [[tTop, -15 + 50 * fxT], [tTop, -170], [0.16, -172], [0.24, -140], [0.27, -95], [0.24, -50], [0.15, -18]], -5, true);
     }
     muscle('hip-flexors', add(T(0.1, k * 7, 7, 1), [0, 0, 0]), on(0.2, front, 4), [[0, 3.2], [1, 3]], fwH);
     {
@@ -611,8 +618,12 @@ export function drawPose(J, pr, opts = {}) {
       // (its first slices are inside the lower back) a hinge seen from behind put the thigh top over it as a
       // bare ball under the buttock, and the thigh's highlights showed through it as chalk patches.
       chain(gl, P.body, { free: true, lineFrom: 4 + Math.round(3 * smooth(0.3, 0.85, g.face)), line: true, hl: !gcol && g.face > 0, layer: g.face > 0.05 ? 1.7 : 1 });
-      const v = smooth(-0.2, 0.3, g.face);
-      if (gcol && v >= 0.03) chain(gl.map((sl) => sl.map(([p, r]) => [p, r * 0.99])), gcol, { layer: 2, line: false, free: true, mixWith: P.body, op: r1(0.92 * v), m: 'glutes' });
+      // Its tint fades over a narrower, earlier range than it did, so edge on it still reads as blue (a pale
+      // half tint read as a grey lump on the outer hip from a front three-quarter view), yet it is gone
+      // before the shape is. Turned away it shares the fill's layer, just above the fill by depth, so the
+      // thigh or pelvis in front hides it instead of the tint lying over them.
+      const v = smooth(-0.25, 0.2, g.face), lay = g.face > 0.05 ? 2 : 1;
+      if (gcol && v >= 0.03) chain(gl.map((sl) => sl.map(([p, r]) => [p, r * 0.99])), gcol, { layer: lay, bias: lay === 1 ? 0.002 : 0, line: false, free: true, mixWith: P.body, op: r1(0.92 * v), m: 'glutes' });
     }
     }
     end();
