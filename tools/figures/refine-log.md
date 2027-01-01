@@ -639,5 +639,5 @@ Checks (after against a clean copy of the branch, same run):
 - Not run: the browser tests (figv, overflow, v36; not in the cloud repo, the user runs them before merging).
 - pose-check sweep: the top three gaps are still the loop moves (db-thruster, wall-ball, squat-jump) that the 12-31 entry explains. Skipped.
 - sw.js already bumped against main (lift-v137), so no bump.
-- Time: about 20 minutes by the clock (07:21 to 07:40 UTC), with the before and after checks run side by side.
+- Time: about 15 minutes by the clock (07:21 to 07:35 UTC), with the before and after checks run side by side.
 - Next: the dark Y and chalk slit at the crotch seen from the feet end on a bench. The grey hood of the untinted buttock at the near knee from y80. The bulgarian-split-squat y300 overlap. pose-check far end for loop moves. Next in the rotation: rdl.
