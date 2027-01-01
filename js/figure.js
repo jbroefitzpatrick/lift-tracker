@@ -456,7 +456,7 @@ export function drawPose(J, pr, opts = {}) {
       }
     }
     if (vis < 0.15) return;
-    const op = smooth(0.15, 0.45, vis), d = dsum / pts.length, w = lw(pts[0].s), f = tone(d);
+    const op = smooth(0.15, 0.32, vis), d = dsum / pts.length, w = lw(pts[0].s), f = tone(d);
     // The fill (clear when the muscle isn't coloured, so it can still be tapped), then a line along the
     // parts of its outline that face the camera: where it runs round the side of the body, the body's
     // own outline is its edge, so no line runs along or past it.
@@ -721,6 +721,11 @@ export function drawPose(J, pr, opts = {}) {
     if (fem) {
       const x = (t - 0.665) / (t < 0.665 ? 0.055 : 0.095), gt = Math.exp(-x * x);
       if (gt > 0.01) r.bump = (deg) => { const a = wrapDeg(deg - 62) / 26, b = wrapDeg(deg - 118) / 26; return 2.9 * gt * (Math.exp(-a * a) + Math.exp(-b * b)); };
+    } else {
+      // The male pectoral plate: a low rise that starts at the pec's lower border and flattens toward the
+      // collarbone, so the lower chest has a soft ledge and the pec faces a little down the body.
+      const x = (t - 0.7) / (t < 0.7 ? 0.05 : 0.13), gt = Math.exp(-x * x);
+      if (gt > 0.01) r.bump = (deg) => { const a = wrapDeg(deg - 56) / 30, b = wrapDeg(deg - 124) / 30; return 1.7 * gt * (Math.exp(-a * a) + Math.exp(-b * b)); };
     }
     return r;
   } });
@@ -766,7 +771,7 @@ export function drawPose(J, pr, opts = {}) {
     patch(S, 'upper-back', [[0.68, -86], [0.7, -50], [0.84, -32], [0.92, -40], [0.9, -70], [0.84, -86]], 1);
     patch(S, 'traps', [[1.07, 72], [0.99, 50], [0.96, 12], [0.92, -15], [0.84, -50], [0.5, -88], [1.07, -88]], 2);
     patch(S, 'chest', fem
-      ? [[0.95, 88], [0.66, 88], [0.62, 72], [0.64, 52], [0.71, 34], [0.8, 22], [0.87, 13], [0.92, 14], [0.95, 30], [0.97, 52], [0.97, 74]]
+      ? [[0.95, 88], [0.615, 88], [0.585, 76], [0.57, 62], [0.585, 48], [0.625, 34], [0.7, 26], [0.8, 20], [0.87, 13], [0.92, 14], [0.95, 30], [0.97, 52], [0.97, 74]]
       : [[0.96, 88], [0.6, 88], [0.57, 72], [0.62, 50], [0.7, 34], [0.8, 22], [0.87, 13], [0.92, 14], [0.95, 30], [0.97, 52], [0.97, 74]], 1);
     patch(S, 'abs', [[0.04, 88.5], [0.04, 80], [0.2, 73], [0.45, 69], [0.6, 70], [0.63, 80], [0.63, 88.5]], 1);
     for (const t of [0.27, 0.4, 0.52]) seam(S, 'abs', [[t, 88.2], [t - 0.015, 70.5]]);

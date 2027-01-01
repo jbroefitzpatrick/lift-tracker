@@ -616,3 +616,28 @@ Checks (after against a clean copy of the branch, same run):
 - sw.js: main had no figure bump of its own, so bumped to lift-v137.
 - Time: about 32 minutes by the clock (07:21 to 07:53 UTC), with the before and after checks run side by side.
 - Next: the grey hood of the untinted buttock at the near knee from y80 (the fill shows a little longer than its tint before it is hidden at face -0.35). The bulgarian-split-squat y300 overlap. pose-check far end for loop moves. Next in the rotation: bench-press.
+
+## 2027-01-01 scheduled pass: bench-press, lifelike area: the pec over the chest seen from the feet and low angles
+Branch: fetched; origin/main was already merged (no new commits).
+Rotation (bench-press), Side, Feet end, Above, y60, y120, y150, y240 and y300 at phases 0, 0.5 and 1, both builds, close up (z 2.5 to 4) with all tints and with the chest tinted alone, plus 16-frame strips (Feet end, Above) of bench-press, incline-bench and pushup Front:
+- Motion: full range, bar from lockout to the lower chest, hands closed on the bar, pec main, triceps and front delts supporting. No change to the motion.
+- Looked wrong, female: from the feet end, y120 and above, the pec showed as two stray blue lines with almost no fill. The lines were the fold under the breast (seam, t 0.585 to 0.64), drawn in the chest's colour but lying below the pec patch, whose lower edge stopped partway up the breast rise (t 0.62 to 0.66). From above the fold showed as a blue curve outside the pec fill: tint spilling past the muscle.
+- Looked wrong, male: from the feet end the pec was a pale band at the chest's horizon that read as a supporting muscle, not the main one. The male chest is flat past t 0.64, so the pec faces away from the feet, and the patch fade (smooth(0.15, 0.45) of how much it faces the camera) left it at about half strength.
+Changed (js/figure.js):
+- The female pec's lower edge follows the fold under the breast (t 0.615 at the sternum, 0.57 at the breast's middle, 0.625 at the outer side), so the pec covers the breast rise and the fold is its lower edge. Nothing blue lies outside the fill.
+- The male trunk has a low pectoral rise (ring bump, 1.7 cm at most, centred at deg 56 and 124, width 30): it starts at the pec's lower border (t 0.7, falloff 0.05 below) and flattens toward the collarbone (0.13 above). The lower chest has a soft ledge and the pec faces a little down the body. Standing, the chest's outline from the side barely changes.
+- The patch fade runs over 0.15 to 0.32 (was 0.15 to 0.45), so a worked muscle seen at a glancing angle keeps its full colour. The cut-off stays at 0.15, so nothing new pops in.
+After (C2, C4m, STm, STf, against BP2, C1, C1m): from the feet end the pec reads as main blue in both builds, and in the female it covers the breast rise down to the fold. Above and y120 are clean. Strips change smoothly. All key lifts at app size, both builds, pixel-compared with a clean copy: only bench-press, close-grip-bench, decline-bench Feet end and Above and pushup Front changed, and every change is a stronger pec or triceps tint. ohp and pullup close up: no visible change.
+Looked at and left: from y60, y120 and y150 the round form at the front of the bench is the near knee seen end on, not a lump. From the feet end the crotch still shows the trunk's bottom outline as a dark Y with a chalk slit under it.
+User issues rechecked on the key lifts at app size: grips, bars, hands, half reps, tints. Nothing new.
+Checks (after against a clean copy of the branch, same run):
+- nancheck 0 NaN, limbs 0, lifts-check 0 fails, side-check (bench-tspine, known), boxclip, clear-check, jump2, forescan, rom all, cues, cues-side, pose-check all: identical.
+- overlap keys male 30 and female 30: 2 before and after (the bulgarian-split-squat y300 one). overlap all male was not run (about 5 minutes; draw order did not change).
+- flick all: 74 pairs before and after. Only the pixel figures of two existing lines (burpee Angle, inchworm Side) changed.
+- muscvis on 16 chest and press moves, both builds: 16 to 16 lines (male), 14 to 13 (female). The female bench-press Feet end dip is gone, and the male one eased (0.40 to 0.46). Two new "low" lines (male decline-pushup Side 0.28, female pushup Side 0.28) come from a larger area at the visible end of the rep, not from a drop. muscvis all was not run.
+- undefs: figure.js resolves.
+- Not run: the browser tests (figv, overflow, v36; not in the cloud repo, the user runs them before merging).
+- pose-check sweep: the top three gaps are still the loop moves (db-thruster, wall-ball, squat-jump) that the 12-31 entry explains. Skipped.
+- sw.js already bumped against main (lift-v137), so no bump.
+- Time: about 20 minutes by the clock (07:21 to 07:40 UTC), with the before and after checks run side by side.
+- Next: the dark Y and chalk slit at the crotch seen from the feet end on a bench. The grey hood of the untinted buttock at the near knee from y80. The bulgarian-split-squat y300 overlap. pose-check far end for loop moves. Next in the rotation: rdl.
