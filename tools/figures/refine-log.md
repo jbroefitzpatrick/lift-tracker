@@ -641,3 +641,29 @@ Checks (after against a clean copy of the branch, same run):
 - sw.js already bumped against main (lift-v137), so no bump.
 - Time: about 15 minutes by the clock (07:21 to 07:35 UTC), with the before and after checks run side by side.
 - Next: the dark Y and chalk slit at the crotch seen from the feet end on a bench. The grey hood of the untinted buttock at the near knee from y80. The bulgarian-split-squat y300 overlap. pose-check far end for loop moves. Next in the rotation: rdl.
+
+## 2027-01-02 scheduled pass: rdl, lifelike area: the hamstrings and erectors (the back of the thigh and the lower back)
+Branch: fetched; origin/main was already merged (no new commits).
+Rotation (rdl), Side, Front, Back, y0, y180, y210, y240, y270, y300 and y330 at phases 0, 0.5 and 1, both builds, close up (z 2.2 to 2.5), plus 16-frame strips (rdl Back, good-morning Angle):
+- Motion: full range from lockout to just below the knees, knees soft, bar close to the legs over the midfoot, hands closed on the bar, hamstrings and glutes main, lower back and forearms supporting. No change to the motion.
+- Looked wrong, both builds: the hamstrings were a pointed lens on the back of the thigh (t 0.1 to 0.95), an outlined pill that read as stuck on, and its rounded top with a dark outline sat over the bottom of the glute. The erectors were two short pointed leaves (t 0.02 to 0.48) in the lower back.
+Changed (js/figure.js):
+- Hamstrings: a new outline. Narrow under the buttock, broad over the back of the thigh (deg -20 to -160, leaving the outer side for the iliotibial band), and split at the knee into the outer tendon (biceps femoris) and the inner ones (semitendinosus, semimembranosus), with the hollow behind the knee between them. Knee bend moves the widest point and the top of the hollow up the thigh (0.5 to 0.43, 0.7 to 0.65 at full bend).
+- Its top follows the glute's lower border (t 0.2 to 0.25, a soft dome). patch() takes a number for noLine: no outline above that t. The hamstrings use 0.3, so the fold under the buttock is their top edge. Where the glutes are main and the hamstrings supporting (back-extension), the supporting tint no longer lies over the glute's blue. Tried and dropped: drawing the patch under the buttock (layer 1.6) put the buttock's chalk foot over the far hamstring at y300 and y240. A flat top edge read as a hard cut under the female buttock, and a top dipping at the middle read as an M.
+- Erectors: a column each side of the spine (t 0.01 to 0.6), narrow on the sacrum, thickest over the lumbar spine, thinning up under the lats. Not a leaf any more.
+- Sweep fix (overlap): an arm in front of a thigh now needs 2 bone points in front, not 3, to be drawn over it. A forearm hanging beside the hip often crosses only part of the thigh's tube. The thigh keeps the stricter test (moving it back put the trunk's buttock over its glute as an outlined oval), and so does the shin (a hand holding the shin in seated-forward-fold, stretch-hamstring and stretch-pigeon made 1-frame flips at 2). This fixes the bulgarian-split-squat y300 overlap that earlier passes carried: the dumbbell hand now goes over the front thigh at the bottom.
+After (R3 to R8, A1 to A5, A3f to A5f, BSS4, against base renders B1, B2 from a clean copy of the branch): the back of the thigh reads as hamstrings with a forked lower end, from behind the glute flows into them with no cap, and the good-morning, back-extension, standing-ham-curl and deadlift setup views improved in both builds. Strips change smoothly. All key lifts at app size, both builds (KL, KLf, KL2, KL2f): no regressions. Every cell differs by pixels because the untinted hamstring and erector outlines draw faintly on every figure.
+Left as is: from the side (lying-ham-curl, rdl Side) the hamstrings are a thin band at the thigh's back edge, which is right for that angle. In the standing female, the trunk's bottom edge cuts the hamstring's top flat, with a chalk band (lower glute, untinted) above it.
+User issues rechecked on the key lifts at app size: grips, bars, hands, half reps, tints. Nothing new.
+Checks (after against a clean copy of the branch, same run):
+- nancheck 0 NaN, limbs 0, lifts-check 0 fails, side-check (bench-tspine, known), boxclip, clear-check, jump2, forescan, rom all, cues, cues-side, pose-check all: identical.
+- overlap keys male 30 and female 30: 2 to 1 (one bulgarian-split-squat y300 frame left: thigh1 over fore1, 1 of 8).
+- overlap all male: 23 to 21. Gone: seated-calf Angle fore-1 over thigh-1, and stretch-spinal-twist Angle arm-1 under thigh1. Nothing new.
+- flick all: 74 pairs before and after, identical lists (rerun after the last overlap tweak; an arm-against-leg threshold of 2 had added 3 one-frame hand-on-shin flips in stretches, so shins keep 3).
+- muscvis on 16 hamstring, hinge and glute moves, both builds: 12 to 11 lines (male) and 12 to 10 (female). Gone: standing-ham-curl Angle low (both) and the female cable-pull-through Angle dip 0.60. good-morning Angle dip eased (0.09 to 0.14 male, 0.05 to 0.12 female). This was run before the overlap change, which only reorders arms against thighs. muscvis all was not run.
+- undefs: figure.js resolves.
+- Not run: the browser tests (figv, overflow, v36; not in the cloud repo, the user runs them before merging).
+- pose-check sweep: the top gaps are still the loop moves (db-thruster, wall-ball, squat-jump) explained in the 12-31 entry. Skipped.
+- sw.js already bumped against main (lift-v137), so no bump.
+- Time: about 55 minutes by the container clock (07:21 to 08:16 UTC), much of it waiting on the full flick and overlap runs, repeated after the last overlap tweak.
+- Next: the grey hood of the untinted buttock at the near knee from y80. The dark Y at the crotch from the feet end on a bench. The last bulgarian-split-squat y300 frame. The erectors' pointed top where the lats aren't drawn over them. pose-check far end for loop moves. Next in the rotation: ohp.

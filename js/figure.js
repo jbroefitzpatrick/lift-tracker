@@ -430,6 +430,7 @@ export function drawPose(J, pr, opts = {}) {
     const col = colOf(name);
     if (!col && !lines) return;
     const poly = round2(poly0), pts = [], edge = [], N = 2;
+    // noLine: true, no outline; a number, no outline where the muscle is above that t (where it runs under another form).
     // The muscle's middle, round the part: a hidden point slides to the edge on the way back toward it, so
     // a muscle on the far side folds to a thin line at one edge rather than stretching across the limb.
     const mid = Math.atan2(poly0.reduce((a, p) => a + Math.sin(p[1] * RAD), 0), poly0.reduce((a, p) => a + Math.cos(p[1] * RAD), 0)) / RAD;
@@ -441,7 +442,7 @@ export function drawPose(J, pr, opts = {}) {
         let deg = a0 + ((a1 - a0) * j) / N, q = surf(R, deg);
         const f = dot(q.n, view);
         vis = Math.max(vis, f);
-        edge.push(f < 0.25);
+        edge.push(f < 0.25 || (typeof noLine === 'number' && t < noLine));
         if (f < 0) {
           const A = dot(R.e1, view) / R.a, Bv = dot(R.e2, view) / R.b;
           if (Math.hypot(A, Bv) > 1e-6) {
@@ -467,7 +468,7 @@ export function drawPose(J, pr, opts = {}) {
       const j = i % pts.length, k2 = (i + 1) % pts.length;
       if (i < pts.length && !edge[j] && !edge[k2]) { path += (open ? 'L' : 'M') + r1(pts[j].x) + ' ' + r1(pts[j].y) + 'L' + r1(pts[k2].x) + ' ' + r1(pts[k2].y); open = true; } else open = false;
     }
-    if (path && !noLine) push(L + 0.001, d, { path, pts: ptsStr(pts), s: col ? shade(col, f - 0.16) : shade(P.body, f - 0.16), sw: r1(w * (col ? 0.5 : 0.34)), so: r1((col ? 0.94 : 0.5) * op) });
+    if (path && noLine !== true) push(L + 0.001, d, { path, pts: ptsStr(pts), s: col ? shade(col, f - 0.16) : shade(P.body, f - 0.16), sw: r1(w * (col ? 0.5 : 0.34)), so: r1((col ? 0.94 : 0.5) * op) });
   };
   // A groove (the tendon lines of the abs, the fold under the breast): a line on the surface through [t, deg] points, drawn
   // only where it faces the camera, in the same style as the muscle's own outline.
@@ -560,7 +561,15 @@ export function drawPose(J, pr, opts = {}) {
       const S = limbS(L.hip, L.knee, front, out_, [[0.04, th[0], th[0] + 0.4, 0], [0.35, th[1], th[1] + 0.6, 0.3], [0.75, th[2], th[2] + 0.4, 0.2], [0.95, th[3], th[3], 0]]);
       patch(S, 'quads', [[0.06, 80], [0.2, 128], [0.5, 140], [0.75, 150], [0.88, 160], [0.95, 122], [0.96, 90], [0.88, 55], [0.6, 14], [0.3, 18], [0.12, 42]]);
       patch(S, 'adductors', [[0.04, 165], [0.08, 210], [0.35, 205], [0.62, 180], [0.35, 160]]);
-      patch(S, 'hamstrings', [[0.1, -80], [0.25, -140], [0.55, -155], [0.88, -125], [0.95, -90], [0.88, -50], [0.55, -28], [0.25, -40]]);
+      // The hamstrings: narrow where they leave the sit bone under the buttock, broad over the back of the
+      // thigh (the outer head stops short of the outside, where the iliotibial band runs), and split at the
+      // knee into the outer tendon (biceps femoris, to the fibula) and the inner ones (semitendinosus and
+      // semimembranosus), with the hollow behind the knee between them. Bending the knee gathers the belly
+      // up the thigh; a hinge stretches it long. Its top follows the glute's lower border (the thigh's glute
+      // patch ends at t 0.24 to 0.27), with no outline above t 0.3, so the fold under the buttock reads as its
+      // top edge rather than an outlined cap, and it never lies over a glute tinted in another colour.
+      const hm = 0.5 - 0.07 * hsUp, hn = 0.7 - 0.05 * hsUp;
+      patch(S, 'hamstrings', [[0.25, -60], [0.3, -32], [hm, -20], [0.8, -22], [0.95, -28], [0.96, -46], [0.86, -62], [hn, -88], [0.86, -112], [0.96, -128], [0.96, -148], [0.8, -158], [hm, -160], [0.3, -150], [0.25, -124], [0.2, -92]], 1, 0.3);
       // The lower glute runs down the back and outside of the thigh to the femur, so its colour covers the
       // top of the thigh behind, where a hinge or squat shows it below the buttock. Drawn under the
       // buttock's own tint (z -5), so their join shows no line.
@@ -766,7 +775,9 @@ export function drawPose(J, pr, opts = {}) {
     // The trunk's own buttock below the hips: tinted with the glute, so where the trunk covers the glute
     // form (the far side seen from behind) the colour still reads.
     patch(S, 'glutes', [[0.1, -88], [0.12, -40], [0.02, -12], [-0.1, -20], [-0.13, -60], [-0.12, -88]], 0);
-    patch(S, 'lower-back', [[0.02, -88], [0.46, -88], [0.48, -79], [0.32, -64], [0.1, -62], [0.02, -70]], 0);
+    // The erectors: a column each side of the spine, narrow on the sacrum, thickest over the lumbar spine
+    // and running on, thinner, up under the lats toward the ribs, rather than a short pointed leaf.
+    patch(S, 'lower-back', [[0.01, -87], [0.58, -87], [0.6, -81], [0.5, -74], [0.3, -63], [0.14, -64], [0.04, -74]], 0);
     patch(S, 'lats', [[0.3, -86], [0.66, -87], [0.74, -66], [0.84, -36], [0.9, -6], [0.84, 12], [0.66, 9], [0.48, -6], [0.36, -40]], 1);
     patch(S, 'upper-back', [[0.68, -86], [0.7, -50], [0.84, -32], [0.92, -40], [0.9, -70], [0.84, -86]], 1);
     patch(S, 'traps', [[1.07, 72], [0.99, 50], [0.96, 12], [0.92, -15], [0.84, -50], [0.5, -88], [1.07, -88]], 2);
@@ -830,8 +841,13 @@ export function drawPose(J, pr, opts = {}) {
         if (!h) for (let st = 1.5; st < 60 && !fw2; st += 1.5) fw2 = inB(add(p, mul(view, -st)));
         if (h) hid++; else if (fw2) fr++;
       }
-      if (hid >= 3 && hid - fr >= 3 && A.d > Bq.d) A.d = Bq.d - 0.004;
-      else if (fr >= 3 && fr - hid >= 3 && A.d < Bq.d) A.d = Bq.d + 0.004;
+      // An arm in front of a thigh (a hand hanging beside the hip, a dumbbell by the front thigh in a split
+      // squat) often crosses only part of the thigh's tube, so 2 bone points bring the arm forward there. The
+      // thigh itself keeps the stricter test (moving it back would put it under the trunk and its glute), and
+      // so does the shin: a hand holding the shin in a stretch ties with it in depth and would flip.
+      const need = /^(arm|fore)/.test(A.tag) && /^thigh/.test(Bq.tag) ? 2 : 3;
+      if (hid >= need && hid - fr >= need && A.d > Bq.d) A.d = Bq.d - 0.004;
+      else if (fr >= need && fr - hid >= need && A.d < Bq.d) A.d = Bq.d + 0.004;
     }
   }
   // The head: a featureless skull lofted from rings up its axis, shaped from the mannequin mesh: a round
